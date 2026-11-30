@@ -5,6 +5,7 @@ using Files.App;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Files.App.Data.Contracts;
 using Files.App.Data.Enums;
+using Files.App.Data.Items;
 using Files.App.Helpers;
 using Files.App.Services;
 using Files.App.Services.Settings;
@@ -322,10 +323,13 @@ namespace Files.App.UnitTests
 			var manager = exportedItem["LayoutPreferencesManager"]!;
 			Assert.IsTrue(manager["SortFilesFirst"]!.GetValue<bool>());
 			Assert.AreEqual((int)FolderLayoutModes.DetailsView, manager["LayoutMode"]!.GetValue<int>());
-			var nameColumn = manager["ColumnsViewModel"]!["NameColumn"]!;
-			Assert.IsTrue(nameColumn["UserCollapsed"]!.GetValue<bool>());
-			Assert.AreEqual(321.5d, nameColumn["UserLengthPixels"]!.GetValue<double>());
-			Assert.AreEqual(321.5d, nameColumn["UserLength"]!["Value"]!.GetValue<double>());
+			// Columns are saved as "id|width|visible" entries
+			var columns = manager["ColumnsViewModel"]!["Columns"]!.AsArray()
+				.Select(entry => entry!.GetValue<string>())
+				.ToArray();
+			CollectionAssert.Contains(columns, $"{DetailsLayoutColumnIds.Name}|321.5|1");
+			CollectionAssert.Contains(columns, $"{DetailsLayoutColumnIds.Tag}|140|0");
+			CollectionAssert.Contains(columns, $"{DetailsLayoutColumnIds.DateModified}|234.5|1");
 
 			database.Import(exported);
 			var reexported = database.Export();
@@ -337,6 +341,22 @@ namespace Files.App.UnitTests
 
 			var reloadedAfterFrnLookup = new PortableLayoutPreferencesDatabase(path);
 			AssertLayoutPreferences(reloadedAfterFrnLookup.GetPreferences(movedFilePath, null));
+		}
+
+		[TestMethod]
+		public void PortableLayout_ImportsColumnsSavedBeforeTheEntryFormat()
+		{
+			using var directory = new TemporaryDirectory();
+			var database = new PortableLayoutPreferencesDatabase(Path.Combine(directory.Path, "user_settings.db"));
+
+			// Layouts saved by earlier internal versions store every column as an object
+			database.Import(
+				"""[{"FilePath":"D:\\Documents","Frn":0,"LayoutPreferencesManager":{"ColumnsViewModel":{"NameColumn":{"UserLengthPixels":321.5},"TagColumn":{"UserCollapsed":true},"DateModifiedColumn":{"UserLengthPixels":234.5}}}}]""");
+
+			var columns = database.GetPreferences(@"D:\Documents", null)!.ColumnsViewModel;
+			Assert.AreEqual(321.5d, columns.NameColumn.UserLengthPixels);
+			Assert.IsTrue(columns.TagColumn.UserCollapsed);
+			Assert.AreEqual(234.5d, columns.DateModifiedColumn.UserLengthPixels);
 		}
 
 		[TestMethod]
@@ -373,8 +393,9 @@ namespace Files.App.UnitTests
 			preferences.DirectoryGroupDirection = SortDirection.Ascending;
 			preferences.DirectoryGroupOption = GroupOption.DateModified;
 			preferences.DirectoryGroupByDateUnit = GroupByDateUnit.Month;
-			preferences.ColumnsViewModel.NameColumn.UserCollapsed = true;
+			// The name column is required and stays expanded, so collapse the tag column instead
 			preferences.ColumnsViewModel.NameColumn.UserLengthPixels = 321.5d;
+			preferences.ColumnsViewModel.TagColumn.UserCollapsed = true;
 			preferences.ColumnsViewModel.DateModifiedColumn.UserLengthPixels = 234.5d;
 			return preferences;
 		}
@@ -391,7 +412,7 @@ namespace Files.App.UnitTests
 			Assert.AreEqual(SortDirection.Ascending, preferences.DirectoryGroupDirection);
 			Assert.AreEqual(GroupOption.DateModified, preferences.DirectoryGroupOption);
 			Assert.AreEqual(GroupByDateUnit.Month, preferences.DirectoryGroupByDateUnit);
-			Assert.IsTrue(preferences.ColumnsViewModel.NameColumn.UserCollapsed);
+			Assert.IsTrue(preferences.ColumnsViewModel.TagColumn.UserCollapsed);
 			Assert.AreEqual(321.5d, preferences.ColumnsViewModel.NameColumn.UserLengthPixels);
 			Assert.AreEqual(234.5d, preferences.ColumnsViewModel.DateModifiedColumn.UserLengthPixels);
 		}
