@@ -155,14 +155,10 @@ namespace Files.App
 		public static class ResourceFilePaths
 		{
 			/// <summary>
-			/// The path to the json file containing a list of file properties to be loaded in the properties window details page.
+			/// The path to the json file containing the list of file properties shown in the properties window details page and the preview pane.
 			/// </summary>
+			// Relative to AppContext.BaseDirectory; consumed through AppResourceLoader.
 			public const string DetailsPagePropertiesJsonPath = @"Assets\Resources\PropertiesInformation.json";
-
-			/// <summary>
-			/// The path to the json file containing a list of file properties to be loaded in the preview pane.
-			/// </summary>
-			public const string PreviewPaneDetailsPropertiesJsonPath = @"Assets\Resources\PreviewPanePropertiesInformation.json";
 		}
 
 		public static class Filesystem

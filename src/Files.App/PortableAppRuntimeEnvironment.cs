@@ -19,6 +19,7 @@ namespace Files.App
 		public string LogDirectory { get; }
 		public string CacheDirectory { get; }
 		public string? PackageFamilyName => null;
+		public string? PublisherId => null;
 		public string InstanceScope { get; }
 		public bool SupportsSystemIntegration => false;
 

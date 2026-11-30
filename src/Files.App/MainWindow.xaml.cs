@@ -269,7 +269,7 @@ namespace Files.App
 
 		private async Task InitializeFromProtocolAsync(Frame rootFrame, Uri uri)
 		{
-			if (uri.AbsoluteUri == $"{AppProcessLauncher.ProtocolScheme}:")
+			if (uri.AbsoluteUri == $"{AppProcessLauncher.ProtocolScheme}:" || !uri.Query.Contains('='))
 			{
 				rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
 				Win32Helper.BringToForegroundEx(new(WindowHandle));

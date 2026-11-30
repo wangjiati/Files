@@ -44,6 +44,7 @@ MoveFileFromApp
 DeleteFileFromApp
 RemoveDirectoryFromApp
 GetKeyState
+GetAsyncKeyState
 CreateDirectoryFromApp
 WNetCancelConnection2
 NETRESOURCEW
@@ -179,6 +180,9 @@ FileOperation
 IFileOperation
 IShellItem2
 PSGetPropertyKeyFromName
+PSEnumeratePropertyDescriptions
+IPropertyDescriptionList
+IPropertyDescription
 ShellExecuteEx
 CoTaskMemFree
 QueryDosDevice
@@ -443,3 +447,8 @@ K32EmptyWorkingSet
 GetDoubleClickTime
 SHChangeNotify
 VkKeyScan
+IShellFolder2
+PSGetNameFromPropertyKey
+SHCOLSTATE
+SHELLDETAILS
+StrRetToBuf

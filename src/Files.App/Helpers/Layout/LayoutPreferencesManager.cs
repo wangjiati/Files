@@ -65,6 +65,22 @@ namespace Files.App.Helpers
 			}
 		}
 
+		public string DirectorySortPropertyId
+			=> LayoutPreferencesItem.DirectorySortPropertyId;
+
+		public void SetSortProperty(string columnId)
+		{
+			if (DirectorySortOption == SortOption.Property && DirectorySortPropertyId == columnId)
+				return;
+
+			LayoutPreferencesItem.DirectorySortPropertyId = columnId;
+			LayoutPreferencesItem.DirectorySortOption = SortOption.Property;
+			OnPropertyChanged(nameof(DirectorySortPropertyId));
+			OnPropertyChanged(nameof(DirectorySortOption));
+			LayoutPreferencesUpdateRequired?.Invoke(this, new LayoutPreferenceEventArgs(LayoutPreferencesItem));
+			SortOptionPreferenceUpdated?.Invoke(this, SortOption.Property);
+		}
+
 		public GroupOption DirectoryGroupOption
 		{
 			get => transientOverrides.GroupOption ?? LayoutPreferencesItem.DirectoryGroupOption;
@@ -78,6 +94,22 @@ namespace Files.App.Helpers
 					GroupOptionPreferenceUpdated?.Invoke(this, DirectoryGroupOption);
 				}
 			}
+		}
+
+		public string DirectoryGroupPropertyId
+			=> LayoutPreferencesItem.DirectoryGroupPropertyId;
+
+		public void SetGroupProperty(string columnId)
+		{
+			if (DirectoryGroupOption == GroupOption.Property && DirectoryGroupPropertyId == columnId)
+				return;
+
+			LayoutPreferencesItem.DirectoryGroupPropertyId = columnId;
+			LayoutPreferencesItem.DirectoryGroupOption = GroupOption.Property;
+			OnPropertyChanged(nameof(DirectoryGroupPropertyId));
+			OnPropertyChanged(nameof(DirectoryGroupOption));
+			LayoutPreferencesUpdateRequired?.Invoke(this, new LayoutPreferenceEventArgs(LayoutPreferencesItem));
+			GroupOptionPreferenceUpdated?.Invoke(this, GroupOption.Property);
 		}
 
 		public SortDirection DirectorySortDirection
@@ -306,9 +338,15 @@ namespace Files.App.Helpers
 			if (preferencesItem is null)
 				return;
 
-			DirectorySortOption = preferencesItem.DirectorySortOption;
+			if (preferencesItem.DirectorySortOption == SortOption.Property)
+				SetSortProperty(preferencesItem.DirectorySortPropertyId);
+			else
+				DirectorySortOption = preferencesItem.DirectorySortOption;
 			DirectorySortDirection = preferencesItem.DirectorySortDirection;
-			DirectoryGroupOption = preferencesItem.DirectoryGroupOption;
+			if (preferencesItem.DirectoryGroupOption == GroupOption.Property)
+				SetGroupProperty(preferencesItem.DirectoryGroupPropertyId);
+			else
+				DirectoryGroupOption = preferencesItem.DirectoryGroupOption;
 			DirectoryGroupByDateUnit = preferencesItem.DirectoryGroupByDateUnit;
 			DirectoryGroupDirection = preferencesItem.DirectoryGroupDirection;
 			SortDirectoriesAlongsideFiles = preferencesItem.SortDirectoriesAlongsideFiles;
@@ -443,7 +481,13 @@ namespace Files.App.Helpers
 			UserSettingsService.LayoutSettingsService.PathColumnWidth = columns.PathColumn.UserLengthPixels;
 			UserSettingsService.LayoutSettingsService.OriginalPathColumnWidth = columns.OriginalPathColumn.UserLengthPixels;
 			UserSettingsService.LayoutSettingsService.SyncStatusColumnWidth = columns.StatusColumn.UserLengthPixels;
+
+			UserSettingsService.LayoutSettingsService.ColumnOrder = [.. columns.ColumnOrder];
+			UserSettingsService.LayoutSettingsService.DefaultPropertyColumns = GetDefaultPropertyColumns(columns);
 		}
+
+		private static List<string> GetDefaultPropertyColumns(ColumnsViewModel columns)
+			=> [.. columns.PropertyColumnIds.Select(id => DetailsLayoutColumnDefaults.FormatDefaultColumn(id, columns.GetColumn(id).UserLengthPixels))];
 
 		public static void SetLayoutPreferencesForPath(string? path, LayoutPreferencesItem preferencesItem)
 		{
@@ -465,6 +509,7 @@ namespace Files.App.Helpers
 					preferencesItem.DirectorySortOption != SortOption.SyncStatus)
 				{
 					UserSettingsService.LayoutSettingsService.DefaultSortOption = preferencesItem.DirectorySortOption;
+					UserSettingsService.LayoutSettingsService.DefaultSortColumnId = preferencesItem.DirectorySortPropertyId;
 				}
 
 				if (preferencesItem.DirectoryGroupOption != GroupOption.OriginalFolder &&
@@ -473,6 +518,7 @@ namespace Files.App.Helpers
 					preferencesItem.DirectoryGroupOption != GroupOption.SyncStatus)
 				{
 					UserSettingsService.LayoutSettingsService.DefaultGroupOption = preferencesItem.DirectoryGroupOption;
+					UserSettingsService.LayoutSettingsService.DefaultGroupColumnId = preferencesItem.DirectoryGroupPropertyId;
 				}
 
 				UserSettingsService.LayoutSettingsService.DefaultDirectorySortDirection = preferencesItem.DirectorySortDirection;
@@ -482,6 +528,8 @@ namespace Files.App.Helpers
 				UserSettingsService.LayoutSettingsService.DefaultSortFilesFirst = preferencesItem.SortFilesFirst;
 
 				UserSettingsService.LayoutSettingsService.NameColumnWidth = preferencesItem.ColumnsViewModel.NameColumn.UserLengthPixels;
+				UserSettingsService.LayoutSettingsService.ColumnOrder = [.. preferencesItem.ColumnsViewModel.ColumnOrder];
+				UserSettingsService.LayoutSettingsService.DefaultPropertyColumns = GetDefaultPropertyColumns(preferencesItem.ColumnsViewModel);
 
 				if (!preferencesItem.ColumnsViewModel.DateModifiedColumn.IsHidden)
 				{
