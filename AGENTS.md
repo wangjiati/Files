@@ -287,3 +287,8 @@ Recheck version-dependent details when upgrading C#/WinRT; do not turn an observ
 - PowerShell 文本读写须用 .NET 显式 UTF-8 API（如 `[System.IO.File]::ReadAllText`/`WriteAllText` 搭配 `UTF8Encoding($false)`）；本机 `Get-Content`/`Set-Content` 默认 GBK，会损坏 UTF-8 中文内容。
 - 本构建机 `dotnet test` 的 MTP IPC 命名管道被机器级策略阻断（`UnauthorizedAccessException`）；打包验证须改用独立宿主 + TMP 重定向口径，或换机执行。
 - VS DevShell 实例 ID 以 `vswhere` 实测为准，勿硬编码示例 ID。
+
+## UI 测试硬约束（全局）
+
+- 禁止在宿主机上启动被测应用、执行 UI 自动化、截图或录屏；UI 测试只能通过虚拟机完成。
+- 宿主机只负责构建、编排、投放与结果归档；所有用户操作模拟、截图和录屏都在客户机交互会话内进行。
