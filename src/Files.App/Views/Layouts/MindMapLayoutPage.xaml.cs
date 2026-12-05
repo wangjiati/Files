@@ -436,8 +436,20 @@ namespace Files.App.Views.Layouts
 			if (args.InRecycleQueue || args.ItemContainer is not ListViewItem container)
 				return;
 
-			if (args.Item is ListedItem item && Tree?.Find(item) is { } node)
-				ApplyNodeVisual(container, node);
+			var tree = Tree;
+
+			if (tree is null || args.Item is not ListedItem item || tree.Find(item) is not { } node)
+			{
+				// A row the tree does not know must not keep the menu of the row before it
+				container.ContextFlyout = null;
+				return;
+			}
+
+			// The root stands for the folder that is open, so it never gets the item menu. A reused
+			// container keeps the flyout it was given, so every row gets its flyout on every pairing
+			container.ContextFlyout = node == tree.Root ? null : ItemContextMenuFlyout;
+
+			ApplyNodeVisual(container, node);
 		}
 
 		// Reads the node and only sets the attached properties its template binds to
@@ -467,32 +479,6 @@ namespace Files.App.Views.Layouts
 
 			MindMapPanel.SetChipText(container, showChip ? $"+{node.HiddenFileCount}" : string.Empty);
 			MindMapPanel.SetChipToolTip(container, showChip ? Strings.MindMapMoreFiles.GetLocalizedFormatResource(node.HiddenFileCount) : string.Empty);
-		}
-
-		[DynamicWindowsRuntimeCast(typeof(Grid))]
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		private void Grid_Loaded(object sender, RoutedEventArgs e)
-		{
-			// This is the best way I could find to set the context flyout, as doing it in the styles isn't possible
-			// because you can't use bindings in the setters
-			DependencyObject item = VisualTreeHelper.GetParent(sender as Grid);
-
-			while (item is not ListViewItem)
-				item = VisualTreeHelper.GetParent(item);
-
-			if (item is not ListViewItem itemContainer)
-				return;
-
-			// Rows are recycled, so a container that now shows the root, or anything the tree does not
-			// know, must lose the menu it carried. The root stands for the folder that is open, and
-			// its menu would act on that folder.
-			var tree = Tree;
-			var isItem = tree is not null &&
-				itemContainer.Content is ListedItem content &&
-				tree.Find(content) is { } node &&
-				node != tree.Root;
-
-			itemContainer.ContextFlyout = isItem ? ItemContextMenuFlyout : null;
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]

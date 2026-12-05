@@ -85,7 +85,6 @@
 							<Grid
 								Background="Transparent"
 								IsRightTapEnabled="True"
-								Loaded="Grid_Loaded"
 								Opacity="{Binding (local:MindMapPanel.NodeOpacity), RelativeSource={RelativeSource Mode=TemplatedParent}}">
 
 								<!--  Edge to the parent  -->
