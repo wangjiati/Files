@@ -5892,4 +5892,31 @@
   <data name="MindMapMoreFiles" xml:space="preserve">
     <value>还有 {0} 个文件未显示，单击全部显示</value>
   </data>
+  <data name="MindMapCollapseAll" xml:space="preserve">
+    <value>折叠全部</value>
+  </data>
+  <data name="MindMapCollapseAllDescription" xml:space="preserve">
+    <value>折叠思维导图中的全部节点</value>
+  </data>
+  <data name="MindMapExpandAll" xml:space="preserve">
+    <value>展开全部</value>
+  </data>
+  <data name="MindMapExpandAllDescription" xml:space="preserve">
+    <value>把思维导图展开到设定的显示层级</value>
+  </data>
+  <data name="MindMapGoToRoot" xml:space="preserve">
+    <value>回到根节点</value>
+  </data>
+  <data name="MindMapGoToRootDescription" xml:space="preserve">
+    <value>滚动回思维导图的根节点</value>
+  </data>
+  <data name="MindMapExport" xml:space="preserve">
+    <value>导出</value>
+  </data>
+  <data name="MindMapExportDescription" xml:space="preserve">
+    <value>把思维导图当前显示的内容导出为 Markdown</value>
+  </data>
+  <data name="MindMapSearch" xml:space="preserve">
+    <value>搜索此思维导图</value>
+  </data>
 </root>

@@ -6029,4 +6029,31 @@
   <data name="MindMapMoreFiles" xml:space="preserve">
     <value>{0} more files are not shown. Click to show all of them.</value>
   </data>
+  <data name="MindMapCollapseAll" xml:space="preserve">
+    <value>Collapse all</value>
+  </data>
+  <data name="MindMapCollapseAllDescription" xml:space="preserve">
+    <value>Collapse every node in the mind map</value>
+  </data>
+  <data name="MindMapExpandAll" xml:space="preserve">
+    <value>Expand all</value>
+  </data>
+  <data name="MindMapExpandAllDescription" xml:space="preserve">
+    <value>Expand the mind map to the levels it is set to show</value>
+  </data>
+  <data name="MindMapGoToRoot" xml:space="preserve">
+    <value>Go to root</value>
+  </data>
+  <data name="MindMapGoToRootDescription" xml:space="preserve">
+    <value>Scroll the mind map back to its root</value>
+  </data>
+  <data name="MindMapExport" xml:space="preserve">
+    <value>Export</value>
+  </data>
+  <data name="MindMapExportDescription" xml:space="preserve">
+    <value>Export what the mind map shows as Markdown</value>
+  </data>
+  <data name="MindMapSearch" xml:space="preserve">
+    <value>Search this mind map</value>
+  </data>
 </root>

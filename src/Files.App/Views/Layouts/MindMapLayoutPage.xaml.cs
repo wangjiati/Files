@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using CommunityToolkit.WinUI;
+using CommunityToolkit.WinUI.Helpers;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -40,8 +41,16 @@ namespace Files.App.Views.Layouts
 		private const long InPlaceClickGuardMilliseconds = 500;
 		private long inPlaceClickTicks;
 
+		// How opaque a drawn node is while the search leaves it out
+		private const double DimmedNodeOpacity = 0.4;
+
 		private bool isRemovingRootFromSelection;
 		private bool redrawPending;
+
+		// The search of the toolbar's box: what it looks for, the nodes that match and the drawn ones that do not
+		private string searchQuery = string.Empty;
+		private IReadOnlyList<MindMapNode> searchHits = [];
+		private HashSet<MindMapNode> dimmed = [];
 
 		private readonly Brush rootBackgroundBrush;
 		private readonly Brush rootForegroundBrush;
@@ -50,6 +59,19 @@ namespace Files.App.Views.Layouts
 		private readonly Brush folderBorderBrush;
 		private readonly Brush connectorBrush;
 		private readonly Brush transparentBrush;
+
+		// One color per top-level branch, taken in turn
+		private static readonly SolidColorBrush[] BranchBrushes =
+		[
+			new("#0078D4".ToColor()),
+			new("#C239B8".ToColor()),
+			new("#038387".ToColor()),
+			new("#CA5010".ToColor()),
+			new("#8764B8".ToColor()),
+			new("#107C10".ToColor()),
+			new("#D13438".ToColor()),
+			new("#498205".ToColor()),
+		];
 
 		// Properties
 
@@ -129,18 +151,22 @@ namespace Files.App.Views.Layouts
 
 			// The root stands for the folder that is open, so commands must never get hold of it.
 			// Removing it raises SelectionChanged again, which must not come back here.
-			if (isRemovingRootFromSelection || rootItem is null || !e.AddedItems.Contains(rootItem))
-				return;
+			if (!isRemovingRootFromSelection && rootItem is not null && e.AddedItems.Contains(rootItem))
+			{
+				isRemovingRootFromSelection = true;
+				try
+				{
+					FileList.SelectedItems.Remove(rootItem);
+				}
+				finally
+				{
+					isRemovingRootFromSelection = false;
+				}
+			}
 
-			isRemovingRootFromSelection = true;
-			try
-			{
-				FileList.SelectedItems.Remove(rootItem);
-			}
-			finally
-			{
-				isRemovingRootFromSelection = false;
-			}
+			// With branch colors on, the line from the root to the selected node moves with the selection
+			if (!isRemovingRootFromSelection && LayoutSettingsService.MindMapBranchColors)
+				RefreshRowVisuals();
 		}
 
 		// The base class reads the collection view, which this page never fills: its rows come from the tree
@@ -598,6 +624,87 @@ namespace Files.App.Views.Layouts
 		}
 
 		/// <summary>
+		/// Collapses every folder below the root and keeps what is loaded. The map then scrolls back to the root.
+		/// </summary>
+		internal void CollapseAll()
+		{
+			if (Tree is not { } tree)
+				return;
+
+			tree.CollapseAll();
+			Redraw();
+
+			// The rows were rebuilt: their containers exist only once the layout has run
+			FileList.UpdateLayout();
+			ScrollToRoot();
+		}
+
+		/// <summary>
+		/// Scrolls the map until the root is in view.
+		/// </summary>
+		[DynamicWindowsRuntimeCast(typeof(UIElement))]
+		internal void ScrollToRoot()
+			=> (FileList.ContainerFromIndex(0) as UIElement)?.StartBringIntoView();
+
+		/// <summary>
+		/// The text the map is searched for, or an empty string while it is not.
+		/// </summary>
+		internal string SearchQuery => searchQuery;
+
+		/// <summary>
+		/// Searches the drawn map for the query and redraws it. The nodes whose name holds the query
+		/// stay as they are, the other drawn nodes are dimmed, and a hit below a collapsed folder is revealed.
+		/// </summary>
+		internal void SetSearch(string? query)
+		{
+			searchQuery = query?.Trim() ?? string.Empty;
+			Redraw();
+		}
+
+		/// <summary>
+		/// Selects the hit after or before the selected one, going round at the ends, and scrolls it
+		/// into view. The focus stays where it is, so the search box keeps receiving the keys.
+		/// </summary>
+		internal void NextSearchHit(bool backward)
+		{
+			var tree = Tree;
+
+			if (tree is null || searchHits.Count == 0)
+				return;
+
+			var count = searchHits.Count;
+
+			// Without a selected hit the way starts before the first one, or after the last one when going back
+			var current = SelectedItem is { } item ? IndexOfHit(tree.Find(item)) : -1;
+			var start = current >= 0 ? current : backward ? 0 : -1;
+
+			for (var step = 1; step <= count; step++)
+			{
+				var hit = searchHits[((start + (backward ? -step : step)) % count + count) % count];
+
+				// The root is never selected, so it is not a stop on the way
+				if (hit == tree.Root)
+					continue;
+
+				ItemManipulationModel.SetSelectedItem(hit.Item);
+				ItemManipulationModel.ScrollIntoView(hit.Item);
+				return;
+			}
+		}
+
+		// The node's place among the hits, or -1 when it is not one of them
+		private int IndexOfHit(MindMapNode? node)
+		{
+			for (var i = 0; i < searchHits.Count; i++)
+			{
+				if (searchHits[i] == node)
+					return i;
+			}
+
+			return -1;
+		}
+
+		/// <summary>
 		/// Expands a folder in place, loading it first when it is not loaded yet. A folder that is loaded
 		/// and expanded collapses. A folder that is loading, or that cannot expand because it is at the
 		/// level limit, is left alone.
@@ -854,6 +961,18 @@ namespace Files.App.Views.Layouts
 			if (panel is null || tree is null)
 				return;
 
+			// The search comes first: revealing its hits changes which nodes are visible
+			searchHits = tree.FindAll(searchQuery);
+			dimmed = [];
+
+			if (searchHits.Count > 0)
+			{
+				tree.Reveal(searchHits);
+
+				var hits = searchHits.ToHashSet();
+				dimmed = tree.Visible.Where(node => !hits.Contains(node)).ToHashSet();
+			}
+
 			panel.Tree = tree;
 			panel.Zoom = MindMapZoomMetrics.Get(LayoutSettingsService.MindMapZoomLevel);
 			panel.RootAtTop = true;
@@ -930,21 +1049,51 @@ namespace Files.App.Views.Layouts
 			ApplyNodeVisual(container, node);
 		}
 
+		// Whether the node lies on the way down from the root to the selected node, the selected node included
+		private bool IsOnPathToSelected(MindMapTree tree, MindMapNode node)
+		{
+			var selected = SelectedItem is { } item ? tree.Find(item) : null;
+
+			for (var current = selected; current is not null && current != tree.Root; current = current.Parent)
+			{
+				if (current == node)
+					return true;
+			}
+
+			return false;
+		}
+
 		// Reads the node and only sets the attached properties its template binds to
 		private void ApplyNodeVisual(ListViewItem container, MindMapNode node)
 		{
-			var isRoot = node == Tree?.Root;
+			var tree = Tree;
+			var isRoot = node == tree?.Root;
 			var isFolder = node.IsFolder;
 			var zoom = MindMapZoomMetrics.Get(LayoutSettingsService.MindMapZoomLevel);
 
+			var border = isFolder ? folderBorderBrush : transparentBrush;
+			var connector = connectorBrush;
+
+			if (tree is not null && LayoutSettingsService.MindMapBranchColors)
+			{
+				var branch = BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length];
+
+				// The root keeps its own look. Its background is the theme color, which the edge from the
+				// root and the line from the root down to the selected node keep as well
+				connector = node.Parent == tree.Root || IsOnPathToSelected(tree, node) ? rootBackgroundBrush : branch;
+
+				if (!isRoot)
+					border = isFolder ? branch : transparentBrush;
+			}
+
 			MindMapPanel.SetNodeBackground(container, isRoot ? rootBackgroundBrush : isFolder ? folderBackgroundBrush : transparentBrush);
-			MindMapPanel.SetNodeBorderBrush(container, isFolder ? folderBorderBrush : transparentBrush);
+			MindMapPanel.SetNodeBorderBrush(container, border);
 			MindMapPanel.SetNodeForeground(container, isRoot ? rootForegroundBrush : textBrush);
 			MindMapPanel.SetNameFontWeight(container, isRoot ? FontWeights.Bold : isFolder ? FontWeights.SemiBold : FontWeights.Normal);
 			MindMapPanel.SetNameFontSize(container, zoom.FontSize + (isRoot ? 1 : 0));
-			MindMapPanel.SetConnectorBrush(container, connectorBrush);
+			MindMapPanel.SetConnectorBrush(container, connector);
 			MindMapPanel.SetIconSize(container, zoom.IconSize);
-			MindMapPanel.SetNodeOpacity(container, 1d);
+			MindMapPanel.SetNodeOpacity(container, dimmed.Contains(node) ? DimmedNodeOpacity : 1d);
 
 			MindMapPanel.SetHandleVisibility(container, node.IsExpandable ? Visibility.Visible : Visibility.Collapsed);
 			MindMapPanel.SetIsHandleBusy(container, node.IsLoading);

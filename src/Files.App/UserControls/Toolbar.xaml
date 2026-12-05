@@ -73,9 +73,14 @@
 					<MenuFlyoutItem Click="CustomizeToolbar_Click" Text="{helpers:ResourceString Name=CustomizeToolbar}" />
 				</MenuFlyout>
 			</Grid.ContextFlyout>
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="*" />
+				<ColumnDefinition Width="Auto" />
+			</Grid.ColumnDefinitions>
 
 			<CommandBar
 				x:Name="ContextCommandBar"
+				Grid.Column="0"
 				HorizontalAlignment="Left"
 				x:Load="{x:Bind ViewModel.InstanceViewModel.IsPageTypeNotHome, Mode=OneWay}"
 				DefaultLabelPosition="Right"
@@ -83,6 +88,97 @@
 				Loaded="ContextCommandBar_Loaded">
 				<!--  Primary commands are populated dynamically in code-behind  -->
 			</CommandBar>
+
+			<!--  Mind Map tools  -->
+			<StackPanel
+				x:Name="MindMapTools"
+				Grid.Column="1"
+				VerticalAlignment="Center"
+				x:Load="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}"
+				Orientation="Horizontal"
+				Spacing="4">
+				<AutoSuggestBox
+					x:Name="MindMapSearchBox"
+					Width="220"
+					VerticalAlignment="Center"
+					Loaded="MindMapSearchBox_Loaded"
+					PlaceholderText="{helpers:ResourceString Name=MindMapSearch}"
+					PreviewKeyDown="MindMapSearchBox_PreviewKeyDown"
+					TextChanged="MindMapSearchBox_TextChanged" />
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.MindMapCollapseAll.AutomationName}"
+					Command="{x:Bind Commands.MindMapCollapseAll}"
+					IsEnabled="{x:Bind Commands.MindMapCollapseAll.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.MindMapCollapseAll.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.MindMapCollapseAll.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE70E;" />
+				</AppBarButton>
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.MindMapExpandAll.AutomationName}"
+					Command="{x:Bind Commands.MindMapExpandAll}"
+					IsEnabled="{x:Bind Commands.MindMapExpandAll.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.MindMapExpandAll.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.MindMapExpandAll.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE70D;" />
+				</AppBarButton>
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.MindMapGoToRoot.AutomationName}"
+					Command="{x:Bind Commands.MindMapGoToRoot}"
+					IsEnabled="{x:Bind Commands.MindMapGoToRoot.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.MindMapGoToRoot.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.MindMapGoToRoot.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE80F;" />
+				</AppBarButton>
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.LayoutDecreaseSize.AutomationName}"
+					Command="{x:Bind Commands.LayoutDecreaseSize}"
+					IsEnabled="{x:Bind Commands.LayoutDecreaseSize.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.LayoutDecreaseSize.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.LayoutDecreaseSize.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE71F;" />
+				</AppBarButton>
+				<TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.MindMapZoomPercent, Mode=OneWay}" />
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.LayoutIncreaseSize.AutomationName}"
+					Command="{x:Bind Commands.LayoutIncreaseSize}"
+					IsEnabled="{x:Bind Commands.LayoutIncreaseSize.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.LayoutIncreaseSize.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.LayoutIncreaseSize.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE8A3;" />
+				</AppBarButton>
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.MindMapExport.AutomationName}"
+					Command="{x:Bind Commands.MindMapExport}"
+					IsEnabled="{x:Bind Commands.MindMapExport.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.MindMapExport.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.MindMapExport.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE8E5;" />
+				</AppBarButton>
+			</StackPanel>
 		</Grid>
 
 		<!--  Base Commands  -->

@@ -4,6 +4,7 @@
 using CommunityToolkit.WinUI;
 using Files.App.Helpers.ContextFlyouts;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -11,6 +12,8 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System.IO;
+using Windows.System;
+using Windows.UI.Core;
 using Windows.Win32.UI.WindowsAndMessaging;
 using WinRT;
 using DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue;
@@ -710,5 +713,45 @@ namespace Files.App.UserControls
 
 		private void CustomizeToolbar_Click(object sender, RoutedEventArgs e)
 			=> Commands.CustomizeToolbar.Execute(null);
+
+		private static MindMapLayoutPage? MindMapPage
+			=> Ioc.Default.GetRequiredService<IContentPageContext>().ShellPage?.SlimContentPage as MindMapLayoutPage;
+
+		// The tool group is created again whenever the mind map is returned to: the box takes back the search the page still holds
+		[DynamicWindowsRuntimeCast(typeof(AutoSuggestBox))]
+		private void MindMapSearchBox_Loaded(object sender, RoutedEventArgs e)
+		{
+			if (sender is AutoSuggestBox box && MindMapPage?.SearchQuery is { Length: > 0 } query)
+				box.Text = query;
+		}
+
+		// Only what the user types counts: the box's text is also set from code
+		private void MindMapSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+		{
+			if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+				MindMapPage?.SetSearch(sender.Text);
+		}
+
+		// Enter goes to the next hit, Shift+Enter to the one before, and Escape empties the box and ends the search.
+		// The preview event is the one that gets the Enter key: the box handles it itself before KeyDown is raised
+		[DynamicWindowsRuntimeCast(typeof(AutoSuggestBox))]
+		private void MindMapSearchBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+		{
+			if (e.Key == VirtualKey.Enter)
+			{
+				e.Handled = true;
+
+				var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+				MindMapPage?.NextSearchHit(shift);
+			}
+			else if (e.Key == VirtualKey.Escape && sender is AutoSuggestBox box)
+			{
+				e.Handled = true;
+				box.Text = string.Empty;
+
+				// Setting the text raises TextChanged as a programmatic change, which its handler leaves alone
+				MindMapPage?.SetSearch(string.Empty);
+			}
+		}
 	}
 }
