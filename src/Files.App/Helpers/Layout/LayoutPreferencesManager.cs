@@ -323,6 +323,7 @@ namespace Files.App.Helpers
 				FolderLayoutModes.CardsView => typeof(GridLayoutPage),
 				FolderLayoutModes.GridView => typeof(GridLayoutPage),
 				FolderLayoutModes.ColumnView => typeof(ColumnsLayoutPage),
+				FolderLayoutModes.MindMapView => typeof(MindMapLayoutPage),
 				_ => typeof(DetailsLayoutPage)
 			};
 		}

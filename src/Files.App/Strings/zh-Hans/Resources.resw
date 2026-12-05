@@ -5880,4 +5880,16 @@
   <data name="MindMapBranchColors" xml:space="preserve">
     <value>分支配色</value>
   </data>
+  <data name="MindMapOpenNextLevel" xml:space="preserve">
+    <value>原地展开下一层（第 {0} 层），不离开当前文件夹</value>
+  </data>
+  <data name="MindMapExpand" xml:space="preserve">
+    <value>原地展开</value>
+  </data>
+  <data name="MindMapCollapse" xml:space="preserve">
+    <value>折叠</value>
+  </data>
+  <data name="MindMapMoreFiles" xml:space="preserve">
+    <value>还有 {0} 个文件未显示，单击全部显示</value>
+  </data>
 </root>

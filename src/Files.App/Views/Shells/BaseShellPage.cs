@@ -443,7 +443,8 @@ namespace Files.App.Views.Shells
 				CurrentPageType == typeof(DetailsLayoutPage) ||
 				CurrentPageType == typeof(GridLayoutPage) ||
 				CurrentPageType == typeof(ColumnsLayoutPage) ||
-				CurrentPageType == typeof(ColumnLayoutPage);
+				CurrentPageType == typeof(ColumnLayoutPage) ||
+				CurrentPageType == typeof(MindMapLayoutPage);
 
 			switch (c: ctrl, s: shift, a: alt, t: tabInstance, k: args.Key)
 			{

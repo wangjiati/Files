@@ -1579,7 +1579,7 @@ namespace Files.App.ViewModels
 			}
 		}
 
-		private async Task<List<ListedItem>> ListFolderItemsAsync(string path, CancellationToken token)
+		internal async Task<List<ListedItem>> ListFolderItemsAsync(string path, CancellationToken token)
 		{
 			SafeFindHandle? hFile = null;
 

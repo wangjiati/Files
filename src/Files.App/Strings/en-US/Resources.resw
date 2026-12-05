@@ -6017,4 +6017,16 @@
   <data name="MindMapBranchColors" xml:space="preserve">
     <value>Branch colors</value>
   </data>
+  <data name="MindMapOpenNextLevel" xml:space="preserve">
+    <value>Expand the next level (level {0}) without leaving this folder</value>
+  </data>
+  <data name="MindMapExpand" xml:space="preserve">
+    <value>Expand in place</value>
+  </data>
+  <data name="MindMapCollapse" xml:space="preserve">
+    <value>Collapse</value>
+  </data>
+  <data name="MindMapMoreFiles" xml:space="preserve">
+    <value>{0} more files are not shown. Click to show all of them.</value>
+  </data>
 </root>

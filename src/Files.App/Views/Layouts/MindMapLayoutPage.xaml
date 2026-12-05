@@ -1,0 +1,271 @@
+<!--  Copyright (c) Files Community. Licensed under the MIT License.  -->
+<local:BaseGroupableLayoutPage
+	x:Class="Files.App.Views.Layouts.MindMapLayoutPage"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:filesystem="using:Files.App.Utils"
+	xmlns:helpers="using:Files.App.Helpers"
+	xmlns:local="using:Files.App.Views.Layouts"
+	xmlns:wctconverters="using:CommunityToolkit.WinUI.Converters"
+	x:Name="PageRoot"
+	PointerPressed="LayoutPage_PointerPressed"
+	PointerWheelChanged="LayoutPage_PointerWheelChanged">
+
+	<local:BaseGroupableLayoutPage.Resources>
+		<ResourceDictionary>
+			<!--  The page reads these brushes in ApplyNodeVisual; the colors follow the theme  -->
+			<SolidColorBrush x:Key="MindMapRootBackgroundBrush" Color="{ThemeResource SystemAccentColor}" />
+			<SolidColorBrush x:Key="MindMapRootForegroundBrush" Color="{ThemeResource TextOnAccentFillColorPrimary}" />
+			<SolidColorBrush x:Key="MindMapTextBrush" Color="{ThemeResource TextFillColorPrimary}" />
+			<SolidColorBrush x:Key="MindMapFolderBackgroundBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
+			<SolidColorBrush x:Key="MindMapFolderBorderBrush" Color="{ThemeResource CardStrokeColorDefault}" />
+			<SolidColorBrush x:Key="MindMapConnectorBrush" Color="{ThemeResource DividerStrokeColorDefault}" />
+			<SolidColorBrush x:Key="MindMapTransparentBrush" Color="Transparent" />
+
+			<wctconverters:BoolToVisibilityConverter
+				x:Key="NegatedBoolToVisibilityConverter"
+				FalseValue="Visible"
+				TrueValue="Collapsed" />
+			<wctconverters:BoolToVisibilityConverter
+				x:Key="BoolToVisibilityConverter"
+				FalseValue="Collapsed"
+				TrueValue="Visible" />
+			<wctconverters:EmptyObjectToObjectConverter
+				x:Key="EmptyObjectToObjectConverter"
+				EmptyValue="Collapsed"
+				NotEmptyValue="Visible" />
+		</ResourceDictionary>
+	</local:BaseGroupableLayoutPage.Resources>
+
+	<!--  Mind Map  -->
+	<Grid x:Name="RootGrid" ContextFlyout="{x:Bind BaseContextMenuFlyout}">
+
+		<SemanticZoom
+			x:Name="MapZoom"
+			CanChangeViews="False"
+			IsZoomOutButtonEnabled="False">
+
+			<!--  Main View  -->
+			<SemanticZoom.ZoomedInView>
+				<ListView
+					x:Name="FileList"
+					x:FieldModifier="public"
+					ContainerContentChanging="FileList_ContainerContentChanging"
+					IsTabStop="True"
+					ItemContainerTransitions="{x:Null}"
+					Loaded="FileList_Loaded"
+					ScrollViewer.HorizontalScrollBarVisibility="Auto"
+					ScrollViewer.HorizontalScrollMode="Enabled"
+					ScrollViewer.IsHorizontalScrollChainingEnabled="False"
+					ScrollViewer.VerticalScrollBarVisibility="Auto"
+					ScrollViewer.VerticalScrollMode="Auto"
+					SelectionChanged="FileList_SelectionChanged"
+					SelectionMode="Extended">
+
+					<ListView.ItemsPanel>
+						<ItemsPanelTemplate>
+							<local:MindMapPanel />
+						</ItemsPanelTemplate>
+					</ListView.ItemsPanel>
+
+					<!--  A row is no larger than the node the panel gives it  -->
+					<ListView.ItemContainerStyle>
+						<Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+							<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+							<Setter Property="VerticalContentAlignment" Value="Stretch" />
+							<Setter Property="MinWidth" Value="0" />
+							<Setter Property="MinHeight" Value="0" />
+							<Setter Property="Padding" Value="0" />
+						</Style>
+					</ListView.ItemContainerStyle>
+
+					<ListView.ItemTemplate>
+						<DataTemplate x:DataType="filesystem:ListedItem">
+							<!--  The edge reaches outside the row: its canvas takes no space  -->
+							<Grid
+								Background="Transparent"
+								IsRightTapEnabled="True"
+								Loaded="Grid_Loaded"
+								Opacity="{Binding (local:MindMapPanel.NodeOpacity), RelativeSource={RelativeSource Mode=TemplatedParent}}">
+
+								<!--  Edge to the parent  -->
+								<Canvas
+									Width="0"
+									Height="0"
+									IsHitTestVisible="False">
+									<Path
+										Width="0"
+										Height="0"
+										Data="{Binding (local:MindMapPanel.Connector), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+										Stretch="None"
+										Stroke="{Binding (local:MindMapPanel.ConnectorBrush), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+										StrokeThickness="1.5" />
+								</Canvas>
+
+								<!--  Card  -->
+								<Border
+									x:Name="Card"
+									Padding="10,0"
+									Background="{Binding (local:MindMapPanel.NodeBackground), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+									BorderBrush="{Binding (local:MindMapPanel.NodeBorderBrush), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+									BorderThickness="1"
+									CornerRadius="4">
+									<!--  The name column takes what is left, so a long name is trimmed instead of pushing the chip and the handle out  -->
+									<Grid ColumnSpacing="7">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="Auto" />
+											<ColumnDefinition Width="*" />
+											<ColumnDefinition Width="Auto" />
+											<ColumnDefinition Width="Auto" />
+										</Grid.ColumnDefinitions>
+
+										<!--  Item Thumbnail  -->
+										<Grid
+											x:Name="IconBox"
+											Width="{Binding (local:MindMapPanel.IconSize), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+											Height="{Binding (local:MindMapPanel.IconSize), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+											HorizontalAlignment="Center"
+											VerticalAlignment="Center"
+											AutomationProperties.Name="{helpers:ResourceString Name=FileBrowserThumbnailIconColumnGrid/AutomationProperties/Name}"
+											Opacity="{x:Bind Opacity, Mode=OneWay}"
+											TabFocusNavigation="Local"
+											Tag="ItemImage">
+											<ContentPresenter
+												x:Name="PicturePresenter"
+												Margin="2"
+												HorizontalAlignment="Center"
+												VerticalAlignment="Center"
+												x:Load="{x:Bind LoadFileIcon, Mode=OneWay}"
+												CornerRadius="{StaticResource DetailsLayoutThumbnailCornerRadius}">
+												<Image
+													x:Name="Picture"
+													Source="{x:Bind FileImage, Mode=OneWay}"
+													Stretch="Uniform" />
+											</ContentPresenter>
+
+											<Image
+												x:Name="IconOverlayElement"
+												Width="16"
+												Height="16"
+												Margin="2"
+												HorizontalAlignment="Left"
+												VerticalAlignment="Bottom"
+												x:Load="True"
+												Source="{x:Bind IconOverlay, Mode=OneWay}"
+												Stretch="Uniform" />
+										</Grid>
+
+										<!--  Item Name  -->
+										<TextBlock
+											x:Name="ItemName"
+											Grid.Column="1"
+											VerticalAlignment="Center"
+											FontWeight="{Binding (local:MindMapPanel.NameFontWeight), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+											FontSize="{Binding (local:MindMapPanel.NameFontSize), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+											Foreground="{Binding (local:MindMapPanel.NodeForeground), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+											Text="{x:Bind Name, Mode=OneWay}"
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="NoWrap" />
+
+										<!--  Rename Text Box: shares the cell of the name, which hides while the box is open  -->
+										<TextBox
+											x:Name="ListViewTextBoxItemName"
+											Grid.Column="1"
+											MinWidth="0"
+											MinHeight="0"
+											Padding="8,0"
+											HorizontalAlignment="Stretch"
+											VerticalAlignment="Center"
+											x:Load="False"
+											BeforeTextChanging="ItemNameTextBox_BeforeTextChanging"
+											FontSize="{Binding (local:MindMapPanel.NameFontSize), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+											TextAlignment="Left"
+											TextWrapping="NoWrap"
+											Visibility="Collapsed">
+											<TextBox.Resources>
+												<SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{ThemeResource SolidBackgroundFillColorSecondary}" />
+											</TextBox.Resources>
+										</TextBox>
+
+										<!--  Files the folder withholds; it takes no space while there are none  -->
+										<Border
+											x:Name="Chip"
+											Grid.Column="2"
+											Height="18"
+											Padding="6,0"
+											VerticalAlignment="Center"
+											Background="{ThemeResource ControlFillColorDefaultBrush}"
+											BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+											BorderThickness="1"
+											CornerRadius="9"
+											ToolTipService.ToolTip="{Binding (local:MindMapPanel.ChipToolTip), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+											Visibility="{Binding (local:MindMapPanel.ChipText), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource EmptyObjectToObjectConverter}}">
+											<TextBlock
+												FontSize="11"
+												FontWeight="SemiBold"
+												Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+												Text="{Binding (local:MindMapPanel.ChipText), RelativeSource={RelativeSource Mode=TemplatedParent}}" />
+										</Border>
+
+										<!--  Handle  -->
+										<Button
+											x:Name="ToggleHandle"
+											Grid.Column="3"
+											Width="22"
+											Height="22"
+											Padding="0"
+											VerticalAlignment="Center"
+											CornerRadius="11"
+											IsTabStop="False"
+											ToolTipService.ToolTip="{Binding (local:MindMapPanel.HandleToolTip), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+											Visibility="{Binding (local:MindMapPanel.HandleVisibility), RelativeSource={RelativeSource Mode=TemplatedParent}}">
+											<Grid>
+												<!--  The chevron points right on a closed node and down on an open one  -->
+												<Grid Visibility="{Binding (local:MindMapPanel.IsHandleBusy), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource NegatedBoolToVisibilityConverter}}">
+													<FontIcon
+														x:Name="HandleGlyph"
+														FontSize="10"
+														Glyph="&#xE76C;"
+														Visibility="{Binding (local:MindMapPanel.IsHandleOpen), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource NegatedBoolToVisibilityConverter}}" />
+													<FontIcon
+														x:Name="HandleGlyphOpen"
+														FontSize="10"
+														Glyph="&#xE76C;"
+														RenderTransformOrigin="0.5,0.5"
+														Visibility="{Binding (local:MindMapPanel.IsHandleOpen), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource BoolToVisibilityConverter}}">
+														<FontIcon.RenderTransform>
+															<RotateTransform Angle="90" />
+														</FontIcon.RenderTransform>
+													</FontIcon>
+												</Grid>
+
+												<ProgressRing
+													Width="12"
+													Height="12"
+													IsActive="{Binding (local:MindMapPanel.IsHandleBusy), RelativeSource={RelativeSource Mode=TemplatedParent}}"
+													Visibility="{Binding (local:MindMapPanel.IsHandleBusy), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource BoolToVisibilityConverter}}" />
+											</Grid>
+										</Button>
+									</Grid>
+								</Border>
+							</Grid>
+						</DataTemplate>
+					</ListView.ItemTemplate>
+				</ListView>
+			</SemanticZoom.ZoomedInView>
+
+			<!--  Grouped View: never shown, the map has no groups  -->
+			<SemanticZoom.ZoomedOutView>
+				<ListView SelectionMode="None" />
+			</SemanticZoom.ZoomedOutView>
+		</SemanticZoom>
+
+		<!--  Invalid Item Name Tip  -->
+		<TeachingTip
+			x:Name="FileNameTeachingTip"
+			CloseButtonContent="{helpers:ResourceString Name=OK}"
+			PreferredPlacement="Auto"
+			Subtitle="{helpers:ResourceString Name=FileNameTeachingTip/Subtitle}"
+			Visibility="Collapsed" />
+	</Grid>
+</local:BaseGroupableLayoutPage>
