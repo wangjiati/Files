@@ -133,7 +133,7 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
-		public void ExpandAfterLoad_ExpandsFolderWithChildren_ButNotAnEmptyOne()
+		public void ExpandLoadedFolders_ExpandsFolderWithChildren_ButNotAnEmptyOne()
 		{
 			var tree = new MindMapTree(Folder(@"C:\Root"));
 			tree.SetChildren(tree.Root, [Folder(@"C:\Root\HasKids"), Folder(@"C:\Root\Empty")]);
@@ -142,6 +142,14 @@ namespace Files.App.UnitTests.MindMap
 			Assert.IsTrue(tree.Root.Children[0].IsExpanded);
 			Assert.IsFalse(tree.Root.Children[1].IsExpanded);
 			CollectionAssert.AreEqual(new[] { "Root", "HasKids", "f.txt", "Empty" }, tree.Visible.Select(n => n.Name).ToArray());
+
+			// ExpandAfterLoad itself opens a folder only once it has children
+			var empty = tree.Root.Children[1];
+			tree.ExpandAfterLoad(empty);
+			Assert.IsFalse(empty.IsExpanded);
+			tree.SetChildren(empty, [File(@"C:\Root\Empty\late.txt")]);
+			tree.ExpandAfterLoad(empty);
+			Assert.IsTrue(empty.IsExpanded);
 		}
 
 		[TestMethod]
@@ -152,6 +160,7 @@ namespace Files.App.UnitTests.MindMap
 			{
 				Folder(@"C:\Root\Junction", FileAttributes.Directory | FileAttributes.ReparsePoint),
 				new ShortcutItem { ItemPath = @"C:\Root\link", ItemNameRaw = "link", PrimaryItemAttribute = StorageItemTypes.Folder, ItemType = "Folder" },
+				new GitShortcutItem { ItemPath = @"C:\Root\gitlink", ItemNameRaw = "gitlink", PrimaryItemAttribute = StorageItemTypes.Folder, ItemType = "Folder" },
 			};
 			for (var i = 3; i <= 206; i++)
 				items.Add(Folder($@"C:\Root\D{i:D3}"));
@@ -162,6 +171,22 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual("D003", toLoad[0].Name);
 			Assert.AreEqual("D202", toLoad[^1].Name);
 			Assert.IsFalse(toLoad.Any(n => !n.IsRealDirectory));
+			Assert.IsFalse(toLoad.Any(n => n.Name == "gitlink"));
+		}
+
+		[TestMethod]
+		public void BeginLoad_MarksFolderLoading_SoItIsNotLoadedTwice()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			tree.SetChildren(tree.Root, [Folder(@"C:\Root\A"), Folder(@"C:\Root\B")]);
+			var a = tree.Root.Children![0];
+
+			tree.BeginLoad(a);
+			Assert.IsTrue(a.IsLoading);
+			CollectionAssert.AreEqual(new[] { "B" }, tree.GetFoldersToLoad(2).Select(n => n.Name).ToArray());
+
+			tree.SetChildren(a, []);
+			Assert.IsFalse(a.IsLoading);
 		}
 
 		[TestMethod]
@@ -196,6 +221,26 @@ namespace Files.App.UnitTests.MindMap
 			Assert.IsTrue(tree.Reveal([a1]));
 			Assert.IsTrue(a1.IsVisible);
 			Assert.IsFalse(tree.Reveal([a1]));
+		}
+
+		[TestMethod]
+		public void Reveal_LiftsTheFileCap_WhenAHitIsWithheld()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			tree.SetChildren(tree.Root, Enumerable.Range(1, 9).Select(i => File($@"C:\Root\f{i}.txt")).ToList());
+			var f9 = tree.Root.Children![8];
+			Assert.IsFalse(f9.IsVisible);
+
+			Assert.IsTrue(tree.Reveal([f9]));
+			Assert.IsTrue(tree.Root.ShowAllFiles);
+			Assert.IsTrue(f9.IsVisible);
+			Assert.IsFalse(tree.Reveal([f9]));
+
+			// A hit within the cap has nothing withheld to lift
+			var shown = new MindMapTree(Folder(@"C:\Root"));
+			shown.SetChildren(shown.Root, Enumerable.Range(1, 9).Select(i => File($@"C:\Root\f{i}.txt")).ToList());
+			Assert.IsFalse(shown.Reveal([shown.Root.Children![0]]));
+			Assert.IsFalse(shown.Root.ShowAllFiles);
 		}
 
 		[TestMethod]

@@ -260,7 +260,8 @@ namespace Files.App.Helpers
 		}
 
 		/// <summary>
-		/// Expands every collapsed ancestor of the given nodes and returns whether anything changed.
+		/// Makes the given nodes visible: expands their collapsed ancestors and lifts the file cap
+		/// that withholds a node. Returns whether anything changed.
 		/// </summary>
 		public bool Reveal(IEnumerable<MindMapNode> nodes)
 		{
@@ -275,6 +276,14 @@ namespace Files.App.Helpers
 						continue;
 
 					parent.IsExpanded = true;
+					changed = true;
+				}
+
+				// A file beyond its own folder's cap stays hidden however many folders are expanded
+				var withholding = FindWithholdingFolder(node);
+				if (withholding is not null)
+				{
+					withholding.ShowAllFiles = true;
 					changed = true;
 				}
 			}
@@ -320,6 +329,29 @@ namespace Files.App.Helpers
 
 		private static void ExpandWithChildren(MindMapNode folder)
 			=> folder.IsExpanded = folder.CanExpand && folder.Children is { Count: > 0 };
+
+		// The folder whose file cap withholds the node, or null when nothing does
+		private MindMapNode? FindWithholdingFolder(MindMapNode node)
+		{
+			var folder = node.Parent;
+
+			if (folder is null || node.IsFolder || FileCap <= 0 || !folder.IsLoaded || folder.ShowAllFiles)
+				return null;
+
+			if (folder.Children is not { } children)
+				return null;
+
+			var filesBefore = 0;
+			foreach (var child in children)
+			{
+				if (child == node)
+					return filesBefore >= FileCap ? folder : null;
+				if (!child.IsFolder)
+					filesBefore++;
+			}
+
+			return null;
+		}
 
 		private void AddVisible(MindMapNode node, List<MindMapNode> visible)
 		{

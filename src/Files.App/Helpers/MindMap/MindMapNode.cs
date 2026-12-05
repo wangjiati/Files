@@ -85,6 +85,6 @@ namespace Files.App.Helpers
 		/// such as a junction or a symbolic link.
 		/// </summary>
 		public bool IsRealDirectory
-			=> IsFolder && Item is not ShortcutItem && !Item.ItemFileAttributes.GetValueOrDefault().HasFlag(System.IO.FileAttributes.ReparsePoint);
+			=> IsFolder && Item is not IShortcutItem && !Item.ItemFileAttributes.GetValueOrDefault().HasFlag(System.IO.FileAttributes.ReparsePoint);
 	}
 }
