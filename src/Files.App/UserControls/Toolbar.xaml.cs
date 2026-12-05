@@ -36,6 +36,9 @@ namespace Files.App.UserControls
 		private readonly List<Action> toggleButtonDetachActions = new();
 		private SqlQueryWorkbenchWindow? sqlQueryWorkbenchWindow;
 
+		// The shell page whose content page changes reach the search box: always the active one
+		private IShellPage? watchedShellPage;
+
 		[GeneratedDependencyProperty]
 		public partial NavigationToolbarViewModel? ViewModel { get; set; }
 
@@ -91,6 +94,8 @@ namespace Files.App.UserControls
 			foreach (var cmd in Commands) cmd.PropertyChanged += Command_PropertyChanged;
 			RequestToolbarRefresh(true);
 			UserSettingsService.AppearanceSettingsService.PropertyChanged += AppearanceSettings_PropertyChanged;
+			PageContext.PropertyChanged += PageContext_PropertyChanged;
+			WatchShellPage(PageContext.ShellPage);
 		}
 
 		private void Toolbar_Unloaded(object sender, RoutedEventArgs e)
@@ -103,6 +108,8 @@ namespace Files.App.UserControls
 			if (editTagsMenu is not null)
 				editTagsMenu.TagsChanged -= EditTagsMenu_TagsChanged;
 			openWithMenu?.Dispose();
+			PageContext.PropertyChanged -= PageContext_PropertyChanged;
+			WatchShellPage(null);
 		}
 
 		private void AppModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -717,13 +724,10 @@ namespace Files.App.UserControls
 		private static MindMapLayoutPage? MindMapPage
 			=> Ioc.Default.GetRequiredService<IContentPageContext>().ShellPage?.SlimContentPage as MindMapLayoutPage;
 
-		// The tool group is created again whenever the mind map is returned to: the box takes back the search the page still holds
-		[DynamicWindowsRuntimeCast(typeof(AutoSuggestBox))]
+		// The search belongs to one map, so the box always shows the search of the mind map page that is active.
+		// The tool group is built again whenever the mind map is returned to, which is why the box syncs on load.
 		private void MindMapSearchBox_Loaded(object sender, RoutedEventArgs e)
-		{
-			if (sender is AutoSuggestBox box && MindMapPage?.SearchQuery is { Length: > 0 } query)
-				box.Text = query;
-		}
+			=> SyncMindMapSearchBox();
 
 		// Only what the user types counts: the box's text is also set from code
 		private void MindMapSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -752,6 +756,51 @@ namespace Files.App.UserControls
 				// Setting the text raises TextChanged as a programmatic change, which its handler leaves alone
 				MindMapPage?.SetSearch(string.Empty);
 			}
+		}
+
+		// Another tab or pane became active: the changes of its shell page are the ones to watch from now on
+		private void PageContext_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName != nameof(IContentPageContext.ShellPage))
+				return;
+
+			WatchShellPage(PageContext.ShellPage);
+			SyncMindMapSearchBox();
+		}
+
+		// The active shell page shows another page, such as the map of another folder, whose search the box shows from now on
+		private void ShellPage_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == nameof(IShellPage.SlimContentPage))
+				SyncMindMapSearchBox();
+		}
+
+		// Starts or stops taking the content page changes of a shell page
+		private void WatchShellPage(IShellPage? shellPage)
+		{
+			if (ReferenceEquals(watchedShellPage, shellPage))
+				return;
+
+			if (watchedShellPage is not null)
+				watchedShellPage.PropertyChanged -= ShellPage_PropertyChanged;
+
+			watchedShellPage = shellPage;
+
+			if (watchedShellPage is not null)
+				watchedShellPage.PropertyChanged += ShellPage_PropertyChanged;
+		}
+
+		// Brings the box in line with the search of the active mind map page. Setting the text raises TextChanged as
+		// a programmatic change, which its handler leaves alone.
+		private void SyncMindMapSearchBox()
+		{
+			if (MindMapSearchBox is not { } box)
+				return;
+
+			var query = MindMapPage?.SearchQuery ?? string.Empty;
+
+			if (box.Text != query)
+				box.Text = query;
 		}
 	}
 }

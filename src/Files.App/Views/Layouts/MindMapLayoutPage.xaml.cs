@@ -624,7 +624,7 @@ namespace Files.App.Views.Layouts
 		}
 
 		/// <summary>
-		/// Collapses every folder below the root and keeps what is loaded. The map then scrolls back to the root.
+		/// Collapses every folder below the root and keeps what is loaded. The map then scrolls back to its top-left corner.
 		/// </summary>
 		internal void CollapseAll()
 		{
@@ -633,18 +633,14 @@ namespace Files.App.Views.Layouts
 
 			tree.CollapseAll();
 			Redraw();
-
-			// The rows were rebuilt: their containers exist only once the layout has run
-			FileList.UpdateLayout();
 			ScrollToRoot();
 		}
 
 		/// <summary>
-		/// Scrolls the map until the root is in view.
+		/// Scrolls the map back to its top-left corner, where the root is.
 		/// </summary>
-		[DynamicWindowsRuntimeCast(typeof(UIElement))]
 		internal void ScrollToRoot()
-			=> (FileList.ContainerFromIndex(0) as UIElement)?.StartBringIntoView();
+			=> ContentScroller?.ChangeView(0, 0, null, true);
 
 		/// <summary>
 		/// The text the map is searched for, or an empty string while it is not.
@@ -653,7 +649,8 @@ namespace Files.App.Views.Layouts
 
 		/// <summary>
 		/// Searches the drawn map for the query and redraws it. The nodes whose name holds the query
-		/// stay as they are, the other drawn nodes are dimmed, and a hit below a collapsed folder is revealed.
+		/// stay as they are and the other drawn nodes are dimmed, all of them when nothing matches.
+		/// A hit below a collapsed folder is revealed.
 		/// </summary>
 		internal void SetSearch(string? query)
 		{
@@ -963,12 +960,15 @@ namespace Files.App.Views.Layouts
 
 			// The search comes first: revealing its hits changes which nodes are visible
 			searchHits = tree.FindAll(searchQuery);
-			dimmed = [];
 
 			if (searchHits.Count > 0)
-			{
 				tree.Reveal(searchHits);
 
+			// Nothing is dimmed without a query; a query without a single hit dims everything that is drawn
+			dimmed = [];
+
+			if (searchQuery.Length > 0)
+			{
 				var hits = searchHits.ToHashSet();
 				dimmed = tree.Visible.Where(node => !hits.Contains(node)).ToHashSet();
 			}
