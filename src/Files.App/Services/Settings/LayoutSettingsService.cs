@@ -363,8 +363,8 @@ namespace Files.App.Services.Settings
 
 		public MindMapZoomLevel MindMapZoomLevel
 		{
-			get => (MindMapZoomLevel)Math.Clamp(Get((long)MindMapZoomMetrics.DefaultLevel), 0L, 4L);
-			set => Set((long)value);
+			get => (MindMapZoomLevel)Math.Clamp(Get((long)MindMapZoomMetrics.DefaultLevel), (long)MindMapZoomLevel.Compact75, (long)MindMapZoomLevel.Relaxed130);
+			set => Set((long)Math.Clamp((long)value, (long)MindMapZoomLevel.Compact75, (long)MindMapZoomLevel.Relaxed130));
 		}
 
 		public bool MindMapBranchColors

@@ -73,7 +73,8 @@ namespace Files.App.Views.Layouts
 		// The zoom step LayoutResult was laid out with
 		private MindMapZoomMetrics? layoutZoom;
 
-		// The connector of each row of LayoutResult, in the order of its nodes
+		// The connector of each row of LayoutResult, in the order of its nodes. They are the same
+		// instances from one measure to the next as long as the layout does not change
 		private Geometry?[] layoutConnectors = [];
 
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
@@ -100,8 +101,14 @@ namespace Files.App.Views.Layouts
 				}
 
 				layout = MindMapLayout.Arrange(tree, node => naturalWidths[node.Index], zoom, RootAtTop);
+
+				// The connectors stay while the layout is the same. A row that is given a new geometry
+				// measures again and with it this panel, so fresh ones on every pass would never let
+				// the layout settle
+				if (LayoutResult is null || !LayoutResult.Nodes.SequenceEqual(layout.Nodes))
+					layoutConnectors = CreateConnectors(layout);
+
 				LayoutResult = layout;
-				layoutConnectors = CreateConnectors(layout);
 				layoutZoom = zoom;
 			}
 			else if (LayoutResult is { } previous && previous.Nodes.Count == Children.Count && layoutZoom == zoom)
@@ -122,6 +129,7 @@ namespace Files.App.Views.Layouts
 		}
 
 		// Whether every row shows the node the tree places at its index
+		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
 		private bool ChildrenShowTree(MindMapTree tree)
 		{
 			var visible = tree.Visible;

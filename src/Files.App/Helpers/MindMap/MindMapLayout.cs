@@ -34,7 +34,8 @@ namespace Files.App.Helpers
 		/// Lays the tree out in one zoom step. <paramref name="naturalWidth"/> measures a node by
 		/// its text; the width ends up between the column limits of the step. With
 		/// <paramref name="rootAtTop"/> the root takes the row of its first child instead of the
-		/// middle between its children.
+		/// middle between its children. The tree must not change while the call runs, and it is
+		/// read on the thread that owns it.
 		/// </summary>
 		public static MindMapLayoutResult Arrange(
 			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom, bool rootAtTop)

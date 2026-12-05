@@ -32,7 +32,7 @@ namespace Files.App.UnitTests.MindMap
 			ItemType = "File",
 		};
 
-		// Root → A（文件夹）、b（文件）；A → a1、a2
+		// Root → A (folder), b (file); A → a1, a2
 		private static MindMapTree ThreeLevelTree()
 		{
 			var tree = new MindMapTree(Folder(@"C:\Root"));
@@ -51,7 +51,7 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(0, tree.Root.Index);
 			Assert.IsTrue(tree.Root.Children![1].IsVisible);
 
-			// 按 Item 反查：容器回调、双击和键盘都靠它
+			// Looked up by item: the container callback, double-click and keyboard all rely on it
 			var a1 = tree.Root.Children[0].Children![0];
 			Assert.AreSame(a1, tree.Find(a1.Item));
 			Assert.IsNull(tree.Find(File(@"C:\Elsewhere\x.txt")));
@@ -61,7 +61,7 @@ namespace Files.App.UnitTests.MindMap
 		public void FileCap_ShowsEightFilesAndCountsTheRest()
 		{
 			var tree = new MindMapTree(Folder(@"C:\Root"));
-			// 文件夹与文件交错：文件夹全部显示，文件只显示前 8 个
+			// Folders and files interleaved: every folder is shown, only the first 8 files are
 			var items = new List<ListedItem> { Folder(@"C:\Root\Sub") };
 			for (var i = 1; i <= 9; i++)
 			{
@@ -70,7 +70,7 @@ namespace Files.App.UnitTests.MindMap
 			}
 			tree.SetChildren(tree.Root, items);
 
-			Assert.AreEqual(10, tree.GetShownChildren(tree.Root).Count);   // 2 个文件夹 + 8 个文件
+			Assert.AreEqual(10, tree.GetShownChildren(tree.Root).Count);   // 2 folders + 8 files
 			Assert.AreEqual(1, tree.Root.HiddenFileCount);
 			Assert.IsFalse(tree.GetShownChildren(tree.Root).Any(n => n.Name == "f9.txt"));
 			Assert.IsTrue(tree.GetShownChildren(tree.Root).Any(n => n.Name == "Zeta"));
@@ -123,7 +123,7 @@ namespace Files.App.UnitTests.MindMap
 			Assert.IsFalse(node.CanExpand);
 			Assert.IsFalse(node.IsExpandable);
 
-			// 即使有人把第 17 层的子项强行挂上去，第 16 层也不展开
+			// Even when a child is forced onto level 17, level 16 does not expand
 			tree.SetChildren(node, [Folder(@"C:\L17")]);
 			tree.ExpandAfterLoad(node);
 			Assert.IsFalse(node.IsExpanded);
@@ -133,17 +133,18 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
-		public void ExpandLoadedFolders_ExpandsFolderWithChildren_ButNotAnEmptyOne()
+		public void ExpandLoadedFolders_ExpandsFolderWithChildren_ButNotALoadedEmptyOne()
 		{
 			var tree = new MindMapTree(Folder(@"C:\Root"));
 			tree.SetChildren(tree.Root, [Folder(@"C:\Root\HasKids"), Folder(@"C:\Root\Empty")]);
 			tree.SetChildren(tree.Root.Children![0], [File(@"C:\Root\HasKids\f.txt")]);
+			tree.SetChildren(tree.Root.Children[1], []);
 			tree.ExpandLoadedFolders(2);
 			Assert.IsTrue(tree.Root.Children[0].IsExpanded);
 			Assert.IsFalse(tree.Root.Children[1].IsExpanded);
 			CollectionAssert.AreEqual(new[] { "Root", "HasKids", "f.txt", "Empty" }, tree.Visible.Select(n => n.Name).ToArray());
 
-			// ExpandAfterLoad itself opens a folder only once it has children
+			// ExpandAfterLoad itself opens a loaded folder only once it has children
 			var empty = tree.Root.Children[1];
 			tree.ExpandAfterLoad(empty);
 			Assert.IsFalse(empty.IsExpanded);
@@ -272,7 +273,7 @@ namespace Files.App.UnitTests.MindMap
 			Assert.IsFalse(tree.CollapseDeeperThan(2));
 			Assert.IsTrue(tree.Root.IsExpanded);
 
-			// 显示层级设为 1：只剩根
+			// Display depth set to 1: only the root is left
 			Assert.IsTrue(tree.CollapseDeeperThan(1));
 			CollectionAssert.AreEqual(new[] { "Root" }, tree.Visible.Select(n => n.Name).ToArray());
 			Assert.IsFalse(tree.Root.IsExpanded);

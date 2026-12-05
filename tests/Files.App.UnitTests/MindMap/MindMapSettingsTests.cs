@@ -58,6 +58,19 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
+		public void MindMapZoomLevel_IsClampedToTheFiveSteps()
+		{
+			var settings = LoadSettings();
+
+			settings.MindMapZoomLevel = (MindMapZoomLevel)99;
+			Assert.AreEqual(MindMapZoomLevel.Relaxed130, settings.MindMapZoomLevel);
+			Assert.AreEqual(MindMapZoomLevel.Relaxed130, LoadSettings().MindMapZoomLevel);
+
+			settings.MindMapZoomLevel = (MindMapZoomLevel)(-1);
+			Assert.AreEqual(MindMapZoomLevel.Compact75, settings.MindMapZoomLevel);
+		}
+
+		[TestMethod]
 		public void MindMapSettings_Defaults()
 		{
 			var settings = LoadSettings();

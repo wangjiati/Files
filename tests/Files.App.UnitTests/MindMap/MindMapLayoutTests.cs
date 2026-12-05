@@ -31,7 +31,7 @@ namespace Files.App.UnitTests.MindMap
 			ItemType = "File",
 		};
 
-		// Root → A（文件夹）、b（文件）；A → a1、a2
+		// Root → A (folder), b (file); A → a1, a2
 		private static MindMapTree ThreeLevelTree()
 		{
 			var tree = new MindMapTree(Folder(@"C:\Root"));
@@ -63,7 +63,7 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(maxCol, z.MaxColumnWidth);
 		}
 
-		// 可见顺序：Root、A、a1、a2、b。叶子 a1、a2、b 依次占第 0、1、2 行
+		// Visible order: Root, A, a1, a2, b. The leaves a1, a2 and b take rows 0, 1 and 2
 		[TestMethod]
 		public void Arrange_LeavesTakeConsecutiveRows_AndParentCentersOnChildren()
 		{
@@ -77,8 +77,8 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(26, nodes["a1"].Y);
 			Assert.AreEqual(58, nodes["a2"].Y);
 			Assert.AreEqual(90, nodes["b"].Y);
-			Assert.AreEqual(42, nodes["A"].Y);      // 居中于 a1（中线 40）和 a2（中线 72）
-			Assert.AreEqual(66, nodes["Root"].Y);   // 居中于 A（中线 56）和 b（中线 104）
+			Assert.AreEqual(42, nodes["A"].Y);      // Centered on a1 (middle 40) and a2 (middle 72)
+			Assert.AreEqual(66, nodes["Root"].Y);   // Centered on A (middle 56) and b (middle 104)
 			Assert.AreEqual(100, nodes["A"].Width);
 			Assert.AreEqual(28, nodes["A"].Height);
 			Assert.AreEqual(460, result.Width);     // 336 + 100 + 24
@@ -95,21 +95,36 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
+		public void Arrange_IsTheSameForATreeThatDidNotChange()
+		{
+			// The panel keeps the connector of a row while two layouts in a row are equal. That only
+			// spares the row a new geometry if a tree that did not change always lays out the same
+			var tree = ThreeLevelTree();
+			var first = MindMapLayout.Arrange(tree, _ => 100, Zoom100, rootAtTop: true);
+			var second = MindMapLayout.Arrange(tree, _ => 100, Zoom100, rootAtTop: true);
+			Assert.IsTrue(first.Nodes.SequenceEqual(second.Nodes));
+
+			tree.Toggle(tree.Root.Children![0]);
+			var third = MindMapLayout.Arrange(tree, _ => 100, Zoom100, rootAtTop: true);
+			Assert.IsFalse(second.Nodes.SequenceEqual(third.Nodes));
+		}
+
+		[TestMethod]
 		public void Arrange_ClampsNodeWidths_AndNextColumnStartsAfterTheWidestNode()
 		{
 			var result = MindMapLayout.Arrange(ThreeLevelTree(), n => n.Name == "A" ? 1000 : 10, Zoom100, rootAtTop: true);
 			var nodes = result.Nodes.ToDictionary(n => n.Node.Name);
 			Assert.AreEqual(240, nodes["A"].Width);   // MaxColumnWidth
 			Assert.AreEqual(64, nodes["b"].Width);    // MinColumnWidth
-			Assert.AreEqual(440, nodes["a1"].X);      // 144 + 240 + 56：第 2 列 = 24 + 64 + 56（根钳到 64），第 3 列排在本层最宽的节点（A）之后
-			Assert.AreEqual(64, nodes["a1"].Width);   // 10 向上钳到 64
+			Assert.AreEqual(440, nodes["a1"].X);      // 144 + 240 + 56: column 2 = 24 + 64 + 56 (the root is clamped to 64), column 3 starts after the widest node of its level (A)
+			Assert.AreEqual(64, nodes["a1"].Width);   // 10 is clamped up to 64
 		}
 
 		[TestMethod]
 		public void Arrange_EdgesGoFromParentRightEdgeToChildLeftEdge()
 		{
 			var result = MindMapLayout.Arrange(ThreeLevelTree(), _ => 100, Zoom100, rootAtTop: true);
-			Assert.AreEqual(4, result.Edges.Count);   // 可见节点数减根
+			Assert.AreEqual(4, result.Edges.Count);   // The visible nodes without the root
 			var edge = result.Edges.Single(e => e.Child.Name == "a1");
 			var a = result.Nodes.Single(n => n.Node.Name == "A");
 			Assert.AreEqual(a.X + a.Width, edge.X1);

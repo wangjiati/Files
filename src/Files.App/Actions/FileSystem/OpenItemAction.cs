@@ -42,7 +42,8 @@ namespace Files.App.Actions
 
 		public Task ExecuteAsync(object? parameter = null)
 		{
-			// Keep the mind map when a folder is opened from it (Enter and the item menu both land here)
+			// Enter and the item menu both land here. A folder of the mind map keeps the layout unless the
+			// page leaves it to the general way of opening, which honors the new-tab preference
 			if (context.ShellPage?.SlimContentPage is MindMapLayoutPage mindMap &&
 				context.SelectedItem is not null &&
 				mindMap.TryOpenInMindMap(context.SelectedItem))

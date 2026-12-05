@@ -118,9 +118,7 @@ namespace Files.App.ViewModels.UserControls
 		public bool IsDetailsLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.DetailsView;
 		public bool IsListLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.ListView;
 		public bool IsMindMapLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.MindMapView;
-
 		public string MindMapZoomPercent => $"{MindMapZoomMetrics.Get(UserSettingsService.LayoutSettingsService.MindMapZoomLevel).Percent}%";
-
 		public bool IsLayoutSizeCompact =>
 			(IsDetailsLayout && UserSettingsService.LayoutSettingsService.DetailsViewSize == DetailsViewSizeKind.Compact) ||
 			(IsListLayout && UserSettingsService.LayoutSettingsService.ListViewSize == ListViewSizeKind.Compact) ||
