@@ -383,6 +383,9 @@ namespace Files.App.Views.Layouts
 			{
 				Redraw();
 
+				// The rows get their new size at the next layout pass: finish it first, so the row scrolls to where it is drawn now
+				FileList.UpdateLayout();
+
 				// Brings the first selected node back into view without moving the focus
 				if (SelectedItems.FirstOrDefault() is { } first)
 					ItemManipulationModel.ScrollIntoView(first);
@@ -596,14 +599,16 @@ namespace Files.App.Views.Layouts
 
 		/// <summary>
 		/// Expands a folder in place, loading it first when it is not loaded yet. A folder that is loaded
-		/// and expanded collapses.
+		/// and expanded collapses. A folder that is loading, or that cannot expand because it is at the
+		/// level limit, is left alone.
 		/// </summary>
 		internal async Task ToggleNodeAsync(MindMapNode node)
 		{
 			var tree = Tree;
 
-			// A folder that is loading answers a second click with nothing
-			if (tree is null || node.IsLoading)
+			// A folder that is loading answers a second click with nothing. One at the level limit has no
+			// handle, but reading it would still create a level of nodes that is never drawn
+			if (tree is null || !node.CanExpand || node.IsLoading)
 				return;
 
 			if (node.IsLoaded)
@@ -690,8 +695,6 @@ namespace Files.App.Views.Layouts
 			=> inPlaceClickTicks != 0 && Environment.TickCount64 - inPlaceClickTicks < InPlaceClickGuardMilliseconds;
 
 		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		[DynamicWindowsRuntimeCast(typeof(TextBox))]
 		[DynamicWindowsRuntimeCast(typeof(Rectangle))]
 		[DynamicWindowsRuntimeCast(typeof(CheckBox))]
 		[DynamicWindowsRuntimeCast(typeof(TextBlock))]
@@ -726,9 +729,15 @@ namespace Files.App.Views.Layouts
 				return;
 			}
 
-			// The root is the folder that is open: it neither opens again nor starts a rename
+			// The root is the folder that is open: it neither opens again nor starts a rename. A rename
+			// that is under way still ends on a tap on it, as it does on any other row
 			if (IsRoot(item))
+			{
+				if (GetRenameTextBox() is { } rootBox)
+					await CommitRenameAsync(rootBox);
+
 				return;
+			}
 
 			// Check if the setting to open items with a single click is turned on
 			if ((item.PrimaryItemAttribute is StorageItemTypes.File && UserSettingsService.FoldersSettingsService.OpenFilesWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType)) ||
@@ -750,16 +759,22 @@ namespace Files.App.Views.Layouts
 				{
 					CheckRenameDoubleClick(textBlock.DataContext);
 				}
-				else if (IsRenamingItem && FileList.ContainerFromItem(RenamingItem) is ListViewItem listViewItem)
+				else if (GetRenameTextBox() is { } textBox)
 				{
-					// Tapping anywhere else ends the rename
-					var textBox = listViewItem.FindDescendant("ListViewTextBoxItemName") as TextBox;
-
-					if (textBox is not null)
-						await CommitRenameAsync(textBox);
+					// The rename usually ends when the box loses the focus on the press; a tap that
+					// still finds it open ends it here
+					await CommitRenameAsync(textBox);
 				}
 			}
 		}
+
+		// The rename box while a rename is under way, or null
+		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
+		[DynamicWindowsRuntimeCast(typeof(TextBox))]
+		private TextBox? GetRenameTextBox()
+			=> IsRenamingItem && FileList.ContainerFromItem(RenamingItem) is ListViewItem listViewItem
+				? listViewItem.FindDescendant("ListViewTextBoxItemName") as TextBox
+				: null;
 
 		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
 		private async void FileList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
@@ -791,7 +806,7 @@ namespace Files.App.Views.Layouts
 		private bool IsRoot(ListedItem? item)
 			=> item is not null && Tree is { } tree && tree.Find(item) == tree.Root;
 
-		// A real folder of the map opens as a mind map again; anything else opens the way every layout opens it
+		// A tap opens an item the way TryOpenInMindMap decides: into the map, or the way every layout opens it
 		private async Task OpenItemOrMindMapAsync(ListedItem item)
 		{
 			if (!TryOpenInMindMap(item))
@@ -799,12 +814,13 @@ namespace Files.App.Views.Layouts
 		}
 
 		/// <summary>
-		/// Opens the item as a mind map when it is a real folder of the map, the root not included,
-		/// and returns whether it did.
+		/// Opens the item as a mind map when it is a real folder of the map and returns whether it did.
+		/// The root is left out, and so is every folder while folders open in new tabs: the general way
+		/// of opening keeps no layout but honors that preference.
 		/// </summary>
 		internal bool TryOpenInMindMap(ListedItem item)
 		{
-			if (Tree?.Find(item) is not { IsRealDirectory: true } || IsRoot(item))
+			if (Tree?.Find(item) is not { IsRealDirectory: true } || IsRoot(item) || UserSettingsService.FoldersSettingsService.OpenFoldersInNewTab)
 				return false;
 
 			OpenInMindMap(item);
