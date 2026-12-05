@@ -428,6 +428,31 @@
 											TextWrapping="NoWrap" />
 									</StackPanel>
 								</RadioButton>
+
+								<!--  Mind Map  -->
+								<RadioButton
+									AutomationProperties.Name="{x:Bind Commands.LayoutMindMap.AutomationName}"
+									Click="LayoutButton_Click"
+									Command="{x:Bind Commands.LayoutMindMap}"
+									GroupName="LayoutRadio"
+									IsChecked="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}"
+									Style="{StaticResource Local.RadioToggleButtonStyle}"
+									ToolTipService.ToolTip="{x:Bind Commands.LayoutMindMap.LabelWithHotKey, Mode=OneWay}">
+
+									<StackPanel Spacing="4">
+										<controls:ThemedIcon
+											Width="28"
+											Height="28"
+											Style="{StaticResource App.ThemedIcons.IconLayout.MindMap.28}" />
+
+										<TextBlock
+											HorizontalAlignment="Center"
+											FontSize="12"
+											Text="{x:Bind Commands.LayoutMindMap.Label}"
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="NoWrap" />
+									</StackPanel>
+								</RadioButton>
 							</StackPanel>
 
 							<!--  (Divider)  -->
@@ -438,7 +463,11 @@
 								BorderThickness=".5" />
 
 							<!--  Sizes  -->
-							<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=Size}" />
+							<TextBlock
+								x:Name="LayoutSizeHeader"
+								FontWeight="Medium"
+								Text="{helpers:ResourceString Name=Size}"
+								Visibility="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay, Converter={StaticResource NegatedBoolToVisibilityConverter}}" />
 							<Grid>
 
 								<!--  Details  -->
@@ -771,6 +800,23 @@
 									</Grid>
 								</StackPanel>
 
+								<!--  Mind Map  -->
+								<StackPanel
+									x:Name="MindMapLevels"
+									Spacing="4"
+									Visibility="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}">
+									<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapDepth}" />
+									<Slider
+										x:Name="MindMapDepthSlider"
+										Padding="4,0,4,0"
+										Maximum="16"
+										Minimum="1"
+										SnapsTo="Ticks"
+										TickFrequency="1"
+										TickPlacement="BottomRight"
+										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapInitialDepth, Mode=TwoWay}" />
+								</StackPanel>
+
 							</Grid>
 
 							<!--  (Divider)  -->
@@ -787,6 +833,7 @@
 									<ColumnDefinition Width="Auto" />
 								</Grid.ColumnDefinitions>
 								<Grid.RowDefinitions>
+									<RowDefinition Height="Auto" />
 									<RowDefinition Height="Auto" />
 									<RowDefinition Height="Auto" />
 									<RowDefinition Height="Auto" />
@@ -848,6 +895,23 @@
 									IsOn="{x:Bind Commands.LayoutAdaptive.IsOn, Mode=TwoWay}"
 									Rotation="1"
 									ToolTipService.ToolTip="{x:Bind Commands.LayoutAdaptive.LabelWithHotKey, Mode=OneWay}" />
+
+								<!--  Mind Map Branch Colors  -->
+								<TextBlock
+									Grid.Row="3"
+									Grid.Column="0"
+									VerticalAlignment="Center"
+									Text="{helpers:ResourceString Name=MindMapBranchColors}"
+									Visibility="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}" />
+
+								<ToggleSwitch
+									Grid.Row="3"
+									Grid.Column="1"
+									MinWidth="68"
+									HorizontalAlignment="Right"
+									AutomationProperties.Name="{helpers:ResourceString Name=MindMapBranchColors}"
+									IsOn="{x:Bind UserSettingsService.LayoutSettingsService.MindMapBranchColors, Mode=TwoWay}"
+									Visibility="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}" />
 							</Grid>
 
 						</StackPanel>

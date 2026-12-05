@@ -355,6 +355,24 @@ namespace Files.App.Services.Settings
 			set => Set(value);
 		}
 
+		public int MindMapInitialDepth
+		{
+			get => Math.Clamp(Get(MindMapTree.DefaultInitialDepth), 1, MindMapTree.MaxLevel);
+			set => Set(Math.Clamp(value, 1, MindMapTree.MaxLevel));
+		}
+
+		public MindMapZoomLevel MindMapZoomLevel
+		{
+			get => (MindMapZoomLevel)Math.Clamp(Get((long)MindMapZoomMetrics.DefaultLevel), 0L, 4L);
+			set => Set((long)value);
+		}
+
+		public bool MindMapBranchColors
+		{
+			get => Get(false);
+			set => Set(value);
+		}
+
 		protected override void RaiseOnSettingChangedEvent(object sender, SettingChangedEventArgs e)
 		{
 			base.RaiseOnSettingChangedEvent(sender, e);

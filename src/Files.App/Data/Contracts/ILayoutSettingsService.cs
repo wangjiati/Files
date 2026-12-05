@@ -245,5 +245,20 @@ namespace Files.App.Data.Contracts
 		/// Item size in the Columns View
 		/// </summary>
 		ColumnsViewSizeKind ColumnsViewSize { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the number of levels the mind map shows initially.
+		/// </summary>
+		int MindMapInitialDepth { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the size step of the mind map.
+		/// </summary>
+		MindMapZoomLevel MindMapZoomLevel { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating whether or not the mind map colors its branches.
+		/// </summary>
+		bool MindMapBranchColors { get; set; }
 	}
 }

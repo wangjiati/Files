@@ -269,6 +269,9 @@ namespace Files.App.Actions
 				case FolderLayoutModes.ColumnView when !instanceViewModel.IsPageTypeSearchResults && settings.ColumnsViewSize > ColumnsViewSizeKind.Compact:
 					settings.ColumnsViewSize -= 1;
 					return Task.CompletedTask;
+				case FolderLayoutModes.MindMapView when settings.MindMapZoomLevel > MindMapZoomLevel.Compact75:
+					settings.MindMapZoomLevel -= 1;
+					return Task.CompletedTask;
 			}
 
 			LayoutCycler.Cycle(folderSettings, instanceViewModel.IsPageTypeRecycleBin || instanceViewModel.IsPageTypeSearchResults, forward: false);
@@ -335,6 +338,9 @@ namespace Files.App.Actions
 					return Task.CompletedTask;
 				case FolderLayoutModes.ColumnView when !instanceViewModel.IsPageTypeSearchResults && settings.ColumnsViewSize < ColumnsViewSizeKind.ExtraLarge:
 					settings.ColumnsViewSize += 1;
+					return Task.CompletedTask;
+				case FolderLayoutModes.MindMapView when settings.MindMapZoomLevel < MindMapZoomLevel.Relaxed130:
+					settings.MindMapZoomLevel += 1;
 					return Task.CompletedTask;
 			}
 

@@ -153,6 +153,10 @@ namespace Files.App.Data.Factories
 						{
 							IsToggle = true
 						}.Build(),
+						new ContextMenuFlyoutItemViewModelBuilder(Commands.LayoutMindMap)
+						{
+							IsToggle = true
+						}.Build(),
 					],
 				},
 				new ContextMenuFlyoutItemViewModel()
