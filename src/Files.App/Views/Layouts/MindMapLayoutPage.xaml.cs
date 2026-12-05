@@ -243,6 +243,10 @@ namespace Files.App.Views.Layouts
 
 			var rootItem = shellViewModel.CurrentFolder ?? CreateRootItem(shellViewModel);
 
+			// Some paths build the current folder without an opacity, and its default of 0 hides the card;
+			// it is set here the way ResetItemOpacity sets it for the listed items
+			rootItem.Opacity = rootItem.IsHiddenItem ? Constants.UI.DimItemOpacity : 1d;
+
 			// The shell builds the current folder without an icon; marked uninitialized, its row loads one like any other
 			rootItem.ItemPropertiesInitialized = false;
 
@@ -268,7 +272,6 @@ namespace Files.App.Views.Layouts
 				PrimaryItemAttribute = StorageItemTypes.Folder,
 				ItemType = "Folder",
 				ItemNameRaw = string.IsNullOrEmpty(name) ? workingDirectory : name,
-				Opacity = 1d,
 			};
 		}
 
