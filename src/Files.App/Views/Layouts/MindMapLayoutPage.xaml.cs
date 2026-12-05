@@ -129,6 +129,10 @@ namespace Files.App.Views.Layouts
 			}
 		}
 
+		// The base class reads the collection view, which this page never fills: its rows come from the tree
+		protected override IEnumerable<ListedItem> GetAllItems()
+			=> Tree?.Visible.Select(node => node.Item) ?? [];
+
 		protected override void FileList_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
 		{
 		}
@@ -154,6 +158,7 @@ namespace Files.App.Views.Layouts
 		{
 			generation++;
 			loadCts.Cancel();
+			redrawPending = false;
 			Unsubscribe();
 
 			base.OnNavigatingFrom(e);
@@ -164,6 +169,7 @@ namespace Files.App.Views.Layouts
 			// A load that is still running draws nothing: the page is going away
 			generation++;
 			loadCts.Cancel();
+			redrawPending = false;
 
 			Unsubscribe();
 			Bindings.StopTracking();
@@ -262,6 +268,7 @@ namespace Files.App.Views.Layouts
 				PrimaryItemAttribute = StorageItemTypes.Folder,
 				ItemType = "Folder",
 				ItemNameRaw = string.IsNullOrEmpty(name) ? workingDirectory : name,
+				Opacity = 1d,
 			};
 		}
 
@@ -373,13 +380,50 @@ namespace Files.App.Views.Layouts
 			panel.Zoom = MindMapZoomMetrics.Get(LayoutSettingsService.MindMapZoomLevel);
 			panel.RootAtTop = true;
 
+			var items = tree.Visible.Select(node => node.Item).ToList();
+
+			// The rows can stay when they still show the same nodes, which is the case when handles
+			// started spinning or the zoom changed: replacing the source would recycle every
+			// container and queue every icon again for nothing
+			if (FileList.Items.Cast<object>().SequenceEqual(items))
+			{
+				RefreshRowVisuals();
+				UpdateItemCount();
+				return;
+			}
+
 			// Replacing the source empties the selection: what is still drawn is selected again
-			var visibleItems = tree.Visible.Select(node => node.Item).ToHashSet();
+			var visibleItems = items.ToHashSet();
 			var selectedItems = SelectedItems.Where(item => item != tree.Root.Item && visibleItems.Contains(item)).ToList();
 
-			FileList.ItemsSource = tree.Visible.Select(node => node.Item).ToList();
+			FileList.ItemsSource = items;
 			ItemManipulationModel.SetSelectedItems(selectedItems);
 
+			UpdateItemCount();
+		}
+
+		// Brings the rows that are drawn up to date with their nodes
+		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
+		private void RefreshRowVisuals()
+		{
+			var panel = FileList.ItemsPanelRoot;
+
+			if (panel is null || Tree is not { } tree)
+				return;
+
+			foreach (var child in panel.Children)
+			{
+				if (child is ListViewItem { Content: ListedItem item } container &&
+					tree.Find(item) is { } node)
+				{
+					ApplyNodeVisual(container, node);
+				}
+			}
+		}
+
+		// The status bar counts the nodes that are drawn, the root not included
+		private void UpdateItemCount()
+		{
 			var visibleNodeCount = VisibleNodeCount;
 			StatusBarViewModel.DirectoryItemCount = $"{visibleNodeCount} {Strings.Items.GetLocalizedFormatResource(visibleNodeCount)}";
 		}
@@ -436,17 +480,19 @@ namespace Files.App.Views.Layouts
 			while (item is not ListViewItem)
 				item = VisualTreeHelper.GetParent(item);
 
-			// The root stands for the folder that is open: its menu would act on that folder
-			var tree = Tree;
+			if (item is not ListViewItem itemContainer)
+				return;
 
-			if (item is ListViewItem itemContainer &&
-				tree is not null &&
+			// Rows are recycled, so a container that now shows the root, or anything the tree does not
+			// know, must lose the menu it carried. The root stands for the folder that is open, and
+			// its menu would act on that folder.
+			var tree = Tree;
+			var isItem = tree is not null &&
 				itemContainer.Content is ListedItem content &&
 				tree.Find(content) is { } node &&
-				node != tree.Root)
-			{
-				itemContainer.ContextFlyout = ItemContextMenuFlyout;
-			}
+				node != tree.Root;
+
+			itemContainer.ContextFlyout = isItem ? ItemContextMenuFlyout : null;
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
@@ -543,15 +589,16 @@ namespace Files.App.Views.Layouts
 			FileNameTeachingTip.IsOpen = false;
 			IsRenamingItem = false;
 
-			// Re-focus selected list item
-			listViewItem?.Focus(FocusState.Programmatic);
-
-			// The tree moved on while the rename was open
+			// The tree moved on while the rename was open. It comes before the focus below, which a
+			// redraw afterwards would rebuild away
 			if (redrawPending)
 			{
 				redrawPending = false;
 				Redraw();
 			}
+
+			// Re-focus selected list item. The redraw may have replaced its container, so it is looked up again
+			(FileList.ContainerFromItem(RenamingItem) as ListViewItem ?? listViewItem)?.Focus(FocusState.Programmatic);
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]

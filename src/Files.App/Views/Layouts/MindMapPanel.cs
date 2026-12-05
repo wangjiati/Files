@@ -73,6 +73,9 @@ namespace Files.App.Views.Layouts
 		// The zoom step LayoutResult was laid out with
 		private MindMapZoomMetrics? layoutZoom;
 
+		// The connector of each row of LayoutResult, in the order of its nodes
+		private Geometry?[] layoutConnectors = [];
+
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
 		protected override Size MeasureOverride(Size availableSize)
 		{
@@ -98,6 +101,7 @@ namespace Files.App.Views.Layouts
 
 				layout = MindMapLayout.Arrange(tree, node => naturalWidths[node.Index], zoom, RootAtTop);
 				LayoutResult = layout;
+				layoutConnectors = CreateConnectors(layout);
 				layoutZoom = zoom;
 			}
 			else if (LayoutResult is { } previous && previous.Nodes.Count == Children.Count && layoutZoom == zoom)
@@ -137,8 +141,9 @@ namespace Files.App.Views.Layouts
 		protected override Size ArrangeOverride(Size finalSize)
 		{
 			var layout = LayoutResult;
+			var connectors = layoutConnectors;
 
-			if (layout is null || layout.Nodes.Count != Children.Count)
+			if (layout is null || connectors.Length != Children.Count || layout.Nodes.Count != Children.Count)
 				return finalSize;
 
 			for (var i = 0; i < Children.Count; i++)
@@ -146,12 +151,8 @@ namespace Files.App.Views.Layouts
 				var node = layout.Nodes[i];
 				Children[i].Arrange(new Rect(node.X, node.Y, node.Width, node.Height));
 
-				// Only a node below the root has an edge; a reused row must not keep the one before
-				var connector = node.Parent is { Index: >= 0 } parent
-					? CreateConnector(layout.Nodes[parent.Index], node)
-					: null;
-
-				Children[i].SetValue(ConnectorProperty, connector);
+				// The root's connector is null, so a reused row never keeps the one before
+				SetConnector(Children[i], connectors[i]);
 			}
 
 			return new Size(layout.Width, layout.Height);
@@ -171,6 +172,29 @@ namespace Files.App.Views.Layouts
 			}
 
 			return new Size(width, height);
+		}
+
+		// The connector of every row of a layout, in the order of its nodes; the root's is null.
+		// The positions come from the layout alone: a node's Index is rewritten whenever the tree
+		// refreshes, so it cannot locate anything in a layout that was made before that.
+		private static Geometry?[] CreateConnectors(MindMapLayoutResult layout)
+		{
+			var nodes = layout.Nodes;
+			var indexes = new Dictionary<MindMapNode, int>(nodes.Count);
+
+			for (var i = 0; i < nodes.Count; i++)
+				indexes.Add(nodes[i].Node, i);
+
+			var connectors = new Geometry?[nodes.Count];
+
+			for (var i = 0; i < nodes.Count; i++)
+			{
+				// Only a node below the root has an edge
+				if (nodes[i].Parent is { } parent && indexes.TryGetValue(parent, out var parentIndex))
+					connectors[i] = CreateConnector(nodes[parentIndex], nodes[i]);
+			}
+
+			return connectors;
 		}
 
 		// The edge from the right edge of the parent to the left edge of the node, relative to the node
@@ -304,7 +328,7 @@ namespace Files.App.Views.Layouts
 			"IsHandleBusy",
 			typeof(bool),
 			typeof(MindMapPanel),
-			new PropertyMetadata(null));
+			new PropertyMetadata(false));
 
 		public static bool GetIsHandleBusy(DependencyObject obj) => (bool)obj.GetValue(IsHandleBusyProperty);
 
@@ -314,7 +338,7 @@ namespace Files.App.Views.Layouts
 			"IsHandleOpen",
 			typeof(bool),
 			typeof(MindMapPanel),
-			new PropertyMetadata(null));
+			new PropertyMetadata(false));
 
 		public static bool GetIsHandleOpen(DependencyObject obj) => (bool)obj.GetValue(IsHandleOpenProperty);
 

@@ -109,7 +109,8 @@
 									Background="{Binding (local:MindMapPanel.NodeBackground), RelativeSource={RelativeSource Mode=TemplatedParent}}"
 									BorderBrush="{Binding (local:MindMapPanel.NodeBorderBrush), RelativeSource={RelativeSource Mode=TemplatedParent}}"
 									BorderThickness="1"
-									CornerRadius="4">
+									CornerRadius="4"
+									Opacity="{x:Bind Opacity, Mode=OneWay}">
 									<!--  The name column takes what is left, so a long name is trimmed instead of pushing the chip and the handle out  -->
 									<Grid ColumnSpacing="7">
 										<Grid.ColumnDefinitions>
@@ -127,7 +128,6 @@
 											HorizontalAlignment="Center"
 											VerticalAlignment="Center"
 											AutomationProperties.Name="{helpers:ResourceString Name=FileBrowserThumbnailIconColumnGrid/AutomationProperties/Name}"
-											Opacity="{x:Bind Opacity, Mode=OneWay}"
 											TabFocusNavigation="Local"
 											Tag="ItemImage">
 											<ContentPresenter
