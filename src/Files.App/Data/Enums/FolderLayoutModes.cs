@@ -33,6 +33,11 @@ namespace Files.App.Data.Enums
 		/// <summary>
 		/// Adaptive view 
 		/// </summary>
-		Adaptive = 5
+		Adaptive = 5,
+
+		/// <summary>
+		/// Mind map view
+		/// </summary>
+		MindMapView = 6
 	}
 }

@@ -170,6 +170,19 @@ namespace Files.App.UnitTests.Filtering
 		}
 
 		[TestMethod]
+		public void RoundTrip_MindMapLayoutToken()
+		{
+			Assert.AreEqual(6, (int)FolderLayoutModes.MindMapView);
+
+			var view = new DirectoryViewOverrides { LayoutMode = FolderLayoutModes.MindMapView };
+			var text = DirectoryAddressCodec.Format(@"C:\Work", DirectoryFilterSpec.Empty, view);
+			StringAssert.Contains(text, "mindmap");
+
+			Assert.IsTrue(DirectoryAddressCodec.TryParse(text, out var parsed, out var error), error.ToString());
+			Assert.AreEqual(FolderLayoutModes.MindMapView, parsed.View.LayoutMode);
+		}
+
+		[TestMethod]
 		public void TryParse_GroupWithoutDirection_LeavesDirectionNull()
 		{
 			Assert.IsTrue(DirectoryAddressCodec.TryParse(@"C:\Work ?group=size", out var address, out _));

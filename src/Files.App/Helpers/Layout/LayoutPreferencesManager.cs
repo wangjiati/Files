@@ -380,6 +380,16 @@ namespace Files.App.Helpers
 			LayoutModeChangeRequested?.Invoke(this, new LayoutModeEventArgs(FolderLayoutModes.GridView));
 		}
 
+		public void ToggleLayoutModeMindMap(bool manuallySet)
+		{
+			IsAdaptiveLayoutEnabled &= !manuallySet;
+
+			// Mind Map View
+			LayoutMode = FolderLayoutModes.MindMapView;
+
+			LayoutModeChangeRequested?.Invoke(this, new LayoutModeEventArgs(FolderLayoutModes.MindMapView));
+		}
+
 		public void ToggleLayoutModeCards(bool manuallySet)
 		{
 			IsAdaptiveLayoutEnabled &= !manuallySet;

@@ -329,6 +329,10 @@ namespace Files.App.Utils.Storage
 					layout = FolderLayoutModes.GridView;
 					return true;
 
+				case "mindmap":
+					layout = FolderLayoutModes.MindMapView;
+					return true;
+
 				default:
 					return false;
 			}
@@ -542,6 +546,10 @@ namespace Files.App.Utils.Storage
 
 				case FolderLayoutModes.GridView:
 					token = "grid";
+					return true;
+
+				case FolderLayoutModes.MindMapView:
+					token = "mindmap";
 					return true;
 
 				default:
