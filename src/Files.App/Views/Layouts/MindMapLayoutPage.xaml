@@ -51,16 +51,19 @@
 					x:Name="FileList"
 					x:FieldModifier="public"
 					ContainerContentChanging="FileList_ContainerContentChanging"
+					DoubleTapped="FileList_DoubleTapped"
 					IsTabStop="True"
 					ItemContainerTransitions="{x:Null}"
 					Loaded="FileList_Loaded"
+					PreviewKeyDown="FileList_PreviewKeyDown"
 					ScrollViewer.HorizontalScrollBarVisibility="Auto"
 					ScrollViewer.HorizontalScrollMode="Enabled"
 					ScrollViewer.IsHorizontalScrollChainingEnabled="False"
 					ScrollViewer.VerticalScrollBarVisibility="Auto"
 					ScrollViewer.VerticalScrollMode="Auto"
 					SelectionChanged="FileList_SelectionChanged"
-					SelectionMode="Extended">
+					SelectionMode="Extended"
+					Tapped="FileList_ItemTapped">
 
 					<ListView.ItemsPanel>
 						<ItemsPanelTemplate>
@@ -197,6 +200,8 @@
 											BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
 											BorderThickness="1"
 											CornerRadius="9"
+											DoubleTapped="Chip_DoubleTapped"
+											Tapped="Chip_Tapped"
 											ToolTipService.ToolTip="{Binding (local:MindMapPanel.ChipToolTip), RelativeSource={RelativeSource Mode=TemplatedParent}}"
 											Visibility="{Binding (local:MindMapPanel.ChipText), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource EmptyObjectToObjectConverter}}">
 											<TextBlock
@@ -214,8 +219,11 @@
 											Height="22"
 											Padding="0"
 											VerticalAlignment="Center"
+											Click="ToggleHandle_Click"
 											CornerRadius="11"
+											DoubleTapped="ToggleHandle_DoubleTapped"
 											IsTabStop="False"
+											Tapped="ToggleHandle_Tapped"
 											ToolTipService.ToolTip="{Binding (local:MindMapPanel.HandleToolTip), RelativeSource={RelativeSource Mode=TemplatedParent}}"
 											Visibility="{Binding (local:MindMapPanel.HandleVisibility), RelativeSource={RelativeSource Mode=TemplatedParent}}">
 											<Grid>

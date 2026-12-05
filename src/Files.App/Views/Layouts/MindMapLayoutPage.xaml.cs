@@ -3,13 +3,17 @@
 
 using System.Collections.Concurrent;
 using CommunityToolkit.WinUI;
+using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using Microsoft.UI.Xaml.Shapes;
 using Windows.Storage;
+using Windows.System;
+using Windows.UI.Core;
 using WinRT;
 
 namespace Files.App.Views.Layouts
@@ -25,6 +29,16 @@ namespace Files.App.Views.Layouts
 		// Counts the sessions: a load that belongs to an earlier one draws nothing
 		private int generation;
 		private CancellationTokenSource loadCts = new();
+
+		// The depth the levels are loaded to. A change that arrives while a load runs is read at the next level.
+		private int requestedDepth;
+		private bool isLoadingLevels;
+		private int loadingSession;
+
+		// A click on the handle or the chip moves the rows at once, so a second click that comes fast
+		// lands on another node: the list ignores taps for this long after such a click
+		private const long InPlaceClickGuardMilliseconds = 500;
+		private long inPlaceClickTicks;
 
 		private bool isRemovingRootFromSelection;
 		private bool redrawPending;
@@ -133,8 +147,165 @@ namespace Files.App.Views.Layouts
 		protected override IEnumerable<ListedItem> GetAllItems()
 			=> Tree?.Visible.Select(node => node.Item) ?? [];
 
-		protected override void FileList_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
+		[DynamicWindowsRuntimeCast(typeof(HyperlinkButton))]
+		protected override async void FileList_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
 		{
+			if (ParentShellPageInstance is null || IsRenamingItem)
+				return;
+
+			var ctrlPressed = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+			var shiftPressed = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+			var focusedElement = FocusManager.GetFocusedElement(MainWindow.Instance.Content.XamlRoot) as FrameworkElement;
+			var isFooterFocused = focusedElement is HyperlinkButton;
+
+			if (ctrlPressed && e.Key is VirtualKey.A)
+			{
+				e.Handled = true;
+
+				var commands = Ioc.Default.GetRequiredService<ICommandManager>();
+				var hotKey = new HotKey(Keys.A, KeyModifiers.Ctrl);
+
+				await commands[hotKey].ExecuteAsync();
+			}
+			else if (e.Key == VirtualKey.Enter && !isFooterFocused && !e.KeyStatus.IsMenuKeyDown)
+			{
+				e.Handled = true;
+
+				if (ctrlPressed && !shiftPressed)
+				{
+					var selectedItems = ParentShellPageInstance?.SlimContentPage?.SelectedItems
+						?? throw new InvalidOperationException("The selected items are not available.");
+
+					foreach (var folder in selectedItems.Where(file => file.PrimaryItemAttribute == StorageItemTypes.Folder))
+					{
+						await NavigationHelpers.OpenPathInNewTab(folder.ItemPath);
+					}
+				}
+				else if (ctrlPressed && shiftPressed)
+				{
+					if (ParentShellPageInstance is { } parentShellPage &&
+						SelectedItems.FirstOrDefault(item => item.PrimaryItemAttribute == StorageItemTypes.Folder) is { } folder)
+					{
+						NavigationHelpers.OpenInSecondaryPane(parentShellPage, folder);
+					}
+				}
+			}
+			else if (e.Key == VirtualKey.Enter && e.KeyStatus.IsMenuKeyDown)
+			{
+				FilePropertiesHelpers.OpenPropertiesWindow(ParentShellPageInstance);
+				e.Handled = true;
+			}
+			else if (e.Key == VirtualKey.Space)
+			{
+				e.Handled = true;
+			}
+			else if (e.KeyStatus.IsMenuKeyDown && (e.Key == VirtualKey.Left || e.Key == VirtualKey.Right || e.Key == VirtualKey.Up))
+			{
+				// Unfocus the ListView so keyboard shortcut can be handled
+				Focus(FocusState.Pointer);
+			}
+			else if (e.KeyStatus.IsMenuKeyDown && shiftPressed && e.Key == VirtualKey.Add)
+			{
+				// Unfocus the ListView so keyboard shortcut can be handled (alt + shift + "+")
+				Focus(FocusState.Pointer);
+			}
+			else if (!shiftPressed && !e.KeyStatus.IsMenuKeyDown && GetDirection(e.Key) is { } direction && IsMapDirectionKey(direction))
+			{
+				// Shift leaves the range selection to the list; the Alt combinations are shortcuts of the shell.
+				// The key is consumed before anything is awaited, so the list does not act on it meanwhile
+				e.Handled = true;
+				await NavigateAsync(direction);
+			}
+		}
+
+		private static MindMapDirection? GetDirection(VirtualKey key) => key switch
+		{
+			VirtualKey.Up => MindMapDirection.Up,
+			VirtualKey.Down => MindMapDirection.Down,
+			VirtualKey.Left => MindMapDirection.Left,
+			VirtualKey.Right => MindMapDirection.Right,
+			VirtualKey.Home => MindMapDirection.Home,
+			VirtualKey.End => MindMapDirection.End,
+			_ => null,
+		};
+
+		// Whether a direction key does something in the map. With a selected node it always does, if only
+		// to keep the selection at the top; without one it needs a node other than the root.
+		private bool IsMapDirectionKey(MindMapDirection direction)
+			=> Tree is { } tree && (GetSelectedNode(tree) is not null || GetUnselectedTarget(tree, direction) is not null);
+
+		// The node of the selected item, or null while nothing is selected
+		private MindMapNode? GetSelectedNode(MindMapTree tree)
+			=> SelectedItem is { } selected ? tree.Find(selected) : null;
+
+		// Where a key lands while nothing is selected: the first or the last node, the root left out
+		private static MindMapNode? GetUnselectedTarget(MindMapTree tree, MindMapDirection direction)
+			=> direction switch
+			{
+				MindMapDirection.End => tree.Visible.LastOrDefault(node => node != tree.Root),
+				MindMapDirection.Up or MindMapDirection.Down or MindMapDirection.Home => tree.Visible.FirstOrDefault(node => node != tree.Root),
+				_ => null,
+			};
+
+		// Moves the selection the way the direction key says. The root is never selected: Up and Left keep
+		// the selection when they reach it, and Home goes to the first node instead.
+		private async Task NavigateAsync(MindMapDirection direction)
+		{
+			if (Tree is not { } tree)
+				return;
+
+			var current = GetSelectedNode(tree);
+
+			if (current is null)
+			{
+				var target = GetUnselectedTarget(tree, direction);
+
+				if (target is null)
+					return;
+
+				ItemManipulationModel.SetSelectedItem(target.Item);
+				ItemManipulationModel.FocusSelectedItems();
+				return;
+			}
+
+			var next = MindMapNavigation.Move(tree, current, direction);
+
+			if (next is null)
+			{
+				// A null result on Right or Left asks to expand or to collapse the node in place
+				if (direction == MindMapDirection.Right && !current.IsExpanded && current.IsFolder)
+				{
+					var session = generation;
+
+					await ToggleNodeAsync(current);
+
+					// The page moved on while the folder loaded
+					if (session != generation)
+						return;
+				}
+				else if (direction == MindMapDirection.Left && current.IsExpanded && current.IsFolder)
+				{
+					tree.Toggle(current);
+					Redraw();
+				}
+
+				// A toggled node rebuilt the rows: the keyboard goes on from the node that is still selected
+				ItemManipulationModel.FocusSelectedItems();
+				return;
+			}
+
+			if (next == tree.Root)
+			{
+				// Up and Left have reached the top of the map
+				if (direction != MindMapDirection.Home)
+					return;
+
+				next = tree.Visible[1];
+			}
+
+			ItemManipulationModel.SetSelectedItem(next.Item);
+			ItemManipulationModel.FocusSelectedItems();
 		}
 
 		protected override void OnNavigatedTo(NavigationEventArgs eventArgs)
@@ -198,8 +369,29 @@ namespace Files.App.Views.Layouts
 
 		private void LayoutSettingsService_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName == nameof(ILayoutSettingsService.MindMapZoomLevel))
+			if (e.PropertyName == nameof(ILayoutSettingsService.MindMapInitialDepth))
+			{
+				// Collapsing first closes what a smaller depth takes away; expanding from the root then
+				// opens again what a smaller depth had closed before
+				if (Tree is { } tree)
+				{
+					tree.CollapseDeeperThan(LayoutSettingsService.MindMapInitialDepth);
+					_ = ExpandAllAsync();
+				}
+			}
+			else if (e.PropertyName == nameof(ILayoutSettingsService.MindMapZoomLevel))
+			{
 				Redraw();
+
+				// Brings the first selected node back into view without moving the focus
+				if (SelectedItems.FirstOrDefault() is { } first)
+					ItemManipulationModel.ScrollIntoView(first);
+			}
+			else if (e.PropertyName == nameof(ILayoutSettingsService.MindMapBranchColors))
+			{
+				// The colors reach the rows through ApplyNodeVisual, which a redraw runs again
+				Redraw();
+			}
 		}
 
 		private void ShellViewModel_ItemLoadStatusChanged(object? sender, ItemLoadStatusChangedEventArgs e)
@@ -305,26 +497,35 @@ namespace Files.App.Views.Layouts
 
 		internal async Task LoadLevelsAsync(int depth)
 		{
+			requestedDepth = Math.Clamp(depth, 1, MindMapTree.MaxLevel);
+
 			var tree = Tree;
 			var shellViewModel = ParentShellPageInstance?.GetRequiredShellViewModel();
 
 			if (tree is null || shellViewModel is null)
 				return;
 
+			// The load that runs in this session reads the requested depth at every level, so a request
+			// that arrives meanwhile only moves its target. A load of an earlier session holds no new one up.
+			if (isLoadingLevels && loadingSession == generation)
+				return;
+
+			isLoadingLevels = true;
+			var session = generation;
+			loadingSession = session;
+
 			try
 			{
-				depth = Math.Clamp(depth, 1, MindMapTree.MaxLevel);
-
 				// The folders of the last level are boundary nodes: their children are not loaded
-				for (var level = 2; level < depth; level++)
+				for (var level = 2; level < requestedDepth; level++)
 				{
 					var folders = tree.GetFoldersToLoad(level);
 
+					// A level with nothing to load says nothing about the levels below it
 					if (folders.Count == 0)
-						break;
+						continue;
 
 					var token = loadCts.Token;
-					var session = generation;
 
 					foreach (var folder in folders)
 						tree.BeginLoad(folder);
@@ -354,7 +555,9 @@ namespace Files.App.Views.Layouts
 					foreach (var folder in folders)
 						tree.SetChildren(folder, OrderChildren(results[folder]));
 
-					tree.ExpandLoadedFolders(level);
+					// The depth went down while the level loaded: its folders then stay collapsed
+					if (level < requestedDepth)
+						tree.ExpandLoadedFolders(level);
 					Redraw();
 				}
 			}
@@ -362,6 +565,262 @@ namespace Files.App.Views.Layouts
 			{
 				// A newer session or leaving the page cancelled the load
 			}
+			finally
+			{
+				// A newer session started a load of its own in the meantime: that one owns the flag
+				if (loadingSession == session)
+					isLoadingLevels = false;
+			}
+		}
+
+		/// <summary>
+		/// Expands every loaded folder up to the depth setting and loads the levels below it that are missing.
+		/// </summary>
+		internal async Task ExpandAllAsync()
+		{
+			var tree = Tree;
+
+			if (tree is null)
+				return;
+
+			var depth = LayoutSettingsService.MindMapInitialDepth;
+
+			// Level by level from the root: a level is visible only once the one above it is expanded.
+			// Starting at 1 opens a root that a depth of 1 collapsed.
+			for (var level = 1; level < depth; level++)
+				tree.ExpandLoadedFolders(level);
+
+			Redraw();
+			await LoadLevelsAsync(depth);
+		}
+
+		/// <summary>
+		/// Expands a folder in place, loading it first when it is not loaded yet. A folder that is loaded
+		/// and expanded collapses.
+		/// </summary>
+		internal async Task ToggleNodeAsync(MindMapNode node)
+		{
+			var tree = Tree;
+
+			// A folder that is loading answers a second click with nothing
+			if (tree is null || node.IsLoading)
+				return;
+
+			if (node.IsLoaded)
+			{
+				tree.Toggle(node);
+				Redraw();
+				return;
+			}
+
+			var shellViewModel = ParentShellPageInstance?.GetRequiredShellViewModel();
+
+			if (shellViewModel is null)
+				return;
+
+			var token = loadCts.Token;
+			var session = generation;
+
+			// A shortcut is entered through its target; a missing one reads as an empty folder
+			var path = (node.Item as IShortcutItem)?.TargetPath is { Length: > 0 } target ? target : node.Path;
+
+			tree.BeginLoad(node);
+			Redraw();
+
+			try
+			{
+				var items = await shellViewModel.ListFolderItemsAsync(path, token);
+
+				// The session moved on while the folder was read: the result belongs to a map that is gone
+				if (token.IsCancellationRequested || session != generation)
+					return;
+
+				tree.SetChildren(node, OrderChildren(items));
+				tree.ExpandAfterLoad(node);
+				Redraw();
+			}
+			catch (OperationCanceledException)
+			{
+				// A newer session or leaving the page cancelled the load
+			}
+		}
+
+		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
+		private async void ToggleHandle_Click(object sender, RoutedEventArgs e)
+		{
+			// The rows move as soon as the node toggles
+			inPlaceClickTicks = Environment.TickCount64;
+
+			var tree = Tree;
+
+			if ((sender as FrameworkElement)?.DataContext is ListedItem item && tree?.Find(item) is { } node)
+				await ToggleNodeAsync(node);
+		}
+
+		// A tap on the handle is not one on the row, which would open the folder
+		private void ToggleHandle_Tapped(object sender, TappedRoutedEventArgs e)
+			=> e.Handled = true;
+
+		private void ToggleHandle_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+			=> e.Handled = true;
+
+		private void Chip_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+			=> e.Handled = true;
+
+		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
+		private void Chip_Tapped(object sender, TappedRoutedEventArgs e)
+		{
+			// A tap on the chip is not one on the row, which would open the folder
+			e.Handled = true;
+
+			var tree = Tree;
+
+			if ((sender as FrameworkElement)?.DataContext is ListedItem item && tree?.Find(item) is { } node)
+			{
+				// The rows move as soon as the withheld files appear
+				inPlaceClickTicks = Environment.TickCount64;
+
+				tree.ShowAllFiles(node);
+				Redraw();
+			}
+		}
+
+		// Whether a click on the handle or the chip moved the rows a moment ago
+		private bool IsWithinInPlaceClickGuard
+			=> inPlaceClickTicks != 0 && Environment.TickCount64 - inPlaceClickTicks < InPlaceClickGuardMilliseconds;
+
+		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
+		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
+		[DynamicWindowsRuntimeCast(typeof(TextBox))]
+		[DynamicWindowsRuntimeCast(typeof(Rectangle))]
+		[DynamicWindowsRuntimeCast(typeof(CheckBox))]
+		[DynamicWindowsRuntimeCast(typeof(TextBlock))]
+		private async void FileList_ItemTapped(object sender, TappedRoutedEventArgs e)
+		{
+			// A tap right behind one on the handle or the chip landed on whatever moved under the pointer
+			if (IsWithinInPlaceClickGuard)
+				return;
+
+			var clickedItem = e.OriginalSource as FrameworkElement;
+			var ctrlPressed = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+			var shiftPressed = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+
+			var item = (e.OriginalSource as FrameworkElement)?.DataContext as ListedItem;
+			if (item is null)
+			{
+				// Clear selection when clicking empty area via touch
+				// https://github.com/files-community/Files/issues/15051
+				if (e.PointerDeviceType == PointerDeviceType.Touch)
+					ItemManipulationModel.ClearSelection();
+
+				return;
+			}
+
+			// Skip code if the control or shift key is pressed or if the user is using multiselect
+			if (ctrlPressed ||
+				shiftPressed ||
+				clickedItem is Rectangle ||
+				clickedItem?.FindAscendantOrSelf<CheckBox>() is not null)
+			{
+				e.Handled = true;
+				return;
+			}
+
+			// The root is the folder that is open: it neither opens again nor starts a rename
+			if (IsRoot(item))
+				return;
+
+			// Check if the setting to open items with a single click is turned on
+			if ((item.PrimaryItemAttribute is StorageItemTypes.File && UserSettingsService.FoldersSettingsService.OpenFilesWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType)) ||
+				(item.PrimaryItemAttribute is StorageItemTypes.Folder && UserSettingsService.FoldersSettingsService.OpenFoldersWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType)))
+			{
+				ResetRenameDoubleClick();
+				await OpenItemOrMindMapAsync(item);
+			}
+			else
+			{
+				if (IsWithinRenameDoubleClickWindow && item == RenamingItem)
+				{
+					// A tap this soon after the tap that started renaming is the second click of a double click
+					CancelRenameOnDoubleClick(item);
+					ResetRenameDoubleClick();
+					await OpenItemOrMindMapAsync(item);
+				}
+				else if (clickedItem is TextBlock textBlock && textBlock.Name == "ItemName")
+				{
+					CheckRenameDoubleClick(textBlock.DataContext);
+				}
+				else if (IsRenamingItem && FileList.ContainerFromItem(RenamingItem) is ListViewItem listViewItem)
+				{
+					// Tapping anywhere else ends the rename
+					var textBox = listViewItem.FindDescendant("ListViewTextBoxItemName") as TextBox;
+
+					if (textBox is not null)
+						await CommitRenameAsync(textBox);
+				}
+			}
+		}
+
+		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
+		private async void FileList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+		{
+			// A tap right behind one on the handle or the chip landed on whatever moved under the pointer
+			if (IsWithinInPlaceClickGuard)
+				return;
+
+			var item = (e.OriginalSource as FrameworkElement)?.DataContext as ListedItem;
+
+			// The root is the folder that is open: entering it again would only reload the map
+			if (IsRoot(item))
+				return;
+
+			CancelRenameOnDoubleClick(item);
+
+			// Skip opening selected items if the double tap doesn't capture an item
+			if (item is not null &&
+				((item.PrimaryItemAttribute == StorageItemTypes.File && !UserSettingsService.FoldersSettingsService.OpenFilesWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType)) ||
+				 (item.PrimaryItemAttribute == StorageItemTypes.Folder && !UserSettingsService.FoldersSettingsService.OpenFoldersWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType))))
+				await OpenItemOrMindMapAsync(item);
+			else if (item is null && UserSettingsService.FoldersSettingsService.DoubleClickToGoUp)
+				await Commands.NavigateUp.ExecuteAsync();
+
+			ResetRenameDoubleClick();
+		}
+
+		// The root stands for the folder that is open
+		private bool IsRoot(ListedItem? item)
+			=> item is not null && Tree is { } tree && tree.Find(item) == tree.Root;
+
+		// A real folder of the map opens as a mind map again; anything else opens the way every layout opens it
+		private async Task OpenItemOrMindMapAsync(ListedItem item)
+		{
+			if (!TryOpenInMindMap(item))
+				await Commands.OpenItem.ExecuteAsync();
+		}
+
+		/// <summary>
+		/// Opens the item as a mind map when it is a real folder of the map, the root not included,
+		/// and returns whether it did.
+		/// </summary>
+		internal bool TryOpenInMindMap(ListedItem item)
+		{
+			if (Tree?.Find(item) is not { IsRealDirectory: true } || IsRoot(item))
+				return false;
+
+			OpenInMindMap(item);
+			return true;
+		}
+
+		private void OpenInMindMap(ListedItem item)
+		{
+			// The layout override travels with the navigation arguments: Back and Forward replay it,
+			// but it is not written into the layout preference of the folder
+			ParentShellPageInstance?.NavigateToPath(item.ItemPath, typeof(MindMapLayoutPage), new NavigationArguments
+			{
+				NavPathParam = item.ItemPath,
+				AssociatedTabInstance = ParentShellPageInstance,
+				ViewOverrides = new DirectoryViewOverrides { LayoutMode = FolderLayoutModes.MindMapView },
+			});
 		}
 
 		internal void Redraw()

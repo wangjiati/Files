@@ -42,6 +42,12 @@ namespace Files.App.Actions
 
 		public Task ExecuteAsync(object? parameter = null)
 		{
+			// Keep the mind map when a folder is opened from it (Enter and the item menu both land here)
+			if (context.ShellPage?.SlimContentPage is MindMapLayoutPage mindMap &&
+				context.SelectedItem is not null &&
+				mindMap.TryOpenInMindMap(context.SelectedItem))
+				return Task.CompletedTask;
+
 			if (context.ShellPage is not null)
 				return NavigationHelpers.OpenSelectedItemsAsync(context.ShellPage);
 
