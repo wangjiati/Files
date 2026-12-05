@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using CommunityToolkit.WinUI;
 using CommunityToolkit.WinUI.Helpers;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -164,9 +165,55 @@ namespace Files.App.Views.Layouts
 				}
 			}
 
-			// With branch colors on, the line from the root to the selected node moves with the selection
-			if (!isRemovingRootFromSelection && LayoutSettingsService.MindMapBranchColors)
-				RefreshRowVisuals();
+			// The line from the root down to the selected node follows the selection
+			if (!isRemovingRootFromSelection)
+				RefreshPathVisuals();
+		}
+
+		// The nodes on the way down from the root to the selected node, that node included, as at the last selection change
+		private HashSet<MindMapNode> highlightedPath = [];
+
+		// Moves the highlighted line to the selected node. Only the rows that left the way or joined
+		// it are drawn again: the panel draws every row it has ever made, which is all of them.
+		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
+		private void RefreshPathVisuals()
+		{
+			var tree = Tree;
+
+			if (tree is null)
+				return;
+
+			// The root's own line does not exist, so the way stops below it
+			var path = new HashSet<MindMapNode>();
+
+			for (var current = GetSelectedNode(tree); current is not null && current != tree.Root; current = current.Parent)
+				path.Add(current);
+
+			foreach (var node in highlightedPath)
+			{
+				if (!path.Contains(node))
+					ApplyNodeVisual(node);
+			}
+
+			foreach (var node in path)
+			{
+				if (!highlightedPath.Contains(node))
+					ApplyNodeVisual(node);
+			}
+
+			highlightedPath = path;
+		}
+
+		// Draws the row of the node again for the node the tree holds its item by now: the map may
+		// have been loaded again since the node was noted. A row that is not drawn is skipped
+		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
+		private void ApplyNodeVisual(MindMapNode node)
+		{
+			if (Tree is { } tree && tree.Find(node.Item) is { } current &&
+				FileList.ContainerFromItem(current.Item) is ListViewItem container)
+			{
+				ApplyNodeVisual(container, current);
+			}
 		}
 
 		// The base class reads the collection view, which this page never fills: its rows come from the tree
@@ -376,6 +423,8 @@ namespace Files.App.Views.Layouts
 		// Unsubscribing twice is harmless: a page can be disposed without navigating away
 		private void Unsubscribe()
 		{
+			FileList.LayoutUpdated -= FileList_LayoutUpdated;
+
 			if (ParentShellPageInstance?.ShellViewModel is { } shellViewModel)
 			{
 				shellViewModel.ItemLoadStatusChanged -= ShellViewModel_ItemLoadStatusChanged;
@@ -391,6 +440,23 @@ namespace Files.App.Views.Layouts
 
 			// Every redraw before this one found no panel to draw on
 			Redraw();
+
+			// The panel is made by the list's first layout pass, which can still be ahead: the map is
+			// drawn when that pass has run. Hooked once, however often the list is loaded again
+			if (FileList.ItemsPanelRoot is null)
+			{
+				FileList.LayoutUpdated -= FileList_LayoutUpdated;
+				FileList.LayoutUpdated += FileList_LayoutUpdated;
+			}
+		}
+
+		private void FileList_LayoutUpdated(object? sender, object e)
+		{
+			if (FileList.ItemsPanelRoot is null)
+				return;
+
+			FileList.LayoutUpdated -= FileList_LayoutUpdated;
+			Redraw();
 		}
 
 		private void LayoutSettingsService_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -402,7 +468,7 @@ namespace Files.App.Views.Layouts
 				if (Tree is { } tree)
 				{
 					tree.CollapseDeeperThan(LayoutSettingsService.MindMapInitialDepth);
-					_ = ExpandAllAsync();
+					_ = LogFailureAsync(ExpandAllAsync());
 				}
 			}
 			else if (e.PropertyName == nameof(ILayoutSettingsService.MindMapZoomLevel))
@@ -479,7 +545,7 @@ namespace Files.App.Views.Layouts
 			tree.CollapseDeeperThan(LayoutSettingsService.MindMapInitialDepth);
 
 			Redraw();
-			_ = LoadLevelsAsync(LayoutSettingsService.MindMapInitialDepth);
+			_ = LogFailureAsync(LoadLevelsAsync(LayoutSettingsService.MindMapInitialDepth));
 		}
 
 		private static ListedItem CreateRootItem(ShellViewModel shellViewModel)
@@ -625,6 +691,7 @@ namespace Files.App.Views.Layouts
 
 		/// <summary>
 		/// Collapses every folder below the root and keeps what is loaded. The map then scrolls back to its top-left corner.
+		/// A search that is under way keeps no branch open: Enter reveals the hit it goes to.
 		/// </summary>
 		internal void CollapseAll()
 		{
@@ -650,17 +717,22 @@ namespace Files.App.Views.Layouts
 		/// <summary>
 		/// Searches the drawn map for the query and redraws it. The nodes whose name holds the query
 		/// stay as they are and the other drawn nodes are dimmed, all of them when nothing matches.
-		/// A hit below a collapsed folder is revealed.
+		/// A hit below a collapsed folder is revealed for the new query; the folders fold freely afterwards.
 		/// </summary>
 		internal void SetSearch(string? query)
 		{
 			searchQuery = query?.Trim() ?? string.Empty;
+
+			if (Tree is { } tree)
+				tree.Reveal(tree.FindAll(searchQuery));
+
 			Redraw();
 		}
 
 		/// <summary>
 		/// Selects the hit after or before the selected one, going round at the ends, and scrolls it
 		/// into view. The focus stays where it is, so the search box keeps receiving the keys.
+		/// A hit below a folder folded since the query came is revealed first.
 		/// </summary>
 		internal void NextSearchHit(bool backward)
 		{
@@ -682,6 +754,14 @@ namespace Files.App.Views.Layouts
 				// The root is never selected, so it is not a stop on the way
 				if (hit == tree.Root)
 					continue;
+
+				// Revealing rebuilds the rows: they get their places at the next layout pass, which
+				// has to finish before the hit can be scrolled to
+				if (tree.Reveal([hit]))
+				{
+					Redraw();
+					FileList.UpdateLayout();
+				}
 
 				ItemManipulationModel.SetSelectedItem(hit.Item);
 				ItemManipulationModel.ScrollIntoView(hit.Item);
@@ -751,6 +831,116 @@ namespace Files.App.Views.Layouts
 			catch (OperationCanceledException)
 			{
 				// A newer session or leaving the page cancelled the load
+			}
+		}
+
+		/// <summary>
+		/// Lists the folders at the given paths again and hangs their children back onto the tree. A
+		/// child that is still there keeps its node, with what it has loaded and whether it is
+		/// expanded. The map is redrawn once at the end, when a folder changed.
+		/// The root is left out: the shell lists it. A folder that is not loaded or still loading
+		/// keeps what it shows, and a folder whose listing cannot be read comes out the way the map
+		/// shows every folder it cannot read: empty.
+		/// </summary>
+		internal async Task RefreshFoldersAsync(IReadOnlyCollection<string> folderPaths)
+		{
+			var tree = Tree;
+			var shellViewModel = ParentShellPageInstance?.GetRequiredShellViewModel();
+
+			if (tree is null || shellViewModel is null)
+				return;
+
+			var session = generation;
+			var token = loadCts.Token;
+			var changed = false;
+
+			try
+			{
+				foreach (var path in folderPaths.Distinct(StringComparer.OrdinalIgnoreCase))
+				{
+					// Nothing is listed for a folder that cannot take the result
+					if (tree.FindFolder(path) is not { IsLoading: false } folder || folder == tree.Root)
+						continue;
+
+					var items = await shellViewModel.ListFolderItemsAsync(path, token);
+
+					// The map was loaded again or left while the folder was listed: the listing belongs to a map that is gone
+					if (token.IsCancellationRequested || session != generation)
+						return;
+
+					// Looked up again: the tree is touched with a folder it holds right now and nothing else
+					if (tree.FindFolder(path) is not { IsLoading: false } current || current == tree.Root)
+						continue;
+
+					if (tree.RefreshChildren(current, OrderChildren(items)))
+						changed = true;
+				}
+			}
+			catch (OperationCanceledException)
+			{
+				// A newer session or leaving the page cancelled the listing
+				return;
+			}
+
+			if (changed)
+				Redraw();
+		}
+
+		/// <summary>
+		/// Lists the folders again that hold the given items, the root not counted: the shell lists it.
+		/// </summary>
+		internal Task RefreshParentsOfAsync(IReadOnlyCollection<ListedItem> items)
+		{
+			var tree = Tree;
+
+			return tree is null ? Task.CompletedTask : RefreshFoldersAsync(ParentFolderPaths(tree, items));
+		}
+
+		/// <summary>
+		/// Lists the folders again that an operation on the selection touches: the ones that hold the
+		/// selected items and the selected folders themselves, which is where a paste goes.
+		/// </summary>
+		internal Task RefreshSelectionAsync()
+		{
+			var tree = Tree;
+
+			if (tree is null)
+				return Task.CompletedTask;
+
+			var selectedItems = SelectedItems;
+			var folders = selectedItems
+				.Select(item => tree.Find(item))
+				.OfType<MindMapNode>()
+				.Where(node => node.IsFolder)
+				.Select(node => node.Path);
+
+			return RefreshFoldersAsync([.. ParentFolderPaths(tree, selectedItems), .. folders]);
+		}
+
+		// The folders that hold the items, the root not counted
+		private static List<string> ParentFolderPaths(MindMapTree tree, IEnumerable<ListedItem> items)
+			=> items
+				.Select(item => tree.Find(item)?.Parent)
+				.OfType<MindMapNode>()
+				.Where(folder => folder != tree.Root)
+				.Select(folder => folder.Path)
+				.ToList();
+
+		// A load that is started and not awaited. What fails in it goes to the log instead of
+		// staying unseen on the discarded task; a cancelled load is the page moving on, not a failure
+		private static async Task LogFailureAsync(Task load)
+		{
+			try
+			{
+				await load;
+			}
+			catch (OperationCanceledException)
+			{
+				// A newer session or leaving the page cancelled the load
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Mind map load failed");
 			}
 		}
 
@@ -910,6 +1100,18 @@ namespace Files.App.Views.Layouts
 		private bool IsRoot(ListedItem? item)
 			=> item is not null && Tree is { } tree && tree.Find(item) == tree.Root;
 
+		protected override void FileList_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
+		{
+			// The root is given to no command, a drag included
+			if (Tree?.Root.Item is { } root && e.Items.Contains(root))
+			{
+				e.Cancel = true;
+				return;
+			}
+
+			base.FileList_DragItemsStarting(sender, e);
+		}
+
 		// A tap opens an item the way TryOpenInMindMap decides: into the map, or the way every layout opens it
 		private async Task OpenItemOrMindMapAsync(ListedItem item)
 		{
@@ -958,11 +1160,8 @@ namespace Files.App.Views.Layouts
 			if (panel is null || tree is null)
 				return;
 
-			// The search comes first: revealing its hits changes which nodes are visible
+			// The hits only say which drawn nodes a query dims: the map stays folded as the user left it
 			searchHits = tree.FindAll(searchQuery);
-
-			if (searchHits.Count > 0)
-				tree.Reveal(searchHits);
 
 			// Nothing is dimmed without a query; a query without a single hit dims everything that is drawn
 			dimmed = [];
@@ -993,8 +1192,24 @@ namespace Files.App.Views.Layouts
 			var visibleItems = items.ToHashSet();
 			var selectedItems = SelectedItems.Where(item => item != tree.Root.Item && visibleItems.Contains(item)).ToList();
 
-			FileList.ItemsSource = items;
+			// The list is not listened to while it drops the selection, which comes back on the next
+			// line: the toolbar and the info pane would otherwise clear what is selected again right away
+			FileList.SelectionChanged -= FileList_SelectionChanged;
+			try
+			{
+				FileList.ItemsSource = items;
+			}
+			finally
+			{
+				FileList.SelectionChanged += FileList_SelectionChanged;
+			}
+
 			ItemManipulationModel.SetSelectedItems(selectedItems);
+
+			// The list said nothing about the selection it dropped, and a batch with nothing to add
+			// says nothing either: a selection that could not be put back still has to be cleared properly
+			if (selectedItems.Count == 0 && SelectedItems.Count > 0)
+				FileList_SelectionChanged(FileList, new SelectionChangedEventArgs(SelectedItems.Cast<object>().ToList(), []));
 
 			UpdateItemCount();
 		}
@@ -1023,6 +1238,9 @@ namespace Files.App.Views.Layouts
 		{
 			var visibleNodeCount = VisibleNodeCount;
 			StatusBarViewModel.DirectoryItemCount = $"{visibleNodeCount} {Strings.Items.GetLocalizedFormatResource(visibleNodeCount)}";
+
+			// The base class reads the collection view for this, which the rows of the map do not come from
+			ParentShellPageInstance?.ToolbarViewModel.HasItem = Tree?.Root.Children is { Count: > 0 };
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
@@ -1074,13 +1292,18 @@ namespace Files.App.Views.Layouts
 			var border = isFolder ? folderBorderBrush : transparentBrush;
 			var connector = connectorBrush;
 
-			if (tree is not null && LayoutSettingsService.MindMapBranchColors)
+			if (tree is not null && IsOnPathToSelected(tree, node))
+			{
+				// The line from the root down to the selected node takes the root's color, with or
+				// without the colors of the branches
+				connector = rootBackgroundBrush;
+			}
+			else if (tree is not null && LayoutSettingsService.MindMapBranchColors)
 			{
 				var branch = BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length];
 
-				// The root keeps its own look. Its background is the theme color, which the edge from the
-				// root and the line from the root down to the selected node keep as well
-				connector = node.Parent == tree.Root || IsOnPathToSelected(tree, node) ? rootBackgroundBrush : branch;
+				// The root keeps its own look. Its background is the theme color, which the edge from the root keeps as well
+				connector = node.Parent == tree.Root ? rootBackgroundBrush : branch;
 
 				if (!isRoot)
 					border = isFolder ? branch : transparentBrush;
@@ -1106,6 +1329,38 @@ namespace Files.App.Views.Layouts
 
 			MindMapPanel.SetChipText(container, showChip ? $"+{node.HiddenFileCount}" : string.Empty);
 			MindMapPanel.SetChipToolTip(container, showChip ? Strings.MindMapMoreFiles.GetLocalizedFormatResource(node.HiddenFileCount) : string.Empty);
+		}
+
+		// The rename of an item below the root is not seen by the shell, which lists the root only:
+		// the folder of the item is listed again by the map itself
+		protected override async Task CommitRenameAsync(TextBox textBox)
+		{
+			var tree = Tree;
+			var item = RenamingItem;
+
+			// The folder of the renamed item when the map lists it itself
+			var folder = item is not null ? tree?.Find(item)?.Parent : null;
+
+			if (folder == tree?.Root)
+				folder = null;
+
+			// The paths the folder shows now: the item comes back from the listing under the one that is new
+			var shown = folder?.Children?.Select(node => node.Path).ToList();
+
+			await base.CommitRenameAsync(textBox);
+
+			// The map was loaded again meanwhile, and that load shows the rename
+			if (folder is null || Tree != tree)
+				return;
+
+			await RefreshFoldersAsync([folder.Path]);
+
+			var added = folder.Children?.Where(node => shown is null || !shown.Contains(node.Path)).ToList();
+
+			// The listing hands the item a new instance, which nothing has selected. The base class
+			// may complete the name with the extension, so the item is made out by its path alone
+			if (added is { Count: 1 })
+				ItemManipulationModel.SetSelectedItem(added[0].Item);
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]

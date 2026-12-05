@@ -76,6 +76,70 @@ namespace Files.App.Helpers
 		}
 
 		/// <summary>
+		/// Hangs the children of a loaded folder again from a fresh listing, in the given order. A
+		/// child that is still there keeps its node, with what it has loaded and whether it is
+		/// expanded, and takes the item of the listing. A child that is new gets a node and one that
+		/// is gone is dropped. Returns whether the listing shows the children otherwise than the
+		/// folder does now, by their paths, the spelling of a path included, or by their order.
+		/// It shows them the same way or the folder is not loaded: nothing changes then. Loading a
+		/// folder is the work of <see cref="SetChildren"/>.
+		/// </summary>
+		public bool RefreshChildren(MindMapNode folder, IReadOnlyList<ListedItem> items)
+		{
+			if (!folder.IsLoaded || ShowsListing(folder.Children, items))
+				return false;
+
+			var kept = new Dictionary<string, MindMapNode>(StringComparer.OrdinalIgnoreCase);
+
+			if (folder.Children is { } children)
+			{
+				foreach (var child in children)
+				{
+					// The path is what a child is found by again
+					if (!string.IsNullOrEmpty(child.Path))
+						kept.TryAdd(child.Path, child);
+				}
+			}
+
+			var refreshed = new List<MindMapNode>(items.Count);
+			var folderCount = 0;
+
+			foreach (var item in items)
+			{
+				// A child without a path cannot be found again, and neither can a path that changed from a file to a folder or back
+				if (!string.IsNullOrEmpty(item.ItemPath) && kept.Remove(item.ItemPath, out var child) && child.IsFolder == item.IsFolder)
+					child.Item = item;
+				else
+					child = new MindMapNode(item, folder.Level + 1, folder);
+
+				refreshed.Add(child);
+
+				if (item.IsFolder)
+					folderCount++;
+			}
+
+			folder.Children = refreshed;
+			folder.FolderCount = folderCount;
+			folder.FileCount = refreshed.Count - folderCount;
+			folder.IsLoaded = true;
+			folder.IsLoading = false;
+
+			Refresh();
+
+			return true;
+		}
+
+		// Whether the folder shows just these children: each one under the very same path and of the same kind.
+		// A child without a path cannot be found again, so such a listing never counts as the same one.
+		private static bool ShowsListing(IReadOnlyList<MindMapNode>? children, IReadOnlyList<ListedItem> items)
+			=> children is not null &&
+				children.Count == items.Count &&
+				children.Zip(items).All(pair =>
+					!string.IsNullOrEmpty(pair.First.Path) &&
+					string.Equals(pair.First.Path, pair.Second.ItemPath, StringComparison.Ordinal) &&
+					pair.First.IsFolder == pair.Second.IsFolder);
+
+		/// <summary>
 		/// The children drawn below a node: none unless the node is an expanded loaded folder.
 		/// Under the file cap every folder is kept plus the first <see cref="FileCap"/> files.
 		/// </summary>
@@ -325,6 +389,24 @@ namespace Files.App.Helpers
 			return item is not null && nodeByItem.TryGetValue(item, out var node)
 				? node
 				: null;
+		}
+
+		/// <summary>
+		/// The loaded folder node at the path, the root included, or null when the tree holds none.
+		/// Paths are compared without regard to case.
+		/// </summary>
+		public MindMapNode? FindFolder(string path)
+		{
+			if (string.IsNullOrEmpty(path))
+				return null;
+
+			foreach (var node in EnumerateAll())
+			{
+				if (node.IsLoaded && node.IsFolder && string.Equals(node.Path, path, StringComparison.OrdinalIgnoreCase))
+					return node;
+			}
+
+			return null;
 		}
 
 		private static void ExpandWithChildren(MindMapNode folder)

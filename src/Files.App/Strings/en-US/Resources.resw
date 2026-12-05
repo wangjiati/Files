@@ -6056,4 +6056,7 @@
   <data name="MindMapSearch" xml:space="preserve">
     <value>Search this mind map</value>
   </data>
+  <data name="MindMapExportFileSuffix" xml:space="preserve">
+    <value>MindMap</value>
+  </data>
 </root>

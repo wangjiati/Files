@@ -1309,6 +1309,10 @@ namespace Files.App.Views.Layouts
 						var targetPath = (item as IShortcutItem)?.TargetPath;
 						var destination = !string.IsNullOrEmpty(targetPath) ? targetPath : item.GetRequiredPath();
 						await parentShellPage.FilesystemHelpers.PerformOperationTypeAsync(e.AcceptedOperation, e.DataView, destination, false, true, item.IsExecutable, item.IsScriptFile);
+
+						// The watcher covers the open folder only: the mind map lists the folder that was dropped on itself
+						if (this is MindMapLayoutPage mindMap)
+							await mindMap.RefreshFoldersAsync([destination]);
 					},
 					App.Logger);
 				}

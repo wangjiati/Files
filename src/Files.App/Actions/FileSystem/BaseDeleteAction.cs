@@ -29,19 +29,25 @@ namespace Files.App.Actions
 
 		protected async Task DeleteItemsAsync(bool permanently)
 		{
-			var items =
-				context.SelectedItems.Select(item =>
+			if (context.ShellPage is { } shellPage)
+			{
+				// Read before anything is awaited: the selection is put together on demand, and it is empty once the items are gone
+				var selectedItems = context.SelectedItems.ToList();
+
+				var items = selectedItems.Select(item =>
 					StorageHelpers.FromPathAndType(
 						item.GetRequiredPath(),
 						item.PrimaryItemAttribute is StorageItemTypes.File
 							? FilesystemItemType.File
 							: FilesystemItemType.Directory));
 
-			if (context.ShellPage is { } shellPage)
-			{
 				await shellPage.FilesystemHelpers.DeleteItemsAsync(items, settings.DeleteConfirmationPolicy, permanently, true);
 				var shellViewModel = shellPage.GetRequiredShellViewModel();
 				await shellViewModel.ApplyFilesAndFoldersChangesAsync();
+
+				// The shell lists the open folder only, so the mind map lists the folders of the deleted items itself
+				if (shellPage.SlimContentPage is MindMapLayoutPage mindMap)
+					await mindMap.RefreshParentsOfAsync(selectedItems);
 			}
 		}
 

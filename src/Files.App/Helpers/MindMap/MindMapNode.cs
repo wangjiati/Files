@@ -19,7 +19,11 @@ namespace Files.App.Helpers
 			Index = -1;
 		}
 
-		public ListedItem Item { get; }
+		/// <summary>
+		/// The item the node stands for. The tree hands it the item of a new listing when the folder
+		/// is listed again; the rows are bound to the item, so the map is redrawn then.
+		/// </summary>
+		public ListedItem Item { get; internal set; }
 
 		/// <summary>
 		/// Depth counted from the root, which is level 1.
@@ -81,10 +85,11 @@ namespace Files.App.Helpers
 		}
 
 		/// <summary>
-		/// A folder that loading may enter on its own: not a shortcut and not a reparse point
-		/// such as a junction or a symbolic link.
+		/// A folder that loading may enter on its own: not a shortcut and not a link to another
+		/// place, such as a junction, a symbolic link or a mounted volume. A folder that only carries
+		/// the reparse attribute, as a synced or a project folder does, is a place of its own.
 		/// </summary>
 		public bool IsRealDirectory
-			=> IsFolder && Item is not IShortcutItem && !Item.ItemFileAttributes.GetValueOrDefault().HasFlag(System.IO.FileAttributes.ReparsePoint);
+			=> IsFolder && Item is not IShortcutItem && Item.LinkKind is not (LinkKind.SymbolicLink or LinkKind.Junction or LinkKind.VolumeMountPoint);
 	}
 }

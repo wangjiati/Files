@@ -5919,4 +5919,7 @@
   <data name="MindMapSearch" xml:space="preserve">
     <value>搜索此思维导图</value>
   </data>
+  <data name="MindMapExportFileSuffix" xml:space="preserve">
+    <value>思维导图</value>
+  </data>
 </root>

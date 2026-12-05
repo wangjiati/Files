@@ -766,6 +766,9 @@ namespace Files.App.Views.Layouts
 				case FolderLayoutModes.Adaptive:
 					parent.FolderSettings.ToggleLayoutModeAdaptive();
 					break;
+				case FolderLayoutModes.MindMapView:
+					parent.FolderSettings.ToggleLayoutModeMindMap(true);
+					break;
 			}
 		}
 

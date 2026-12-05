@@ -3,6 +3,7 @@
 	x:Class="Files.App.Views.Layouts.MindMapLayoutPage"
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:ext="using:Files.App.Extensions"
 	xmlns:filesystem="using:Files.App.Utils"
 	xmlns:helpers="using:Files.App.Helpers"
 	xmlns:local="using:Files.App.Views.Layouts"
@@ -22,6 +23,7 @@
 			<SolidColorBrush x:Key="MindMapConnectorBrush" Color="{ThemeResource DividerStrokeColorDefault}" />
 			<SolidColorBrush x:Key="MindMapTransparentBrush" Color="Transparent" />
 
+			<wctconverters:BoolNegationConverter x:Key="BoolNegationConverter" />
 			<wctconverters:BoolToVisibilityConverter
 				x:Key="NegatedBoolToVisibilityConverter"
 				FalseValue="Visible"
@@ -49,9 +51,19 @@
 			<SemanticZoom.ZoomedInView>
 				<ListView
 					x:Name="FileList"
+					ext:ScrollViewerMiddleClickExtensions.EnableMiddleClickScrolling="{x:Bind IsMiddleClickToScrollEnabled, Mode=OneWay}"
 					x:FieldModifier="public"
+					AllowDrop="{x:Bind InstanceViewModel.IsPageTypeSearchResults, Converter={StaticResource BoolNegationConverter}, Mode=OneWay}"
+					CanDragItems="{x:Bind AllowItemDrag, Mode=OneWay}"
 					ContainerContentChanging="FileList_ContainerContentChanging"
 					DoubleTapped="FileList_DoubleTapped"
+					DragItemsCompleted="FileList_DragItemsCompleted"
+					DragItemsStarting="FileList_DragItemsStarting"
+					DragOver="ItemsLayout_DragOver"
+					Drop="ItemsLayout_Drop"
+					FocusVisualPrimaryThickness="0"
+					FocusVisualSecondaryThickness="0"
+					IsDoubleTapEnabled="True"
 					IsTabStop="True"
 					ItemContainerTransitions="{x:Null}"
 					Loaded="FileList_Loaded"

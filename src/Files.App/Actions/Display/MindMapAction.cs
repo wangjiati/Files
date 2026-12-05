@@ -185,7 +185,7 @@ namespace Files.App.Actions
 
 			// A name may hold characters a file name cannot, such as the colon of a drive's "C:"
 			var invalidChars = SystemIO.Path.GetInvalidFileNameChars();
-			picker.SuggestedFileName = $"{string.Concat(folderName.Select(c => Array.IndexOf(invalidChars, c) >= 0 ? '_' : c))}_MindMap_{DateTime.Now:yyyyMMdd}";
+			picker.SuggestedFileName = $"{string.Concat(folderName.Select(c => Array.IndexOf(invalidChars, c) >= 0 ? '_' : c))}_{Strings.MindMapExportFileSuffix.GetLocalizedResource()}_{DateTime.Now:yyyyMMdd}";
 			picker.FileTypeChoices.Add("Markdown", [".md"]);
 
 			return await picker.PickSaveFileAsync();
