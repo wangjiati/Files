@@ -46,11 +46,11 @@
   }
 
   function clampView() {
-    // The view is a place of the map: what it shows is its size divided by the scale
-    const maxX = Math.max(0, state.mapWidth - state.size.w / state.scale);
-    const maxY = Math.max(0, state.mapHeight - state.size.h / state.scale);
-    state.view.x = Math.max(0, Math.min(maxX, state.view.x));
-    state.view.y = Math.max(0, Math.min(maxY, state.view.y));
+    // The view is a place of the map: what it shows is its size divided by the scale. A map that is
+    // smaller than the view sits in the middle of it, which is what a small zoom leaves behind.
+    const w = state.size.w / state.scale, h = state.size.h / state.scale;
+    state.view.x = state.mapWidth <= w ? -(w - state.mapWidth) / 2 : Math.max(0, Math.min(state.mapWidth - w, state.view.x));
+    state.view.y = state.mapHeight <= h ? -(h - state.mapHeight) / 2 : Math.max(0, Math.min(state.mapHeight - h, state.view.y));
   }
 
   function fontOf(node, scale) {
