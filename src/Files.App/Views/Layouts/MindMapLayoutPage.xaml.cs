@@ -1,7 +1,6 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.WinUI;
 using CommunityToolkit.WinUI.Helpers;
@@ -35,10 +34,14 @@ namespace Files.App.Views.Layouts
 		private int generation;
 		private CancellationTokenSource loadCts = new();
 
-		// The depth the levels are loaded to. A change that arrives while a load runs is read at the next level.
+		// The depth the levels are loaded to. A change that arrives while a load runs is read whenever a folder arrives.
 		private int requestedDepth;
 		private bool isLoadingLevels;
 		private int loadingSession;
+
+		// How many folders are listed at the same time, and how often the map redraws while they arrive
+		private const int MaxFolderLoadsAtOnce = 8;
+		private const double FillInRedrawIntervalMilliseconds = 120;
 
 		// A click on the handle or the chip moves the rows at once, so a second click that comes fast
 		// lands on another node: the list ignores taps for this long after such a click
@@ -643,61 +646,132 @@ namespace Files.App.Views.Layouts
 			if (tree is null || shellViewModel is null)
 				return;
 
-			// The load that runs in this session reads the requested depth at every level, so a request
-			// that arrives meanwhile only moves its target. A load of an earlier session holds no new one up.
+			// The load that runs in this session reads the requested depth whenever a folder arrives, so a
+			// request that comes meanwhile only moves its target. A load of an earlier session holds no new one up.
 			if (isLoadingLevels && loadingSession == generation)
 				return;
 
 			isLoadingLevels = true;
 			var session = generation;
 			loadingSession = session;
+			var token = loadCts.Token;
+
+			// A listing that is still in flight when this method returns must still be able to release the gate
+			var gate = new SemaphoreSlim(MaxFolderLoadsAtOnce, MaxFolderLoadsAtOnce);
+			var startedPerLevel = new Dictionary<int, int>();
+			var loads = new List<Task>();
+			var stopped = false;
+
+			// The folders that arrived since the last redraw are drawn by this timer, a few times a second
+			Microsoft.UI.Dispatching.DispatcherQueueTimer timer = null!;
+			var dirty = false;
 
 			try
 			{
-				// The folders of the last level are boundary nodes: their children are not loaded
-				for (var level = 2; level < requestedDepth; level++)
+				timer = DispatcherQueue.CreateTimer();
+				timer.Interval = TimeSpan.FromMilliseconds(FillInRedrawIntervalMilliseconds);
+
+				timer.Tick += (sender, args) =>
 				{
-					var folders = tree.GetFoldersToLoad(level);
-
-					// A level with nothing to load says nothing about the levels below it
-					if (folders.Count == 0)
-						continue;
-
-					var token = loadCts.Token;
-
-					foreach (var folder in folders)
-						tree.BeginLoad(folder);
-					Redraw();
-
-					// The enumeration runs on the thread pool: the tree is only touched back on the UI thread
-					var results = new ConcurrentDictionary<MindMapNode, List<ListedItem>>();
-
-					await Parallel.ForEachAsync(
-						folders,
-						new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = token },
-						async (folder, ct) =>
-						{
-							// A folder without a path cannot be enumerated; it stays as empty as an unreadable one
-							if (string.IsNullOrEmpty(folder.Path))
-							{
-								results[folder] = [];
-								return;
-							}
-
-							results[folder] = await shellViewModel.ListFolderItemsAsync(folder.Path, ct);
-						});
-
-					if (token.IsCancellationRequested || session != generation)
+					if (!dirty)
 						return;
 
-					foreach (var folder in folders)
-						tree.SetChildren(folder, OrderChildren(results[folder]));
+					dirty = false;
 
-					// The depth went down while the level loaded: its folders then stay collapsed
-					if (level < requestedDepth)
-						tree.ExpandLoadedFolders(level);
-					Redraw();
+					if (!stopped && !token.IsCancellationRequested && session == generation && Tree == tree)
+						Redraw();
+				};
+
+				void StartLevel(int level)
+				{
+					// The folders of the last level are boundary nodes: their children are not loaded
+					if (stopped || level >= requestedDepth)
+						return;
+
+					var budget = MindMapTree.MaxAutoLoadPerLevel - startedPerLevel.GetValueOrDefault(level);
+
+					if (budget <= 0)
+						return;
+
+					foreach (var folder in tree.GetFoldersToLoad(level).Take(budget))
+					{
+						startedPerLevel[level] = startedPerLevel.GetValueOrDefault(level) + 1;
+						tree.BeginLoad(folder);
+						loads.Add(LoadAsync(folder));
+					}
 				}
+
+				async Task LoadAsync(MindMapNode folder)
+				{
+					await gate.WaitAsync(token);
+
+					List<ListedItem> items;
+
+					try
+					{
+						// A folder without a path cannot be enumerated; it stays as empty as an unreadable one
+						items = string.IsNullOrEmpty(folder.Path)
+							? []
+							: await shellViewModel.ListFolderItemsAsync(folder.Path, token);
+					}
+					finally
+					{
+						gate.Release();
+					}
+
+					// The tree is only touched back on the UI thread
+					await DispatcherQueue.EnqueueAsync(() => Attach(folder, items));
+				}
+
+				void Attach(MindMapNode folder, List<ListedItem> items)
+				{
+					if (stopped || token.IsCancellationRequested || session != generation || Tree != tree)
+						return;
+
+					// A folder that was listed by hand in the meantime keeps what it shows now
+					if (!folder.IsLoaded)
+					{
+						tree.SetChildren(folder, OrderChildren(items));
+
+						// The depth went down while the folder loaded: it then stays collapsed
+						if (folder.Level < requestedDepth)
+							tree.ExpandAfterLoad(folder);
+					}
+
+					// The folders below it are listed next: a slow folder holds back its own branch only
+					StartLevel(folder.Level + 1);
+
+					if (dirty)
+						return;
+
+					dirty = true;
+					timer.Start();
+				}
+
+				// The folders that are drawn already and still need loading
+				for (var level = 2; level < requestedDepth; level++)
+					StartLevel(level);
+
+				Redraw();
+
+				// Every folder that arrives may start the folders below it: wait until none is started any more
+				while (loads.Count > 0)
+				{
+					var batch = loads.ToArray();
+					loads.Clear();
+
+					await Task.WhenAll(batch);
+
+					// The depth may have gone up, or a folder may have been opened by hand, while the batch was
+					// listed: what is drawn now and still needs loading goes next
+					for (var level = 2; level < requestedDepth; level++)
+						StartLevel(level);
+				}
+
+				if (token.IsCancellationRequested || session != generation || Tree != tree)
+					return;
+
+				Redraw();
 			}
 			catch (OperationCanceledException)
 			{
@@ -705,6 +779,10 @@ namespace Files.App.Views.Layouts
 			}
 			finally
 			{
+				// What a listing that is still in flight brings is not drawn any more
+				stopped = true;
+				timer?.Stop();
+
 				// A newer session started a load of its own in the meantime: that one owns the flag
 				if (loadingSession == session)
 					isLoadingLevels = false;
