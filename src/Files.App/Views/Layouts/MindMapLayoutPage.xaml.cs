@@ -1,7 +1,6 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using System.Runtime.CompilerServices;
 using CommunityToolkit.WinUI;
 using CommunityToolkit.WinUI.Helpers;
 using Microsoft.Extensions.Logging;
@@ -9,14 +8,14 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
-using Microsoft.UI.Xaml.Shapes;
+using System.Globalization;
+using System.Text.Json;
 using Windows.Foundation;
 using Windows.Storage;
 using Windows.System;
+using Windows.UI;
 using Windows.UI.Core;
 using WinRT;
 
@@ -26,7 +25,7 @@ namespace Files.App.Views.Layouts
 	/// Represents the browser page of Mind Map View
 	/// </summary>
 	[WinRT.GeneratedBindableCustomProperty([], [])]
-	public sealed partial class MindMapLayoutPage : BaseGroupableLayoutPage
+	public sealed partial class MindMapLayoutPage : WebViewLayoutPage
 	{
 		// Fields
 
@@ -39,47 +38,37 @@ namespace Files.App.Views.Layouts
 		private bool isLoadingLevels;
 		private int loadingSession;
 
-		// How many folders are listed at the same time, and how often the map redraws while they arrive
+		// How many folders are listed at the same time, and how often the map is drawn while they arrive
 		private const int MaxFolderLoadsAtOnce = 8;
 		private const double FillInRedrawIntervalMilliseconds = 120;
-
-		// A click on the handle or the chip moves the rows at once, so a second click that comes fast
-		// lands on another node: the list ignores taps for this long after such a click
-		private const long InPlaceClickGuardMilliseconds = 500;
-		private long inPlaceClickTicks;
-
-		// How opaque a drawn node is while the search leaves it out
-		private const double DimmedNodeOpacity = 0.4;
-
-		// The panel whose layout the edge layer follows
-		private MindMapPanel? connectedPanel;
-
-		// Moves the edge layer with the scroll viewer
-		private readonly TranslateTransform connectorTransform = new();
-
-		// Where the map's own origin lies in the view when nothing is scrolled
-		private Point mapOrigin;
-
-		// The elements of a row's template, by the row that shows it
-		private readonly ConditionalWeakTable<DependencyObject, RowElements> rowElements = new();
-
-		private bool isRemovingRootFromSelection;
-		private bool redrawPending;
 
 		// The search of the toolbar's box: what it looks for, the nodes that match and the drawn ones that do not
 		private string searchQuery = string.Empty;
 		private IReadOnlyList<MindMapNode> searchHits = [];
 		private HashSet<MindMapNode> dimmed = [];
 
-		// The rows the list shows, in the order of the tree's visible nodes. The list is told what
-		// changed in them instead of being given a new source, which would rebuild every row.
-		private readonly ObservableCollection<ListedItem> rows = [];
+		// The nodes of the map that was sent last, which the numbers of the messages refer to
+		private IReadOnlyList<MindMapNode> sentNodes = [];
 
-		// The sizes of the current zoom step, read once per redraw and not once per row
+		// Where the map is scrolled to and how large the view is, which the page reports
+		private Point viewOffset;
+		private Size viewSize;
+
+		// The node a plain click selected last, which a shift click takes its range from
+		private MindMapNode? anchorNode;
+
+		// The sizes of the current zoom step
 		private MindMapZoomMetrics zoomMetrics = MindMapZoomMetrics.Get(MindMapZoomMetrics.DefaultLevel);
 
-		// The rows whose icons and properties were asked for: a redraw must not ask for them again
-		private readonly HashSet<ListedItem> requestedRowLoads = new(ReferenceEqualityComparer.Instance);
+		// The width of a name at a size, which every layout asks for again
+		private readonly Dictionary<(string Text, int Weight, double Size), double> nameWidths = [];
+
+		// The icons the page has: what was asked for, and the address the page draws it from
+		private readonly HashSet<string> requestedIcons = [];
+		private readonly Dictionary<string, string> iconUrls = [];
+
+		// A map that is waiting for a rename to end
+		private bool redrawPending;
 
 		private readonly Brush rootBackgroundBrush;
 		private readonly Brush rootForegroundBrush;
@@ -87,7 +76,12 @@ namespace Files.App.Views.Layouts
 		private readonly Brush folderBackgroundBrush;
 		private readonly Brush folderBorderBrush;
 		private readonly Brush connectorBrush;
-		private readonly Brush transparentBrush;
+		private readonly Brush backgroundBrush;
+		private readonly Brush chipBackgroundBrush;
+		private readonly Brush chipBorderBrush;
+		private readonly Brush chipTextBrush;
+		private readonly Brush handleBackgroundBrush;
+		private readonly Brush handleBorderBrush;
 
 		// One color per top-level branch, taken in turn
 		private static readonly SolidColorBrush[] BranchBrushes =
@@ -114,10 +108,27 @@ namespace Files.App.Views.Layouts
 		/// </summary>
 		internal int VisibleNodeCount => Tree is null ? 0 : Tree.Visible.Count - 1;
 
-		public ScrollViewer? ContentScroller { get; private set; }
+		/// <summary>
+		/// The text the map is searched for, or an empty string while it is not.
+		/// </summary>
+		internal string SearchQuery => searchQuery;
 
-		protected override ListViewBase ListViewBase => FileList;
-		protected override SemanticZoom RootZoom => MapZoom;
+		// Overridden members of the base class
+
+		protected override WebView2 View => MapView;
+
+		protected override ItemsControl ItemsControl => ItemsHost;
+
+		protected override string AssetFolder => SystemIO.Path.Combine(AppContext.BaseDirectory, "Assets", "MindMapWeb");
+
+		protected override string AssetHostName => "mindmap.files";
+
+		protected override string AssetPage => "https://mindmap.files/index.html";
+
+		protected override bool CanGetItemFromElement(object element) => false;
+
+		protected override IEnumerable<ListedItem> SelectableItems
+			=> Tree?.Visible.Where(node => node != Tree.Root).Select(node => node.Item) ?? [];
 
 		// Constructor
 
@@ -131,206 +142,362 @@ namespace Files.App.Views.Layouts
 			folderBackgroundBrush = GetBrush("MindMapFolderBackgroundBrush");
 			folderBorderBrush = GetBrush("MindMapFolderBorderBrush");
 			connectorBrush = GetBrush("MindMapConnectorBrush");
-			transparentBrush = GetBrush("MindMapTransparentBrush");
+			backgroundBrush = GetBrush("MindMapBackgroundBrush");
+			chipBackgroundBrush = GetBrush("MindMapChipBackgroundBrush");
+			chipBorderBrush = GetBrush("MindMapChipBorderBrush");
+			chipTextBrush = GetBrush("MindMapChipTextBrush");
+			handleBackgroundBrush = GetBrush("MindMapHandleBackgroundBrush");
+			handleBorderBrush = GetBrush("MindMapHandleBorderBrush");
 		}
-
-		// Methods
 
 		[DynamicWindowsRuntimeCast(typeof(Brush))]
 		private Brush GetBrush(string key) => (Brush)Resources[key];
 
-		protected override void ItemManipulationModel_ScrollIntoViewInvoked(object? sender, ListedItem e)
+		// Methods
+
+		protected override void OnNavigatedTo(NavigationEventArgs eventArgs)
 		{
-			FileList.ScrollIntoView(e);
+			base.OnNavigatedTo(eventArgs);
+
+			var shellViewModel = (ParentShellPageInstance
+				?? throw new InvalidOperationException("The mind map layout must be associated with a shell page."))
+				.GetRequiredShellViewModel();
+
+			shellViewModel.ItemLoadStatusChanged += ShellViewModel_ItemLoadStatusChanged;
+			shellViewModel.DirectoryInfoUpdated += ShellViewModel_DirectoryInfoUpdated;
+			LayoutSettingsService.PropertyChanged += LayoutSettingsService_PropertyChanged;
+
+			// Switching layouts in place keeps the list that is already loaded
+			if (eventArgs.Parameter is NavigationArguments { IsLayoutSwitch: true })
+				StartSession();
 		}
 
-		protected override void ItemManipulationModel_ScrollToTopInvoked(object? sender, EventArgs e)
+		protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
 		{
-			// The map starts at its top-left corner, where the root is
-			ContentScroller?.ChangeView(0, 0, null, true);
+			generation++;
+			loadCts.Cancel();
+			redrawPending = false;
+			Unsubscribe();
+
+			base.OnNavigatingFrom(e);
 		}
 
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		protected override void ItemManipulationModel_FocusSelectedItemsInvoked(object? sender, EventArgs e)
+		public override void Dispose()
 		{
-			if (SelectedItems.Any())
+			// A load that is still running draws nothing: the page is going away
+			generation++;
+			loadCts.Cancel();
+			redrawPending = false;
+
+			Unsubscribe();
+			base.Dispose();
+		}
+
+		// Unsubscribing twice is harmless: a page can be disposed without navigating away
+		private void Unsubscribe()
+		{
+			if (ParentShellPageInstance?.ShellViewModel is { } shellViewModel)
 			{
-				FileList.ScrollIntoView(SelectedItems.Last());
-				(FileList.ContainerFromItem(SelectedItems.Last()) as ListViewItem)?.Focus(FocusState.Keyboard);
-			}
-		}
-
-		protected override void ItemManipulationModel_AddSelectedItemInvoked(object? sender, ListedItem e)
-		{
-			if ((NextRenameIndex != 0 && TryStartRenameNextItem(e)) || (!FileList?.Items.Contains(e) ?? true))
-				return;
-
-			FileList!.SelectedItems.Add(e);
-		}
-
-		protected override void ItemManipulationModel_RemoveSelectedItemInvoked(object? sender, ListedItem e)
-		{
-			if (FileList?.Items.Contains(e) ?? false)
-				FileList.SelectedItems.Remove(e);
-		}
-
-		protected override void OnSelectionChanged(SelectionChangedEventArgs e)
-		{
-			var rootItem = Tree?.Root.Item;
-
-			// The root stands for the folder that is open, so commands must never get hold of it.
-			// Removing it raises SelectionChanged again, which must not come back here.
-			if (!isRemovingRootFromSelection && rootItem is not null && e.AddedItems.Contains(rootItem))
-			{
-				isRemovingRootFromSelection = true;
-				try
-				{
-					FileList.SelectedItems.Remove(rootItem);
-				}
-				finally
-				{
-					isRemovingRootFromSelection = false;
-				}
+				shellViewModel.ItemLoadStatusChanged -= ShellViewModel_ItemLoadStatusChanged;
+				shellViewModel.DirectoryInfoUpdated -= ShellViewModel_DirectoryInfoUpdated;
 			}
 
-			// The line from the root down to the selected node follows the selection
-			if (!isRemovingRootFromSelection)
-			{
-				RefreshPathVisuals();
-				RedrawConnectors();
-			}
+			LayoutSettingsService.PropertyChanged -= LayoutSettingsService_PropertyChanged;
 		}
 
-		// The nodes on the way down from the root to the selected node, that node included, as at the last selection change
-		private HashSet<MindMapNode> highlightedPath = [];
-
-		// Moves the highlighted line to the selected node. Only the rows that left the way or joined
-		// it are drawn again: the panel draws every row it has ever made, which is all of them.
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		private void RefreshPathVisuals()
+		protected override void OnViewReady()
 		{
-			var tree = Tree;
-
-			if (tree is null)
-				return;
-
-			// The root's own line does not exist, so the way stops below it
-			var path = new HashSet<MindMapNode>();
-
-			for (var current = GetSelectedNode(tree); current is not null && current != tree.Root; current = current.Parent)
-				path.Add(current);
-
-			foreach (var node in highlightedPath)
-			{
-				if (!path.Contains(node))
-					ApplyNodeVisual(node);
-			}
-
-			foreach (var node in path)
-			{
-				if (!highlightedPath.Contains(node))
-					ApplyNodeVisual(node);
-			}
-
-			highlightedPath = path;
+			RenderMap();
 		}
 
-		// Draws the row of the node again for the node the tree holds its item by now: the map may
-		// have been loaded again since the node was noted. A row that is not drawn is skipped
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		private void ApplyNodeVisual(MindMapNode node)
+		protected override void OnViewUnavailable(Exception error)
 		{
-			if (Tree is { } tree && tree.Find(node.Item) is { } current &&
-				FileList.ContainerFromItem(current.Item) is ListViewItem container)
-			{
-				ApplyNodeVisual(container, current);
-			}
+			// Without a web view the map cannot be drawn: the page says so and leaves the folder in a layout that works
+			MissingText.Text = Strings.MindMapWebViewMissing.GetLocalizedResource();
+			MissingLink.Content = Strings.MindMapWebViewInstall.GetLocalizedResource();
+			MissingPanel.Visibility = Visibility.Visible;
+
+			FolderSettings?.ToggleLayoutModeDetailsView(true);
+		}
+
+		private async void MissingLink_Click(object sender, RoutedEventArgs e)
+		{
+			await Launcher.LaunchUriAsync(new Uri("https://developer.microsoft.com/microsoft-edge/webview2/"));
 		}
 
 		// The base class reads the collection view, which this page never fills: its rows come from the tree
 		protected override IEnumerable<ListedItem> GetAllItems()
 			=> Tree?.Visible.Select(node => node.Item) ?? [];
 
-		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
-		[DynamicWindowsRuntimeCast(typeof(HyperlinkButton))]
-		protected override async void FileList_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+		protected override int GetItemId(ListedItem item)
+			=> Tree?.Find(item)?.Index ?? -1;
+
+		protected override ListedItem? GetItemById(int id)
+			=> id >= 0 && id < sentNodes.Count ? sentNodes[id].Item : null;
+
+		protected override void ScrollItemIntoView(ListedItem item)
+		{
+			if (Tree?.Find(item) is { } node)
+				Send(new { type = "scrollToNode", id = node.Index });
+		}
+
+		protected override void ScrollToTop()
+			=> Send(new { type = "scrollTo", x = 0, y = 0 });
+
+		protected override void RefreshItemsOpacity()
+			=> RenderMap();
+
+		protected override void RefreshItemThumbnails()
+			=> EnqueueIconLoads();
+
+		protected override Task OnItemsDroppedAsync(string destination)
+			=> RefreshFoldersAsync([destination]);
+
+		protected override void OnSelectionChanged()
+		{
+			// The root stands for the folder that is open, so commands must never get hold of it
+			if (Tree?.Root.Item is { } root && Selection.Contains(root))
+				RemoveFromSelection(root);
+		}
+
+		// The messages of the page
+
+		protected override void OnWebMessage(JsonElement message)
+		{
+			if (message.ValueKind is not JsonValueKind.Object || !message.TryGetProperty("type", out var type))
+				return;
+
+			switch (type.GetString())
+			{
+				case "ready":
+					RenderMap();
+					break;
+
+				case "click":
+					OnClick(message);
+					break;
+
+				case "dblclick":
+					OnDoubleClick(message);
+					break;
+
+				case "handle":
+					if (GetNodeById(message) is { } handleNode)
+						_ = ToggleNodeAsync(handleNode);
+					break;
+
+				case "chip":
+					OnChip(message);
+					break;
+
+				case "zoom":
+					OnZoom(message);
+					break;
+
+				case "key":
+					OnKey(message);
+					break;
+
+				case "scroll":
+					viewOffset = new Point(message.GetProperty("x").GetDouble(), message.GetProperty("y").GetDouble());
+					break;
+
+				case "size":
+					viewSize = new Size(message.GetProperty("w").GetDouble(), message.GetProperty("h").GetDouble());
+					break;
+
+				case "rename":
+					OnRenameCommitted(message);
+					break;
+
+				case "renameCancel":
+					EndRename();
+					break;
+
+				case "renameInvalid":
+					FileNameTeachingTip.IsOpen = true;
+					break;
+
+				default:
+					base.OnWebMessage(message);
+					break;
+			}
+		}
+
+		private MindMapNode? GetNodeById(JsonElement message)
+			=> message.TryGetProperty("id", out var id) && GetItemById(id.GetInt32()) is { } item && Tree?.Find(item) is { } node
+				? node
+				: null;
+
+		private async void OnClick(JsonElement message)
+		{
+			var ctrl = message.TryGetProperty("ctrl", out var ctrlElement) && ctrlElement.GetBoolean();
+			var shift = message.TryGetProperty("shift", out var shiftElement) && shiftElement.GetBoolean();
+			var part = message.TryGetProperty("part", out var partElement) ? partElement.GetString() : "row";
+			var node = GetNodeById(message);
+
+			// The empty map: a tap clears the selection
+			if (node is null)
+			{
+				anchorNode = null;
+				ClearSelection();
+				return;
+			}
+
+			if (ctrl)
+			{
+				if (Selection.Contains(node.Item))
+					RemoveFromSelection(node.Item);
+				else
+					AddToSelection(node.Item);
+			}
+			else if (shift && anchorNode is { } anchor && Tree is { } tree)
+			{
+				var first = Math.Min(anchor.Index, node.Index);
+				var last = Math.Max(anchor.Index, node.Index);
+				SetSelection(tree.Visible.Skip(first).Take(last - first + 1).Where(n => n != tree.Root).Select(n => n.Item));
+			}
+			else
+			{
+				anchorNode = node;
+				SetSelection([node.Item]);
+			}
+
+			// The root is the folder that is open: it neither opens again nor starts a rename. A rename
+			// that is under way still ends on a tap on it, as it does on any other node
+			if (node == Tree?.Root)
+			{
+				if (IsRenamingItem)
+					await CommitRenameAsync();
+
+				return;
+			}
+
+			// Skip the opening when a modifier is held: those leave the selection to the click
+			if (ctrl || shift)
+				return;
+
+			var item = node.Item;
+
+			// Check if the setting to open items with a single click is turned on
+			if ((item.PrimaryItemAttribute is StorageItemTypes.File && UserSettingsService.FoldersSettingsService.OpenFilesWithSingleClick.ShouldOpenWithSingleClick(Microsoft.UI.Input.PointerDeviceType.Mouse)) ||
+				(item.PrimaryItemAttribute is StorageItemTypes.Folder && UserSettingsService.FoldersSettingsService.OpenFoldersWithSingleClick.ShouldOpenWithSingleClick(Microsoft.UI.Input.PointerDeviceType.Mouse)))
+			{
+				ResetRenameDoubleClick();
+				await OpenItemOrMindMapAsync(item);
+				return;
+			}
+
+			if (IsRenamingItem && item == RenamingItem)
+			{
+				// A tap this soon after the tap that started renaming is the second click of a double click
+				EndRename();
+				ResetRenameDoubleClick();
+				await OpenItemOrMindMapAsync(item);
+				return;
+			}
+
+			if (part == "name")
+				CheckRenameDoubleClick(item);
+			else if (IsRenamingItem)
+				await CommitRenameAsync();
+		}
+
+		private async void OnDoubleClick(JsonElement message)
+		{
+			if (GetNodeById(message) is not { } node || node == Tree?.Root)
+				return;
+
+			if (IsRenamingItem)
+				EndRename();
+
+			ResetRenameDoubleClick();
+			await OpenItemOrMindMapAsync(node.Item);
+		}
+
+		private void OnChip(JsonElement message)
+		{
+			if (GetNodeById(message) is not { } node || Tree is not { } tree)
+				return;
+
+			tree.ShowAllFiles(node);
+
+			// A folded folder draws no file at all, so the chip opens it as well
+			if (node.IsLoaded && !node.IsExpanded)
+				tree.ExpandAfterLoad(node);
+
+			RenderMap();
+		}
+
+		private void OnZoom(JsonElement message)
+		{
+			var delta = message.TryGetProperty("delta", out var element) ? element.GetInt32() : 0;
+			var level = (int)LayoutSettingsService.MindMapZoomLevel + delta;
+
+			if (level < 0 || level > (int)MindMapZoomLevel.Relaxed130)
+				return;
+
+			LayoutSettingsService.MindMapZoomLevel = (MindMapZoomLevel)level;
+		}
+
+		private async void OnKey(JsonElement message)
 		{
 			if (ParentShellPageInstance is null || IsRenamingItem)
 				return;
 
-			var ctrlPressed = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-			var shiftPressed = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
-			var focusedElement = FocusManager.GetFocusedElement(MainWindow.Instance.Content.XamlRoot) as FrameworkElement;
-			var isFooterFocused = focusedElement is HyperlinkButton;
+			var key = message.TryGetProperty("key", out var keyElement) ? keyElement.GetString() : null;
+			var ctrl = message.TryGetProperty("ctrl", out var ctrlElement) && ctrlElement.GetBoolean();
+			var shift = message.TryGetProperty("shift", out var shiftElement) && shiftElement.GetBoolean();
+			var menu = message.TryGetProperty("menu", out var menuElement) && menuElement.GetBoolean();
 
-			if (ctrlPressed && e.Key is VirtualKey.A)
+			switch (key)
 			{
-				e.Handled = true;
-
-				var commands = Ioc.Default.GetRequiredService<ICommandManager>();
-				var hotKey = new HotKey(Keys.A, KeyModifiers.Ctrl);
-
-				await commands[hotKey].ExecuteAsync();
-			}
-			else if (e.Key == VirtualKey.Enter && !isFooterFocused && !e.KeyStatus.IsMenuKeyDown)
-			{
-				e.Handled = true;
-
-				if (ctrlPressed && !shiftPressed)
-				{
-					var selectedItems = ParentShellPageInstance?.SlimContentPage?.SelectedItems
-						?? throw new InvalidOperationException("The selected items are not available.");
-
-					foreach (var folder in selectedItems.Where(file => file.PrimaryItemAttribute == StorageItemTypes.Folder))
+				case "a" when ctrl:
 					{
-						await NavigationHelpers.OpenPathInNewTab(folder.ItemPath);
+						var commands = Ioc.Default.GetRequiredService<ICommandManager>();
+						await commands[new HotKey(Keys.A, KeyModifiers.Ctrl)].ExecuteAsync();
 					}
-				}
-				else if (ctrlPressed && shiftPressed)
-				{
-					if (ParentShellPageInstance is { } parentShellPage &&
-						SelectedItems.FirstOrDefault(item => item.PrimaryItemAttribute == StorageItemTypes.Folder) is { } folder)
+					break;
+
+				case "Enter" when !menu && ctrl && !shift:
 					{
-						NavigationHelpers.OpenInSecondaryPane(parentShellPage, folder);
+						foreach (var folder in Selection.Where(file => file.PrimaryItemAttribute == StorageItemTypes.Folder))
+							await NavigationHelpers.OpenPathInNewTab(folder.ItemPath);
 					}
-				}
-			}
-			else if (e.Key == VirtualKey.Enter && e.KeyStatus.IsMenuKeyDown)
-			{
-				FilePropertiesHelpers.OpenPropertiesWindow(ParentShellPageInstance);
-				e.Handled = true;
-			}
-			else if (e.Key == VirtualKey.Space)
-			{
-				e.Handled = true;
-			}
-			else if (e.KeyStatus.IsMenuKeyDown && (e.Key == VirtualKey.Left || e.Key == VirtualKey.Right || e.Key == VirtualKey.Up))
-			{
-				// Unfocus the ListView so keyboard shortcut can be handled
-				Focus(FocusState.Pointer);
-			}
-			else if (e.KeyStatus.IsMenuKeyDown && shiftPressed && e.Key == VirtualKey.Add)
-			{
-				// Unfocus the ListView so keyboard shortcut can be handled (alt + shift + "+")
-				Focus(FocusState.Pointer);
-			}
-			else if (!shiftPressed && !e.KeyStatus.IsMenuKeyDown && GetDirection(e.Key) is { } direction && IsMapDirectionKey(direction))
-			{
-				// Shift leaves the range selection to the list; the Alt combinations are shortcuts of the shell.
-				// The key is consumed before anything is awaited, so the list does not act on it meanwhile
-				e.Handled = true;
-				await NavigateAsync(direction);
+					break;
+
+				case "Enter" when !menu && ctrl && shift:
+					{
+						if (ParentShellPageInstance is { } parentShellPage &&
+							Selection.FirstOrDefault(item => item.PrimaryItemAttribute == StorageItemTypes.Folder) is { } folder)
+						{
+							NavigationHelpers.OpenInSecondaryPane(parentShellPage, folder);
+						}
+					}
+					break;
+
+				case "Enter" when menu:
+					FilePropertiesHelpers.OpenPropertiesWindow(ParentShellPageInstance);
+					break;
+
+				case " ":
+					break;
+
+				default:
+					if (!shift && !menu && GetDirection(key) is { } direction && IsMapDirectionKey(direction))
+						await NavigateAsync(direction);
+					break;
 			}
 		}
 
-		private static MindMapDirection? GetDirection(VirtualKey key) => key switch
+		private static MindMapDirection? GetDirection(string? key) => key switch
 		{
-			VirtualKey.Up => MindMapDirection.Up,
-			VirtualKey.Down => MindMapDirection.Down,
-			VirtualKey.Left => MindMapDirection.Left,
-			VirtualKey.Right => MindMapDirection.Right,
-			VirtualKey.Home => MindMapDirection.Home,
-			VirtualKey.End => MindMapDirection.End,
+			"ArrowUp" => MindMapDirection.Up,
+			"ArrowDown" => MindMapDirection.Down,
+			"ArrowLeft" => MindMapDirection.Left,
+			"ArrowRight" => MindMapDirection.Right,
+			"Home" => MindMapDirection.Home,
+			"End" => MindMapDirection.End,
 			_ => null,
 		};
 
@@ -391,10 +558,10 @@ namespace Files.App.Views.Layouts
 				else if (direction == MindMapDirection.Left && current.IsExpanded && current.IsFolder)
 				{
 					tree.Toggle(current);
-					Redraw();
+					RenderMap();
 				}
 
-				// A toggled node rebuilt the rows: the keyboard goes on from the node that is still selected
+				// A toggled node rebuilt the map: the keyboard goes on from the node that is still selected
 				ItemManipulationModel.FocusSelectedItems();
 				return;
 			}
@@ -412,110 +579,7 @@ namespace Files.App.Views.Layouts
 			ItemManipulationModel.FocusSelectedItems();
 		}
 
-		protected override void OnNavigatedTo(NavigationEventArgs eventArgs)
-		{
-			base.OnNavigatedTo(eventArgs);
-
-
-			var shellViewModel = (ParentShellPageInstance
-				?? throw new InvalidOperationException("The mind map layout must be associated with a shell page."))
-				.GetRequiredShellViewModel();
-
-			shellViewModel.ItemLoadStatusChanged += ShellViewModel_ItemLoadStatusChanged;
-			shellViewModel.DirectoryInfoUpdated += ShellViewModel_DirectoryInfoUpdated;
-			LayoutSettingsService.PropertyChanged += LayoutSettingsService_PropertyChanged;
-
-			// Switching layouts in place keeps the list that is already loaded
-			if (eventArgs.Parameter is NavigationArguments { IsLayoutSwitch: true })
-				StartSession();
-		}
-
-
-		protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
-		{
-			generation++;
-			loadCts.Cancel();
-			redrawPending = false;
-			Unsubscribe();
-
-			base.OnNavigatingFrom(e);
-		}
-
-		public override void Dispose()
-		{
-			// A load that is still running draws nothing: the page is going away
-			generation++;
-			loadCts.Cancel();
-			redrawPending = false;
-
-			Unsubscribe();
-			Bindings.StopTracking();
-			base.Dispose();
-		}
-
-		// Unsubscribing twice is harmless: a page can be disposed without navigating away
-		private void Unsubscribe()
-		{
-			FileList.LayoutUpdated -= FileList_LayoutUpdated;
-
-			if (connectedPanel is not null)
-			{
-				connectedPanel.LayoutChanged -= OnPanelLayoutChanged;
-				connectedPanel.RowPaired -= OnRowPaired;
-			}
-
-			if (ContentScroller is { } scroller)
-			{
-				scroller.ViewChanged -= OnScrollerViewChanged;
-				scroller.SizeChanged -= OnScrollerSizeChanged;
-			}
-
-			if (ParentShellPageInstance?.ShellViewModel is { } shellViewModel)
-			{
-				shellViewModel.ItemLoadStatusChanged -= ShellViewModel_ItemLoadStatusChanged;
-				shellViewModel.DirectoryInfoUpdated -= ShellViewModel_DirectoryInfoUpdated;
-			}
-
-			LayoutSettingsService.PropertyChanged -= LayoutSettingsService_PropertyChanged;
-		}
-
-		private void FileList_Loaded(object sender, RoutedEventArgs e)
-		{
-			ContentScroller = FileList.FindDescendant<ScrollViewer>(x => x.Name == "ScrollViewer");
-
-			if (ContentScroller is { } scroller)
-			{
-				// The edge layer lies where the scroll viewer shows the map and moves with it
-				ConnectorLayer.RenderTransform = connectorTransform;
-				scroller.ViewChanged -= OnScrollerViewChanged;
-				scroller.ViewChanged += OnScrollerViewChanged;
-				scroller.SizeChanged -= OnScrollerSizeChanged;
-				scroller.SizeChanged += OnScrollerSizeChanged;
-				SyncConnectorLayer();
-			}
-
-			// Every redraw before this one found no panel to draw on
-			Redraw();
-
-			// The panel is made by the list's first layout pass, which can still be ahead: the map is
-			// drawn when that pass has run. Hooked once, however often the list is loaded again
-			if (FileList.ItemsPanelRoot is null)
-			{
-				FileList.LayoutUpdated -= FileList_LayoutUpdated;
-				FileList.LayoutUpdated += FileList_LayoutUpdated;
-			}
-		}
-
-		private void FileList_LayoutUpdated(object? sender, object e)
-		{
-			if (FileList.ItemsPanelRoot is null)
-				return;
-
-			FileList.LayoutUpdated -= FileList_LayoutUpdated;
-			Redraw();
-		}
-
-		private void LayoutSettingsService_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		private void LayoutSettingsService_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
 		{
 			if (e.PropertyName == nameof(ILayoutSettingsService.MindMapInitialDepth))
 			{
@@ -529,19 +593,15 @@ namespace Files.App.Views.Layouts
 			}
 			else if (e.PropertyName == nameof(ILayoutSettingsService.MindMapZoomLevel))
 			{
-				Redraw();
+				RenderMap();
 
-				// The rows get their new size at the next layout pass: finish it first, so the row scrolls to where it is drawn now
-				FileList.UpdateLayout();
-
-				// Brings the first selected node back into view without moving the focus
-				if (SelectedItems.FirstOrDefault() is { } first)
-					ItemManipulationModel.ScrollIntoView(first);
+				// Brings the first selected node back into view
+				if (Selection.FirstOrDefault() is { } first)
+					ScrollItemIntoView(first);
 			}
 			else if (e.PropertyName == nameof(ILayoutSettingsService.MindMapBranchColors))
 			{
-				// The colors reach the rows through ApplyNodeVisual, which a redraw runs again
-				Redraw();
+				RenderMap();
 			}
 		}
 
@@ -559,15 +619,12 @@ namespace Files.App.Views.Layouts
 		{
 			var shellViewModel = ParentShellPageInstance?.ShellViewModel;
 
-			if (shellViewModel is null)
-				return;
-
 			// Every batch of a running enumeration raises this event as well; the Complete event starts the session then
-			if (shellViewModel.IsLoadingItems)
+			if (shellViewModel is null || shellViewModel.IsLoadingItems)
 				return;
 
 			// The end of a load and folder size updates raise it without a change. Keeping the tree keeps
-			// what the user expanded; the map is reloaded only when the rows under the root really differ.
+			// what the user expanded; the map is reloaded only when the nodes under the root really differ.
 			if (Tree is not null && !HasRootContentChanged(shellViewModel))
 				return;
 
@@ -590,20 +647,18 @@ namespace Files.App.Views.Layouts
 			// it is set here the way ResetItemOpacity sets it for the listed items
 			rootItem.Opacity = rootItem.IsHiddenItem ? Constants.UI.DimItemOpacity : 1d;
 
-			// The shell builds the current folder without an icon; marked uninitialized, its row loads one like any other
-			rootItem.ItemPropertiesInitialized = false;
-
 			var tree = new MindMapTree(rootItem);
 			Tree = tree;
 			tree.SetChildren(tree.Root, OrderChildren(shellViewModel.FilesAndFolders.ToList()));
 
 			// The rows of the map before this one are gone with the tree
-			requestedRowLoads.Clear();
+			requestedIcons.Clear();
+			iconUrls.Clear();
 
 			// The depth setting holds on entering the view
 			tree.CollapseDeeperThan(LayoutSettingsService.MindMapInitialDepth);
 
-			Redraw();
+			RenderMap();
 			_ = LogFailureAsync(LoadLevelsAsync(LayoutSettingsService.MindMapInitialDepth));
 		}
 
@@ -675,7 +730,7 @@ namespace Files.App.Views.Layouts
 			var loads = new List<Task>();
 			var stopped = false;
 
-			// The folders that arrived since the last redraw are drawn by this timer, a few times a second
+			// The folders that arrived since the last drawing are drawn by this timer, a few times a second
 			Microsoft.UI.Dispatching.DispatcherQueueTimer timer = null!;
 			var dirty = false;
 
@@ -692,7 +747,7 @@ namespace Files.App.Views.Layouts
 					dirty = false;
 
 					if (!stopped && !token.IsCancellationRequested && session == generation && Tree == tree)
-						Redraw();
+						RenderMap();
 				};
 
 				void StartLevel(int level)
@@ -762,7 +817,7 @@ namespace Files.App.Views.Layouts
 				for (var level = 2; level < requestedDepth; level++)
 					StartLevel(level);
 
-				Redraw();
+				RenderMap();
 
 				// Every folder that arrives may start the folders below it: wait until none is started any more
 				while (loads.Count > 0)
@@ -781,7 +836,7 @@ namespace Files.App.Views.Layouts
 				if (token.IsCancellationRequested || session != generation || Tree != tree)
 					return;
 
-				Redraw();
+				RenderMap();
 			}
 			catch (OperationCanceledException)
 			{
@@ -799,9 +854,6 @@ namespace Files.App.Views.Layouts
 			}
 		}
 
-		/// <summary>
-		/// Expands every loaded folder up to the depth setting and loads the levels below it that are missing.
-		/// </summary>
 		internal async Task ExpandAllAsync()
 		{
 			var tree = Tree;
@@ -816,40 +868,26 @@ namespace Files.App.Views.Layouts
 			for (var level = 1; level < depth; level++)
 				tree.ExpandLoadedFolders(level);
 
-			Redraw();
+			RenderMap();
 			await LoadLevelsAsync(depth);
 		}
 
-		/// <summary>
-		/// Collapses every folder below the root and keeps what is loaded. The map then scrolls back to its top-left corner.
-		/// A search that is under way keeps no branch open: Enter reveals the hit it goes to.
-		/// </summary>
 		internal void CollapseAll()
 		{
 			if (Tree is not { } tree)
 				return;
 
 			tree.CollapseAll();
-			Redraw();
-			ScrollToRoot();
+			RenderMap();
+			ScrollToTop();
 		}
 
-		/// <summary>
-		/// Scrolls the map back to its top-left corner, where the root is.
-		/// </summary>
 		internal void ScrollToRoot()
-			=> ContentScroller?.ChangeView(0, 0, null, true);
+			=> ScrollToTop();
 
-		/// <summary>
-		/// The text the map is searched for, or an empty string while it is not.
-		/// </summary>
-		internal string SearchQuery => searchQuery;
-
-		/// <summary>
-		/// Searches the drawn map for the query and redraws it. The nodes whose name holds the query
-		/// stay as they are and the other drawn nodes are dimmed, all of them when nothing matches.
-		/// A hit below a collapsed folder is revealed for the new query; the folders fold freely afterwards.
-		/// </summary>
+		// Searches the drawn map for the query and draws it again. The nodes whose name holds the query
+		// stay as they are and the other drawn nodes are dimmed, all of them when nothing matches.
+		// A hit below a collapsed folder is revealed for the new query; the folders fold freely afterwards.
 		internal void SetSearch(string? query)
 		{
 			searchQuery = query?.Trim() ?? string.Empty;
@@ -857,14 +895,12 @@ namespace Files.App.Views.Layouts
 			if (Tree is { } tree)
 				tree.Reveal(tree.FindAll(searchQuery));
 
-			Redraw();
+			RenderMap();
 		}
 
-		/// <summary>
-		/// Selects the hit after or before the selected one, going round at the ends, and scrolls it
-		/// into view. The focus stays where it is, so the search box keeps receiving the keys.
-		/// A hit below a folder folded since the query came is revealed first.
-		/// </summary>
+		// Selects the hit after or before the selected one, going round at the ends, and scrolls it
+		// into view. The focus stays where it is, so the search box keeps receiving the keys.
+		// A hit below a folder folded since the query came is revealed first.
 		internal void NextSearchHit(bool backward)
 		{
 			var tree = Tree;
@@ -886,13 +922,8 @@ namespace Files.App.Views.Layouts
 				if (hit == tree.Root)
 					continue;
 
-				// Revealing rebuilds the rows: they get their places at the next layout pass, which
-				// has to finish before the hit can be scrolled to
 				if (tree.Reveal([hit]))
-				{
-					Redraw();
-					FileList.UpdateLayout();
-				}
+					RenderMap();
 
 				ItemManipulationModel.SetSelectedItem(hit.Item);
 				ItemManipulationModel.ScrollIntoView(hit.Item);
@@ -929,7 +960,7 @@ namespace Files.App.Views.Layouts
 			if (node.IsLoaded)
 			{
 				tree.Toggle(node);
-				Redraw();
+				RenderMap();
 				return;
 			}
 
@@ -945,7 +976,7 @@ namespace Files.App.Views.Layouts
 			var path = (node.Item as IShortcutItem)?.TargetPath is { Length: > 0 } target ? target : node.Path;
 
 			tree.BeginLoad(node);
-			Redraw();
+			RenderMap();
 
 			try
 			{
@@ -956,7 +987,7 @@ namespace Files.App.Views.Layouts
 					return;
 
 				tree.SetChildren(node, OrderChildren(items), expand: true);
-				Redraw();
+				RenderMap();
 			}
 			catch (OperationCanceledException)
 			{
@@ -967,7 +998,8 @@ namespace Files.App.Views.Layouts
 		/// <summary>
 		/// Lists the folders at the given paths again and hangs their children back onto the tree. A
 		/// child that is still there keeps its node, with what it has loaded and whether it is
-		/// expanded. The map is redrawn once at the end, when a folder changed.
+		/// expanded, and takes the item of the listing. A child that is new gets a node and one that
+		/// is gone is dropped. The map is drawn once at the end, when a folder changed.
 		/// The root is left out: the shell lists it. A folder that is not loaded or still loading
 		/// keeps what it shows, and a folder whose listing cannot be read comes out the way the map
 		/// shows every folder it cannot read: empty.
@@ -1013,7 +1045,7 @@ namespace Files.App.Views.Layouts
 			}
 
 			if (changed)
-				Redraw();
+				RenderMap();
 		}
 
 		/// <summary>
@@ -1037,7 +1069,7 @@ namespace Files.App.Views.Layouts
 			if (tree is null)
 				return Task.CompletedTask;
 
-			var selectedItems = SelectedItems;
+			var selectedItems = Selection;
 			var folders = selectedItems
 				.Select(item => tree.Find(item))
 				.OfType<MindMapNode>()
@@ -1070,182 +1102,13 @@ namespace Files.App.Views.Layouts
 			}
 			catch (Exception ex)
 			{
-				App.Logger.LogWarning(ex, "Mind map load failed");
+				App.Logger.LogWarning(ex, "A load of the mind map failed.");
 			}
 		}
 
-		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
-		private async void ToggleHandle_Click(object sender, RoutedEventArgs e)
-		{
-			// The rows move as soon as the node toggles
-			inPlaceClickTicks = Environment.TickCount64;
-
-			var tree = Tree;
-
-			if ((sender as FrameworkElement)?.DataContext is ListedItem item && tree?.Find(item) is { } node)
-				await ToggleNodeAsync(node);
-		}
-
-		// A tap on the handle is not one on the row, which would open the folder
-		private void ToggleHandle_Tapped(object sender, TappedRoutedEventArgs e)
-			=> e.Handled = true;
-
-		private void ToggleHandle_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
-			=> e.Handled = true;
-
-		private void Chip_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
-			=> e.Handled = true;
-
-		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
-		private void Chip_Tapped(object sender, TappedRoutedEventArgs e)
-		{
-			// A tap on the chip is not one on the row, which would open the folder
-			e.Handled = true;
-
-			var tree = Tree;
-
-			if ((sender as FrameworkElement)?.DataContext is ListedItem item && tree?.Find(item) is { } node)
-			{
-				// The rows move as soon as the withheld files appear
-				inPlaceClickTicks = Environment.TickCount64;
-
-				tree.ShowAllFiles(node);
-
-				// A folded folder draws no file at all, so the chip opens it as well
-				if (node.IsLoaded && !node.IsExpanded)
-					tree.ExpandAfterLoad(node);
-
-				Redraw();
-			}
-		}
-
-		// Whether a click on the handle or the chip moved the rows a moment ago
-		private bool IsWithinInPlaceClickGuard
-			=> inPlaceClickTicks != 0 && Environment.TickCount64 - inPlaceClickTicks < InPlaceClickGuardMilliseconds;
-
-		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
-		[DynamicWindowsRuntimeCast(typeof(Rectangle))]
-		[DynamicWindowsRuntimeCast(typeof(CheckBox))]
-		[DynamicWindowsRuntimeCast(typeof(TextBlock))]
-		private async void FileList_ItemTapped(object sender, TappedRoutedEventArgs e)
-		{
-			// A tap right behind one on the handle or the chip landed on whatever moved under the pointer
-			if (IsWithinInPlaceClickGuard)
-				return;
-
-			var clickedItem = e.OriginalSource as FrameworkElement;
-			var ctrlPressed = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-			var shiftPressed = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
-
-			var item = (e.OriginalSource as FrameworkElement)?.DataContext as ListedItem;
-			if (item is null)
-			{
-				// Clear selection when clicking empty area via touch
-				// https://github.com/files-community/Files/issues/15051
-				if (e.PointerDeviceType == PointerDeviceType.Touch)
-					ItemManipulationModel.ClearSelection();
-
-				return;
-			}
-
-			// Skip code if the control or shift key is pressed or if the user is using multiselect
-			if (ctrlPressed ||
-				shiftPressed ||
-				clickedItem is Rectangle ||
-				clickedItem?.FindAscendantOrSelf<CheckBox>() is not null)
-			{
-				e.Handled = true;
-				return;
-			}
-
-			// The root is the folder that is open: it neither opens again nor starts a rename. A rename
-			// that is under way still ends on a tap on it, as it does on any other row
-			if (IsRoot(item))
-			{
-				if (GetRenameTextBox() is { } rootBox)
-					await CommitRenameAsync(rootBox);
-
-				return;
-			}
-
-			// Check if the setting to open items with a single click is turned on
-			if ((item.PrimaryItemAttribute is StorageItemTypes.File && UserSettingsService.FoldersSettingsService.OpenFilesWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType)) ||
-				(item.PrimaryItemAttribute is StorageItemTypes.Folder && UserSettingsService.FoldersSettingsService.OpenFoldersWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType)))
-			{
-				ResetRenameDoubleClick();
-				await OpenItemOrMindMapAsync(item);
-			}
-			else
-			{
-				if (IsWithinRenameDoubleClickWindow && item == RenamingItem)
-				{
-					// A tap this soon after the tap that started renaming is the second click of a double click
-					CancelRenameOnDoubleClick(item);
-					ResetRenameDoubleClick();
-					await OpenItemOrMindMapAsync(item);
-				}
-				else if (clickedItem is TextBlock textBlock && textBlock.Name == "ItemName")
-				{
-					CheckRenameDoubleClick(textBlock.DataContext);
-				}
-				else if (GetRenameTextBox() is { } textBox)
-				{
-					// The rename usually ends when the box loses the focus on the press; a tap that
-					// still finds it open ends it here
-					await CommitRenameAsync(textBox);
-				}
-			}
-		}
-
-		// The rename box while a rename is under way, or null
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		[DynamicWindowsRuntimeCast(typeof(TextBox))]
-		private TextBox? GetRenameTextBox()
-			=> IsRenamingItem && FileList.ContainerFromItem(RenamingItem) is ListViewItem listViewItem
-				? listViewItem.FindDescendant("ListViewTextBoxItemName") as TextBox
-				: null;
-
-		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
-		private async void FileList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
-		{
-			// A tap right behind one on the handle or the chip landed on whatever moved under the pointer
-			if (IsWithinInPlaceClickGuard)
-				return;
-
-			var item = (e.OriginalSource as FrameworkElement)?.DataContext as ListedItem;
-
-			// The root is the folder that is open: entering it again would only reload the map
-			if (IsRoot(item))
-				return;
-
-			CancelRenameOnDoubleClick(item);
-
-			// Skip opening selected items if the double tap doesn't capture an item
-			if (item is not null &&
-				((item.PrimaryItemAttribute == StorageItemTypes.File && !UserSettingsService.FoldersSettingsService.OpenFilesWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType)) ||
-				 (item.PrimaryItemAttribute == StorageItemTypes.Folder && !UserSettingsService.FoldersSettingsService.OpenFoldersWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType))))
-				await OpenItemOrMindMapAsync(item);
-			else if (item is null && UserSettingsService.FoldersSettingsService.DoubleClickToGoUp)
-				await Commands.NavigateUp.ExecuteAsync();
-
-			ResetRenameDoubleClick();
-		}
-
-		// The root stands for the folder that is open
+		// Whether the item is the folder that is open
 		private bool IsRoot(ListedItem? item)
 			=> item is not null && Tree is { } tree && tree.Find(item) == tree.Root;
-
-		protected override void FileList_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
-		{
-			// The root is given to no command, a drag included
-			if (Tree?.Root.Item is { } root && e.Items.Contains(root))
-			{
-				e.Cancel = true;
-				return;
-			}
-
-			base.FileList_DragItemsStarting(sender, e);
-		}
 
 		// A tap opens an item the way TryOpenInMindMap decides: into the map, or the way every layout opens it
 		private async Task OpenItemOrMindMapAsync(ListedItem item)
@@ -1280,30 +1143,84 @@ namespace Files.App.Views.Layouts
 			});
 		}
 
-		internal void Redraw()
+		// The rename
+
+		public override void StartRenameItem()
+			=> StartRename();
+
+		protected override void StartRename()
 		{
-			// A redraw rebuilds the rows and with them the rename box: it waits until the rename has ended
+			if (SelectedItem is not { } item || Tree?.Find(item) is not { } node || node == Tree?.Root || IsRenamingItem)
+				return;
+
+			var showExtension = ShouldShowExtensionInRename(item);
+			var text = (showExtension ? item.ItemNameRaw ?? item.Name : item.Name) ?? string.Empty;
+			var selectedLength = text.Length;
+
+			if (!item.IsShortcut && (showExtension || UserSettingsService.FoldersSettingsService.ShowFileExtensions))
+				selectedLength -= item.FileExtension?.Length ?? 0;
+
+			RenamingItem = item;
+			OldItemName = text;
+			IsRenamingItem = true;
+
+			Send(new { type = "rename", id = node.Index, text, select = Math.Max(0, selectedLength) });
+			RenderMap();
+		}
+
+		private async void OnRenameCommitted(JsonElement message)
+		{
+			if (RenamingItem is not { } item || !message.TryGetProperty("text", out var text))
+				return;
+
+			var newName = text.GetString() ?? string.Empty;
+
+			EndRename();
+			await CommitRenameCoreAsync(item, newName);
+		}
+
+		private async Task CommitRenameAsync()
+		{
+			if (RenamingItem is not { } item)
+				return;
+
+			// The page commits the text it holds; a rename that was never opened has nothing to commit
+			EndRename();
+			await Task.CompletedTask;
+		}
+
+		private void EndRename()
+		{
+			if (!IsRenamingItem)
+				return;
+
+			IsRenamingItem = false;
+			RenamingItem = null;
+
+			Send(new { type = "rename", id = -1 });
+
+			if (redrawPending)
+			{
+				redrawPending = false;
+				RenderMap();
+			}
+		}
+
+		// The drawing
+
+		/// <summary>
+		/// Lays the tree out and sends it to the page. A drawing waits until a rename has ended, which
+		/// the page holds its box in.
+		/// </summary>
+		internal void RenderMap()
+		{
+			if (Tree is not { } tree)
+				return;
+
 			if (IsRenamingItem)
 			{
 				redrawPending = true;
 				return;
-			}
-
-			var panel = FileList.ItemsPanelRoot as MindMapPanel;
-			var tree = Tree;
-
-			if (panel is null || tree is null)
-				return;
-
-			// The edge layer follows the layout of this panel, which is the one the list made for this page
-			if (!ReferenceEquals(panel, connectedPanel))
-			{
-				if (connectedPanel is not null)
-					connectedPanel.LayoutChanged -= OnPanelLayoutChanged;
-
-				connectedPanel = panel;
-				panel.LayoutChanged += OnPanelLayoutChanged;
-				panel.RowPaired += OnRowPaired;
 			}
 
 			// The hits only say which drawn nodes a query dims: the map stays folded as the user left it
@@ -1318,348 +1235,125 @@ namespace Files.App.Views.Layouts
 				dimmed = tree.Visible.Where(node => !hits.Contains(node)).ToHashSet();
 			}
 
-			panel.Tree = tree;
-			zoomMetrics = MindMapZoomMetrics.Get(LayoutSettingsService.MindMapZoomLevel);
-			panel.Zoom = zoomMetrics;
-			panel.RootAtTop = true;
+			var level = LayoutSettingsService.MindMapZoomLevel;
 
-			var items = tree.Visible.Select(node => node.Item).ToList();
-
-			if (!ReferenceEquals(FileList.ItemsSource, rows))
+			if (MindMapZoomMetrics.Get(level) != zoomMetrics)
 			{
-				FileList.ItemsSource = rows;
-				ApplyRows(items);
-			}
-			// The rows can stay when they still show the same nodes, which is the case when handles
-			// started spinning or the zoom changed: touching the list would queue every icon again for nothing
-			else if (!ApplyRows(items))
-			{
-				RefreshRowVisuals();
-				RedrawConnectors();
-				UpdateItemCount();
-				return;
+				zoomMetrics = MindMapZoomMetrics.Get(level);
+				nameWidths.Clear();
 			}
 
-			// The containers of the new rows are made by the layout, and their templates with them: run it now, so the rows are styled right away
-			FileList.UpdateLayout();
-			RefreshRowVisuals();
-			RedrawConnectors();
+			var layout = MindMapLayout.Arrange(tree, NaturalWidth, zoomMetrics, rootAtTop: true);
+			sentNodes = tree.Visible;
+
+			var selected = Selection.ToHashSet();
+			var nodes = new object[layout.Nodes.Count];
+
+			for (var i = 0; i < layout.Nodes.Count; i++)
+				nodes[i] = BuildNode(layout.Nodes[i], selected);
+
+			Send(new
+			{
+				type = "map",
+				width = layout.Width,
+				height = layout.Height,
+				metrics = new
+				{
+					fontSize = zoomMetrics.FontSize,
+					iconSize = zoomMetrics.IconSize,
+					nodeHeight = zoomMetrics.NodeHeight,
+					rowHeight = zoomMetrics.RowHeight,
+				},
+				font = FontFamily,
+				theme = ThemePayload(),
+				nodes,
+			});
 
 			UpdateItemCount();
+			EnqueueIconLoads();
 		}
 
-		// Makes the rows show the given items in the given order and returns whether any row changed.
-		// The list is told only what changed: what both orders have at their start and at their end
-		// stays, and the middle is replaced. A new source would rebuild every row, which is what
-		// makes one folder opening take seconds on a map of hundreds of nodes.
-		private bool ApplyRows(List<ListedItem> items)
+		// The width of a row: the card padding, three column gaps, the icon, the name, the chip and the
+		// handle, and two pixels so that a name that just fits is not trimmed by rounding
+		private double NaturalWidth(MindMapNode node)
 		{
-			var start = 0;
-			while (start < rows.Count && start < items.Count && ReferenceEquals(rows[start], items[start]))
-				start++;
-
-			var end = 0;
-			while (end < rows.Count - start && end < items.Count - start &&
-				ReferenceEquals(rows[rows.Count - 1 - end], items[items.Count - 1 - end]))
-				end++;
-
-			if (start == rows.Count && start == items.Count)
-				return false;
-
-			for (var i = rows.Count - end - 1; i >= start; i--)
-				rows.RemoveAt(i);
-
-			for (var i = start; i < items.Count - end; i++)
-				rows.Insert(i, items[i]);
-
-			return true;
-		}
-
-		// Brings the rows that are drawn up to date with their nodes
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		private void RefreshRowVisuals()
-		{
-			var panel = FileList.ItemsPanelRoot;
-
-			if (panel is null || Tree is not { } tree)
-				return;
-
-			foreach (var child in panel.Children)
-			{
-				if (child is ListViewItem { Content: ListedItem item } container &&
-					tree.Find(item) is { } node)
-				{
-					ApplyNodeVisual(container, node);
-				}
-			}
-
-			EnqueueRowLoads();
-		}
-
-		// Asks for the icons and properties of the drawn rows that lack them. Every layout does this
-		// for its rows; the map asks as well, so a row of a deeper level is never left without.
-		private void EnqueueRowLoads()
-		{
-			if (ParentShellPageInstance?.ShellViewModel is not { } shellViewModel || Tree is not { } tree)
-				return;
-
-			foreach (var node in tree.Visible)
-			{
-				var item = node.Item;
-
-				// A redraw comes again while a row still waits for its properties: asked for once is enough
-				if (item.ItemPropertiesInitialized || !requestedRowLoads.Add(item))
-					continue;
-
-				// Queued, never started here: loading reaches across processes
-				DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-				{
-					_ = SafetyExtensions.IgnoreExceptions(async () =>
-					{
-						if (ParentShellPageInstance?.ShellViewModel != shellViewModel || Tree?.Find(item) is null)
-							return;
-
-						try
-						{
-							await shellViewModel.LoadExtendedItemPropertiesAsync(item);
-						}
-						catch
-						{
-							// The next redraw asks again for a row that could not be loaded
-							requestedRowLoads.Remove(item);
-							throw;
-						}
-					}, App.Logger);
-				});
-			}
-		}
-
-		// The status bar counts the nodes that are drawn, the root not included
-		private void UpdateItemCount()
-		{
-			var visibleNodeCount = VisibleNodeCount;
-			StatusBarViewModel.DirectoryItemCount = $"{visibleNodeCount} {Strings.Items.GetLocalizedFormatResource(visibleNodeCount)}";
-
-			// The base class reads the collection view for this, which the rows of the map do not come from
-			ParentShellPageInstance?.ToolbarViewModel.HasItem = Tree?.Root.Children is { Count: > 0 };
-		}
-
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		// Whether the node lies on the way down from the root to the selected node, the selected node included
-		private bool IsOnPathToSelected(MindMapTree tree, MindMapNode node)
-		{
-			var selected = SelectedItem is { } item ? tree.Find(item) : null;
-
-			for (var current = selected; current is not null && current != tree.Root; current = current.Parent)
-			{
-				if (current == node)
-					return true;
-			}
-
-			return false;
-		}
-
-		// Reads the node and styles the elements of the row that shows it
-		private void ApplyNodeVisual(ListViewItem container, MindMapNode node)
-		{
-			// The template is applied after the container is paired: Redraw styles the rows once the layout has run
-			if (container.ContentTemplateRoot is not Grid root)
-				return;
-
-			var tree = Tree;
-			var isRoot = node == tree?.Root;
-			var isFolder = node.IsFolder;
-			var zoom = zoomMetrics;
-
-			var border = isFolder ? folderBorderBrush : transparentBrush;
-
-			if (tree is not null && LayoutSettingsService.MindMapBranchColors && !isRoot)
-				border = isFolder ? BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length] : transparentBrush;
-
-			var elements = RowElementsOf(container, root);
-			var nameFontSize = zoom.FontSize + (isRoot ? 1 : 0);
+			var name = NameWidth(node);
 			var showChip = node.HiddenFileCount > 0 && !node.IsExpanded;
-			var style = new RowStyle(
-				isRoot, isFolder, border, dimmed.Contains(node), nameFontSize, zoom.IconSize,
-				showChip, node.HiddenFileCount, node.IsExpandable, node.IsLoading, node.IsExpanded, node.IsLoaded, node.Level);
+			var chip = showChip ? ChipWidth(node.HiddenFileCount) : 0;
+			var handle = node.IsExpandable ? 22 : 0;
 
-			// A redraw walks every row: only a row that looks different is touched, which keeps the rows
-			// the map did not change out of the next layout pass
-			if (elements.Style == style)
-				return;
-
-			// The width of a row is made of a part of its look: the panel measures it again when that
-			// part changed, which dimming a row or recoloring a branch does not
-			if (elements.Style is not { } previous || !previous.HasTheSameWidthAs(style))
-				MapPanel?.InvalidateNaturalWidth(container);
-
-			elements.Style = style;
-
-			root.Opacity = dimmed.Contains(node) ? DimmedNodeOpacity : 1d;
-
-			if (elements.Card is { } card)
-			{
-				card.Background = isRoot ? rootBackgroundBrush : isFolder ? folderBackgroundBrush : transparentBrush;
-				card.BorderBrush = border;
-			}
-
-			if (elements.Name is { } name)
-			{
-				name.FontWeight = isRoot ? FontWeights.Bold : isFolder ? FontWeights.SemiBold : FontWeights.Normal;
-				name.FontSize = nameFontSize;
-				name.Foreground = isRoot ? rootForegroundBrush : textBrush;
-			}
-
-			if (elements.RenameBox is { } renameBox)
-				renameBox.FontSize = nameFontSize;
-
-			if (elements.IconBox is { } iconBox)
-			{
-				iconBox.Width = zoom.IconSize;
-				iconBox.Height = zoom.IconSize;
-			}
-
-			if (elements.Chip is { } chip)
-			{
-				chip.Visibility = showChip ? Visibility.Visible : Visibility.Collapsed;
-
-				// A tooltip is made again for every row that is styled: it is only set when its text changed
-				var chipTip = showChip ? Strings.MindMapMoreFiles.GetLocalizedFormatResource(node.HiddenFileCount) : null;
-
-				if (elements.ChipTip != chipTip)
-				{
-					ToolTipService.SetToolTip(chip, chipTip);
-					elements.ChipTip = chipTip;
-				}
-			}
-
-			if (elements.ChipText is { } chipText)
-				chipText.Text = showChip ? $"+{node.HiddenFileCount}" : string.Empty;
-
-			if (elements.Handle is { } handle)
-			{
-				handle.Visibility = node.IsExpandable ? Visibility.Visible : Visibility.Collapsed;
-
-				var handleTip = !node.IsLoaded
-					? Strings.MindMapOpenNextLevel.GetLocalizedFormatResource(node.Level + 1)
-					: node.IsExpanded ? Strings.MindMapCollapse.GetLocalizedResource() : Strings.MindMapExpand.GetLocalizedResource();
-
-				if (elements.HandleTip != handleTip)
-				{
-					ToolTipService.SetToolTip(handle, handleTip);
-					elements.HandleTip = handleTip;
-				}
-			}
-
-			// The ring is made for the rows that are loading and taken away from them again: a ring in
-			// every row of a large map costs more than the few rows that ever show one
-			if (node.IsLoading && elements.HandleBusy is null)
-				elements.HandleBusy = AddBusyRing(elements.HandleGlyphs?.Parent as Grid);
-			else if (!node.IsLoading && elements.HandleBusy is { } done)
-			{
-				(done.Parent as Grid)?.Children.Remove(done);
-				elements.HandleBusy = null;
-			}
-
-			// The chevron points right on a closed node and down on an open one; a node that is loading shows a ring instead
-			if (elements.HandleGlyphs is { } glyphs)
-				glyphs.Visibility = node.IsLoading ? Visibility.Collapsed : Visibility.Visible;
-
-			if (elements.HandleGlyph is { } glyph)
-				glyph.Visibility = node.IsExpanded ? Visibility.Collapsed : Visibility.Visible;
-
-			if (elements.HandleGlyphOpen is { } glyphOpen)
-				glyphOpen.Visibility = node.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
-
-			if (elements.HandleBusy is { } busy)
-			{
-				busy.IsActive = node.IsLoading;
-				busy.Visibility = node.IsLoading ? Visibility.Visible : Visibility.Collapsed;
-			}
+			return 20 + 21 + zoomMetrics.IconSize + name + chip + handle + 2;
 		}
 
-		// The elements of a row's template that the page styles, looked up once for the template the row has
-		private RowElements RowElementsOf(ListViewItem container, Grid root)
+		private double NameWidth(MindMapNode node)
 		{
-			if (rowElements.TryGetValue(container, out var elements) && ReferenceEquals(elements.Root, root))
-				return elements;
+			var isRoot = node == Tree?.Root;
+			var size = zoomMetrics.FontSize + (isRoot ? 1 : 0);
+			var weight = isRoot ? 0 : node.IsFolder ? 1 : 2;
+			var key = (node.Name, weight, size);
 
-			elements = new RowElements(root);
-			rowElements.Remove(container);
-			rowElements.Add(container, elements);
-			return elements;
+			if (!nameWidths.TryGetValue(key, out var width))
+			{
+				width = UIHelpers.MeasureTextWidth(node.Name, weight switch
+				{
+					0 => FontWeights.Bold,
+					1 => FontWeights.SemiBold,
+					_ => FontWeights.Normal,
+				}, size);
+
+				nameWidths[key] = width;
+			}
+
+			return width;
 		}
 
-		// Draws the edges of the layout behind the rows, in the coordinates of the map
-		private void RedrawConnectors()
+		private static double ChipWidth(int hidden)
+			=> 14 + UIHelpers.MeasureTextWidth($"+{hidden}", FontWeights.SemiBold, 11);
+
+		private object BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected)
 		{
-			if (ConnectorLayer is null)
-				return;
+			var node = place.Node;
+			var tree = Tree!;
+			var isRoot = node == tree.Root;
+			var showChip = node.HiddenFileCount > 0 && !node.IsExpanded;
+			var hasHandle = node.IsExpandable;
+			var chipWidth = showChip ? ChipWidth(node.HiddenFileCount) : 0;
+			var handleWidth = hasHandle ? 22 : 0;
+			var nameX = place.X + 10 + zoomMetrics.IconSize + 7;
+			var nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - chipWidth - handleWidth);
+			var chipX = nameX + nameW + 7;
+			var handleX = place.X + place.Width - 10 - handleWidth;
+			var branchColors = LayoutSettingsService.MindMapBranchColors;
 
-			ConnectorLayer.Children.Clear();
-
-			if (FileList.ItemsPanelRoot is not MindMapPanel { LayoutResult: { } layout } || Tree is not { } tree)
-				return;
-
-			mapOrigin = MapOrigin();
-			SyncConnectorLayer();
-
-			// One path per brush and not one per edge: a map of hundreds of nodes then holds a handful
-			// of shapes, which is what it costs to make them and to draw them again
-			var figuresByBrush = new Dictionary<Brush, PathFigureCollection>();
-
-			foreach (var edge in layout.Edges)
+			return new
 			{
-				var brush = ConnectorBrushOf(tree, edge.Child);
-
-				if (!figuresByBrush.TryGetValue(brush, out var figures))
-				{
-					figures = new PathFigureCollection();
-					figuresByBrush[brush] = figures;
-				}
-
-				var middleX = (edge.X1 + edge.X2) / 2;
-				figures.Add(new PathFigure
-				{
-					StartPoint = new Point(edge.X1, edge.Y1),
-					Segments = [new BezierSegment { Point1 = new Point(middleX, edge.Y1), Point2 = new Point(middleX, edge.Y2), Point3 = new Point(edge.X2, edge.Y2) }],
-				});
-			}
-
-			foreach (var (brush, figures) in figuresByBrush)
-			{
-				ConnectorLayer.Children.Add(new Path
-				{
-					Data = new PathGeometry { Figures = figures },
-					Stroke = brush,
-					StrokeThickness = 1.5,
-					IsHitTestVisible = false,
-				});
-			}
-		}
-
-		// The map's origin in the view when nothing is scrolled, taken from where the panel that places
-		// the rows lies. The panel can sit somewhere else, for one when the map is narrower than the
-		// view. It is measured against the root grid, which has no transform of its own: measuring
-		// against the edge layer would feed its own offset back into this value.
-		private Point MapOrigin()
-		{
-			if (FileList.ItemsPanelRoot is not MindMapPanel panel)
-				return new Point(0, 0);
-
-			try
-			{
-				var point = panel.TransformToVisual(RootGrid).TransformPoint(new Point(0, 0));
-
-				return new Point(
-					point.X + (ContentScroller?.HorizontalOffset ?? 0),
-					point.Y + (ContentScroller?.VerticalOffset ?? 0));
-			}
-			catch (InvalidOperationException)
-			{
-				// The panel is not in the tree yet: the edges follow with the next layout
-				return new Point(0, 0);
-			}
+				id = node.Index,
+				parent = node.Parent is { Index: >= 0 } parent ? parent.Index : -1,
+				x = place.X,
+				y = place.Y,
+				w = place.Width,
+				h = place.Height,
+				cy = place.CenterY,
+				level = node.Level,
+				name = node.Name,
+				folder = node.IsFolder,
+				expanded = node.IsExpanded,
+				loading = node.IsLoading,
+				handle = hasHandle,
+				chip = showChip ? $"+{node.HiddenFileCount}" : null,
+				dimmed = dimmed.Contains(node),
+				selected = selected.Contains(node.Item),
+				renaming = RenamingItem == node.Item,
+				fill = isRoot ? ToCss(rootBackgroundBrush) : node.IsFolder ? ToCss(folderBackgroundBrush) : null,
+				stroke = node.IsFolder ? ToCss(branchColors && !isRoot ? BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length] : folderBorderBrush) : null,
+				textColor = ToCss(isRoot ? rootForegroundBrush : textBrush),
+				edge = ToCss(ConnectorBrushOf(tree, node)),
+				icon = IconKeyOf(node),
+				nameX,
+				nameW,
+				chipX,
+				handleX,
+			};
 		}
 
 		// The brush of the edge that leads to the node
@@ -1679,274 +1373,126 @@ namespace Files.App.Views.Layouts
 				: BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length];
 		}
 
-		// A row shows another item than before. A list with a custom items panel raises no
-		// ContainerContentChanging, so the base class never gets to hook a row: this does what its container
-		// callback does, the container events, the tooltip, the drag target and the item menu.
-		private void OnRowPaired(object? sender, MindMapPanel.MindMapRowEventArgs e)
+		// Whether the node lies on the way down from the root to the selected node, the selected node included
+		private bool IsOnPathToSelected(MindMapTree tree, MindMapNode node)
 		{
-			var container = e.Container;
+			var selected = SelectedItem is { } item ? tree.Find(item) : null;
 
-			container.PointerPressed -= FileListItem_PointerPressed;
-			container.PointerPressed += FileListItem_PointerPressed;
-			container.PointerEntered -= FileListItem_PointerEntered;
-			container.PointerEntered += FileListItem_PointerEntered;
-			container.PointerExited -= FileListItem_PointerExited;
-			container.PointerExited += FileListItem_PointerExited;
-			container.Tapped -= FileListItem_Tapped;
-			container.Tapped += FileListItem_Tapped;
-			container.DoubleTapped -= FileListItem_DoubleTapped;
-			container.DoubleTapped += FileListItem_DoubleTapped;
-			container.RightTapped -= FileListItem_RightTapped;
-			container.RightTapped += FileListItem_RightTapped;
-
-			if (e.Item is not ListedItem item)
+			for (var current = selected; current is not null && current != tree.Root; current = current.Parent)
 			{
-				container.ContextFlyout = null;
-				return;
+				if (current == node)
+					return true;
 			}
 
-			ToolTipService.SetToolTip(container, item.ItemTooltipText);
-			container.SetValue(ToolTipService.PlacementProperty, PlacementMode.Mouse);
-
-			InitializeDrag(container, item);
-
-			// The root stands for the folder that is open, so it never gets the item menu
-			container.ContextFlyout = Tree?.Find(item) is { } node && node != Tree.Root ? ItemContextMenuFlyout : null;
+			return false;
 		}
 
-		// The rows were laid out again: their edges follow once the layout pass is over
-		private void OnPanelLayoutChanged(object? sender, EventArgs e)
-			=> DispatcherQueue.TryEnqueue(RedrawConnectors);
-
-		// The layer shows the part of the map that the scroll viewer shows
-		private void OnScrollerViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+		private object ThemePayload() => new
 		{
-			SyncConnectorLayer();
+			background = ToCss(backgroundBrush),
+			card = ToCss(folderBackgroundBrush),
+			cardStroke = ToCss(folderBorderBrush),
+			text = ToCss(textBrush),
+			root = ToCss(rootBackgroundBrush),
+			rootText = ToCss(rootForegroundBrush),
+			connector = ToCss(connectorBrush),
+			chip = ToCss(chipBackgroundBrush),
+			chipStroke = ToCss(chipBorderBrush),
+			chipText = ToCss(chipTextBrush),
+			handle = ToCss(handleBackgroundBrush),
+			handleStroke = ToCss(handleBorderBrush),
+			selection = ToCss(rootBackgroundBrush),
+			branches = BranchBrushes.Select(brush => ToCss(brush)).ToArray(),
+		};
+
+		private string FontFamily
+			=> (Application.Current.Resources["ContentControlThemeFontFamily"] as FontFamily)?.Source ?? "Segoe UI";
+
+		[DynamicWindowsRuntimeCast(typeof(SolidColorBrush))]
+		private static string ToCss(Brush brush)
+		{
+			if (brush is not SolidColorBrush { Color: { } color })
+				return "transparent";
+
+			return color.A == 255
+				? $"#{color.R:x2}{color.G:x2}{color.B:x2}"
+				: string.Create(CultureInfo.InvariantCulture, $"rgba({color.R},{color.G},{color.B},{(color.A / 255d):0.###})");
 		}
 
-		private void SyncConnectorLayer()
+		// The icons
+
+		// The key the page draws an icon by: one for folders and one per extension
+		private static string IconKeyOf(MindMapNode node)
+			=> node.IsFolder ? "folder" : "file:" + (node.Item.FileExtension ?? string.Empty).ToLowerInvariant();
+
+		// Asks for the icons the drawn nodes need and sends the ones that arrived
+		private void EnqueueIconLoads()
 		{
-			if (ContentScroller is not { } scroller)
+			if (Tree is not { } tree || ParentShellPageInstance?.ShellViewModel is not { } shellViewModel)
 				return;
 
-			connectorTransform.X = mapOrigin.X - scroller.HorizontalOffset;
-			connectorTransform.Y = mapOrigin.Y - scroller.VerticalOffset;
-		}
+			var wanted = new Dictionary<string, MindMapNode>();
 
-		private void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e)
-		{
-			ConnectorLayer.Clip = new RectangleGeometry { Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
-
-			// The map may lie elsewhere in a view of another size
-			RedrawConnectors();
-		}
-
-		// The named elements of the template of a row
-		private sealed class RowElements(Grid root)
-		{
-			public Grid Root { get; } = root;
-			public Border? Card { get; } = root.FindDescendant<Border>(x => x.Name == "Card");
-			public Grid? IconBox { get; } = root.FindDescendant<Grid>(x => x.Name == "IconBox");
-			public TextBlock? Name { get; } = root.FindDescendant<TextBlock>(x => x.Name == "ItemName");
-			public TextBox? RenameBox { get; } = root.FindDescendant<TextBox>(x => x.Name == "ListViewTextBoxItemName");
-			public Border? Chip { get; } = root.FindDescendant<Border>(x => x.Name == "Chip");
-			public TextBlock? ChipText { get; } = root.FindDescendant<TextBlock>(x => x.Name == "ChipTextBlock");
-			public Button? Handle { get; } = root.FindDescendant<Button>(x => x.Name == "ToggleHandle");
-			public Grid? HandleGlyphs { get; } = root.FindDescendant<Grid>(x => x.Name == "HandleGlyphs");
-			public FontIcon? HandleGlyph { get; } = root.FindDescendant<FontIcon>(x => x.Name == "HandleGlyph");
-			public FontIcon? HandleGlyphOpen { get; } = root.FindDescendant<FontIcon>(x => x.Name == "HandleGlyphOpen");
-
-			// The template carries no ring: it is made for a row that is loading and taken away again
-			public ProgressRing? HandleBusy { get; set; }
-
-			// What the row was last styled with, or null while it has not been styled yet
-			public RowStyle? Style { get; set; }
-
-			// The tooltips the row was last given
-			public string? ChipTip { get; set; }
-			public string? HandleTip { get; set; }
-		}
-
-		// Everything the look of a row is made of. Two rows that agree on all of it look the same.
-		private readonly record struct RowStyle(
-			bool IsRoot,
-			bool IsFolder,
-			Brush Border,
-			bool Dimmed,
-			double NameFontSize,
-			double IconSize,
-			bool ShowChip,
-			int HiddenFileCount,
-			bool IsExpandable,
-			bool IsLoading,
-			bool IsExpanded,
-			bool IsLoaded,
-			int Level)
-		{
-			// Whether a row of this look is as wide as a row of the other look
-			public bool HasTheSameWidthAs(RowStyle other)
-				=> IsRoot == other.IsRoot &&
-					IsFolder == other.IsFolder &&
-					NameFontSize == other.NameFontSize &&
-					IconSize == other.IconSize &&
-					ShowChip == other.ShowChip &&
-					HiddenFileCount == other.HiddenFileCount &&
-					IsExpandable == other.IsExpandable;
-		}
-
-		// The panel that places the rows, when the list has made it
-		private MindMapPanel? MapPanel => FileList.ItemsPanelRoot as MindMapPanel;
-
-		// The ring a row shows while its folder is being listed, made for the row that needs it
-		private static ProgressRing AddBusyRing(Grid? host)
-		{
-			var ring = new ProgressRing { Width = 12, Height = 12, IsActive = true };
-
-			host?.Children.Add(ring);
-
-			return ring;
-		}
-
-		// The rename of an item below the root is not seen by the shell, which lists the root only:
-		// the folder of the item is listed again by the map itself
-		protected override async Task CommitRenameAsync(TextBox textBox)
-		{
-			var tree = Tree;
-			var item = RenamingItem;
-
-			// The folder of the renamed item when the map lists it itself
-			var folder = item is not null ? tree?.Find(item)?.Parent : null;
-
-			if (folder == tree?.Root)
-				folder = null;
-
-			// The paths the folder shows now: the item comes back from the listing under the one that is new
-			var shown = folder?.Children?.Select(node => node.Path).ToList();
-
-			await base.CommitRenameAsync(textBox);
-
-			// The map was loaded again meanwhile, and that load shows the rename
-			if (folder is null || Tree != tree)
-				return;
-
-			await RefreshFoldersAsync([folder.Path]);
-
-			var added = folder.Children?.Where(node => shown is null || !shown.Contains(node.Path)).ToList();
-
-			// The listing hands the item a new instance, which nothing has selected. The base class
-			// may complete the name with the extension, so the item is made out by its path alone
-			if (added is { Count: 1 })
-				ItemManipulationModel.SetSelectedItem(added[0].Item);
-		}
-
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		[DynamicWindowsRuntimeCast(typeof(TextBlock))]
-		[DynamicWindowsRuntimeCast(typeof(TextBox))]
-		override public void StartRenameItem()
-		{
-			RenamingItem = SelectedItem;
-			if (RenamingItem is null)
-				return;
-
-			int extensionLength = RenamingItem.FileExtension?.Length ?? 0;
-
-			if (FileList.ContainerFromItem(RenamingItem) is not ListViewItem listViewItem)
-				return;
-
-			if (listViewItem.FindDescendant("ItemName") is not TextBlock textBlock)
-				return;
-
-			// FindName from inside the template's namescope realizes the x:Load-deferred text box
-			if (textBlock.FindName("ListViewTextBoxItemName") is not TextBox textBox)
-				return;
-
-			var editText = ShouldShowExtensionInRename(RenamingItem) ? RenamingItem.ItemNameRaw! : textBlock.Text;
-
-			textBox.Text = editText;
-			OldItemName = editText;
-			textBlock.Visibility = Visibility.Collapsed;
-			textBox.Visibility = Visibility.Visible;
-
-			if (textBox.FindParent<Grid>() is null)
+			foreach (var node in tree.Visible)
 			{
-				textBlock.Visibility = Visibility.Visible;
-				textBox.Visibility = Visibility.Collapsed;
-				return;
+				var key = IconKeyOf(node);
+
+				if (!requestedIcons.Add(key))
+					continue;
+
+				wanted[key] = node;
 			}
 
-			textBox.Focus(FocusState.Pointer);
-			textBox.LostFocus += RenameTextBox_LostFocus;
-			textBox.KeyDown += RenameTextBox_KeyDown;
-
-			int selectedTextLength = editText.Length;
-
-			if (!RenamingItem.IsShortcut && (ShouldShowExtensionInRename(RenamingItem) || UserSettingsService.FoldersSettingsService.ShowFileExtensions))
-				selectedTextLength -= extensionLength;
-
-			textBox.Select(0, selectedTextLength);
-			IsRenamingItem = true;
-
-			renameTextBox = textBox;
-			if (guardRenameFromDoubleClick)
-				DeferRenameTextBoxHitTesting(textBox);
-		}
-
-		private void ItemNameTextBox_BeforeTextChanging(TextBox textBox, TextBoxBeforeTextChangingEventArgs args)
-		{
-			if (!IsRenamingItem)
+			if (wanted.Count == 0)
 				return;
 
-			_ = ValidateItemNameInputTextAsync(textBox, args, (showError) =>
+			var size = (uint)Math.Max(16, zoomMetrics.IconSize * 2);
+
+			_ = SafetyExtensions.IgnoreExceptions(async () =>
 			{
-				FileNameTeachingTip.Visibility = showError ? Visibility.Visible : Visibility.Collapsed;
-				FileNameTeachingTip.IsOpen = showError;
-			});
+				var icons = Ioc.Default.GetRequiredService<IIconCacheService>();
+				var loaded = new Dictionary<string, string>();
+
+				foreach (var (key, node) in wanted)
+				{
+					var bytes = await icons.GetIconAsync(node.Path, node.Item.FileExtension, node.IsFolder, size);
+
+					if (bytes is null || bytes.Length == 0)
+						continue;
+
+					var url = ToDataUrl(bytes);
+
+					if (url is null)
+						continue;
+
+					iconUrls[key] = url;
+					loaded[key] = url;
+				}
+
+				if (loaded.Count > 0)
+					Send(new { type = "icons", items = loaded });
+			}, App.Logger);
 		}
 
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		[DynamicWindowsRuntimeCast(typeof(TextBlock))]
-		protected override void EndRename(TextBox textBox)
+		// The address of an icon the page can draw, or null when the bytes are of a kind a canvas cannot show
+		private static string? ToDataUrl(byte[] bytes)
 		{
-			ListViewItem? listViewItem = FileList.ContainerFromItem(RenamingItem) as ListViewItem;
+			var mime = bytes.Length >= 4 && bytes[0] == 0x89 && bytes[1] == 0x50 ? "image/png"
+				: bytes.Length >= 2 && bytes[0] == 0x42 && bytes[1] == 0x4D ? "image/bmp"
+				: bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? "image/jpeg"
+				: null;
 
-			if (textBox is null || listViewItem is null)
-			{
-				// NOTE: Navigating away, do nothing
-			}
-			else
-			{
-				TextBlock? textBlock = listViewItem.FindDescendant("ItemName") as TextBlock;
-
-				textBox.Visibility = Visibility.Collapsed;
-
-				if (textBlock is not null)
-					textBlock.Visibility = Visibility.Visible;
-			}
-
-			// Unsubscribe from events
-			if (textBox is not null)
-			{
-				textBox.LostFocus -= RenameTextBox_LostFocus;
-				textBox.KeyDown -= RenameTextBox_KeyDown;
-			}
-
-			FileNameTeachingTip.IsOpen = false;
-			IsRenamingItem = false;
-
-			// The tree moved on while the rename was open. It comes before the focus below, which a
-			// redraw afterwards would rebuild away
-			if (redrawPending)
-			{
-				redrawPending = false;
-				Redraw();
-			}
-
-			// Re-focus selected list item. The redraw may have replaced its container, so it is looked up again
-			(FileList.ContainerFromItem(RenamingItem) as ListViewItem ?? listViewItem)?.Focus(FocusState.Programmatic);
+			return mime is null ? null : $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
 		}
 
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		protected override bool CanGetItemFromElement(object element)
-			=> element is ListViewItem;
+		// The status bar counts the nodes that are drawn, the root not included
+		private void UpdateItemCount()
+		{
+			var visibleNodeCount = VisibleNodeCount;
+			StatusBarViewModel.DirectoryItemCount = $"{visibleNodeCount} {Strings.Items.GetLocalizedFormatResource(visibleNodeCount)}";
+
+			// The base class reads the collection view for this, which the rows of the map do not come from
+			ParentShellPageInstance?.ToolbarViewModel.HasItem = Tree?.Root.Children is { Count: > 0 };
+		}
 	}
 }

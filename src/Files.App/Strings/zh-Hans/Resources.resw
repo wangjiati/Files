@@ -5922,4 +5922,10 @@
   <data name="MindMapExportFileSuffix" xml:space="preserve">
     <value>思维导图</value>
   </data>
+  <data name="MindMapWebViewMissing" xml:space="preserve">
+    <value>思维导图由 WebView2 绘制，而这台电脑没有 WebView2 运行时。请安装后再打开思维导图。</value>
+  </data>
+  <data name="MindMapWebViewInstall" xml:space="preserve">
+    <value>获取 WebView2 运行时</value>
+  </data>
 </root>

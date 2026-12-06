@@ -6059,4 +6059,10 @@
   <data name="MindMapExportFileSuffix" xml:space="preserve">
     <value>MindMap</value>
   </data>
+  <data name="MindMapWebViewMissing" xml:space="preserve">
+    <value>The mind map is drawn by a web view, and this PC has no WebView2 runtime. Install it and open the mind map again.</value>
+  </data>
+  <data name="MindMapWebViewInstall" xml:space="preserve">
+    <value>Get the WebView2 runtime</value>
+  </data>
 </root>
