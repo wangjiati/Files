@@ -269,11 +269,11 @@ namespace Files.App.Views.Layouts
 		protected override void ScrollItemIntoView(ListedItem item)
 		{
 			if (Tree?.Find(item) is { } node)
-				Send(new { type = "scrollToNode", id = node.Index });
+				Send(new ScrollToNodeMessage("scrollToNode", node.Index), WebViewMessageContext.Default.ScrollToNodeMessage);
 		}
 
 		protected override void ScrollToTop()
-			=> Send(new { type = "scrollTo", x = 0, y = 0 });
+			=> Send(new ScrollToMessage("scrollTo", 0, 0), WebViewMessageContext.Default.ScrollToMessage);
 
 		protected override void RefreshItemsOpacity()
 			=> RenderMap();
@@ -1242,7 +1242,7 @@ namespace Files.App.Views.Layouts
 			OldItemName = text;
 			IsRenamingItem = true;
 
-			Send(new { type = "rename", id = node.Index, text, select = Math.Max(0, selectedLength) });
+			Send(new RenameMessage("rename", node.Index, text, Math.Max(0, selectedLength)), WebViewMessageContext.Default.RenameMessage);
 			RenderMap();
 		}
 
@@ -1275,7 +1275,7 @@ namespace Files.App.Views.Layouts
 			IsRenamingItem = false;
 			RenamingItem = null;
 
-			Send(new { type = "rename", id = -1 });
+			Send(new RenameMessage("rename", -1, null, 0), WebViewMessageContext.Default.RenameMessage);
 
 			if (redrawPending)
 			{
@@ -1326,27 +1326,13 @@ namespace Files.App.Views.Layouts
 			sentLayout = layout;
 
 			var selected = Selection.ToHashSet();
-			var nodes = new object[layout.Nodes.Count];
+			var nodes = new MapNode[layout.Nodes.Count];
 
 			for (var i = 0; i < layout.Nodes.Count; i++)
 				nodes[i] = BuildNode(layout.Nodes[i], selected);
 
-			Send(new
-			{
-				type = "map",
-				width = layout.Width,
-				height = layout.Height,
-				metrics = new
-				{
-					fontSize = zoomMetrics.FontSize,
-					iconSize = zoomMetrics.IconSize,
-					nodeHeight = zoomMetrics.NodeHeight,
-					rowHeight = zoomMetrics.RowHeight,
-				},
-				font = FontFamily,
-				theme = ThemePayload(),
-				nodes,
-			});
+			var metrics = new MapMetrics(zoomMetrics.FontSize, zoomMetrics.IconSize, zoomMetrics.NodeHeight, zoomMetrics.RowHeight);
+			Send(new MapMessage("map", layout.Width, layout.Height, metrics, FontFamily, ThemePayload(), nodes), WebViewMessageContext.Default.MapMessage);
 
 			UpdateItemCount();
 			EnqueueIconLoads();
@@ -1389,7 +1375,7 @@ namespace Files.App.Views.Layouts
 		private static double ChipWidth(int hidden)
 			=> 14 + UIHelpers.MeasureTextWidth($"+{hidden}", FontWeights.SemiBold, 11);
 
-		private object BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected)
+		private MapNode BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected)
 		{
 			var node = place.Node;
 			var tree = Tree!;
@@ -1404,35 +1390,33 @@ namespace Files.App.Views.Layouts
 			var handleX = place.X + place.Width - 10 - handleWidth;
 			var branchColors = LayoutSettingsService.MindMapBranchColors;
 
-			return new
-			{
-				id = node.Index,
-				parent = node.Parent is { Index: >= 0 } parent ? parent.Index : -1,
-				x = place.X,
-				y = place.Y,
-				w = place.Width,
-				h = place.Height,
-				cy = place.CenterY,
-				level = node.Level,
-				name = node.Name,
-				folder = node.IsFolder,
-				expanded = node.IsExpanded,
-				loading = node.IsLoading,
-				handle = hasHandle,
-				chip = showChip ? $"+{node.HiddenFileCount}" : null,
-				dimmed = dimmed.Contains(node),
-				selected = selected.Contains(node.Item),
-				renaming = RenamingItem == node.Item,
-				fill = isRoot ? ToCss(rootBackgroundBrush) : node.IsFolder ? ToCss(folderBackgroundBrush) : null,
-				stroke = node.IsFolder ? ToCss(branchColors && !isRoot ? BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length] : folderBorderBrush) : null,
-				textColor = ToCss(isRoot ? rootForegroundBrush : textBrush),
-				edge = ToCss(ConnectorBrushOf(tree, node)),
-				icon = IconKeyOf(node),
+			return new MapNode(
+				node.Index,
+				node.Parent is { Index: >= 0 } parent ? parent.Index : -1,
+				place.X,
+				place.Y,
+				place.Width,
+				place.Height,
+				place.CenterY,
+				node.Level,
+				node.Name,
+				node.IsFolder,
+				node.IsExpanded,
+				node.IsLoading,
+				hasHandle,
+				showChip ? $"+{node.HiddenFileCount}" : null,
+				dimmed.Contains(node),
+				selected.Contains(node.Item),
+				RenamingItem == node.Item,
+				isRoot ? ToCss(rootBackgroundBrush) : node.IsFolder ? ToCss(folderBackgroundBrush) : null,
+				node.IsFolder ? ToCss(branchColors && !isRoot ? BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length] : folderBorderBrush) : null,
+				ToCss(isRoot ? rootForegroundBrush : textBrush),
+				ToCss(ConnectorBrushOf(tree, node)),
+				IconKeyOf(node),
 				nameX,
 				nameW,
 				chipX,
-				handleX,
-			};
+				handleX);
 		}
 
 		// The brush of the edge that leads to the node
@@ -1466,23 +1450,21 @@ namespace Files.App.Views.Layouts
 			return false;
 		}
 
-		private object ThemePayload() => new
-		{
-			background = ToCss(backgroundBrush),
-			card = ToCss(folderBackgroundBrush),
-			cardStroke = ToCss(folderBorderBrush),
-			text = ToCss(textBrush),
-			root = ToCss(rootBackgroundBrush),
-			rootText = ToCss(rootForegroundBrush),
-			connector = ToCss(connectorBrush),
-			chip = ToCss(chipBackgroundBrush),
-			chipStroke = ToCss(chipBorderBrush),
-			chipText = ToCss(chipTextBrush),
-			handle = ToCss(handleBackgroundBrush),
-			handleStroke = ToCss(handleBorderBrush),
-			selection = ToCss(rootBackgroundBrush),
-			branches = BranchBrushes.Select(brush => ToCss(brush)).ToArray(),
-		};
+		private MapTheme ThemePayload() => new(
+			ToCss(backgroundBrush),
+			ToCss(folderBackgroundBrush),
+			ToCss(folderBorderBrush),
+			ToCss(textBrush),
+			ToCss(rootBackgroundBrush),
+			ToCss(rootForegroundBrush),
+			ToCss(connectorBrush),
+			ToCss(chipBackgroundBrush),
+			ToCss(chipBorderBrush),
+			ToCss(chipTextBrush),
+			ToCss(handleBackgroundBrush),
+			ToCss(handleBorderBrush),
+			ToCss(rootBackgroundBrush),
+			BranchBrushes.Select(brush => ToCss(brush)).ToArray());
 
 		private string FontFamily
 			=> (Application.Current.Resources["ContentControlThemeFontFamily"] as FontFamily)?.Source ?? "Segoe UI";
@@ -1549,7 +1531,7 @@ namespace Files.App.Views.Layouts
 				}
 
 				if (loaded.Count > 0)
-					Send(new { type = "icons", items = loaded });
+					Send(new IconsMessage("icons", loaded), WebViewMessageContext.Default.IconsMessage);
 			}, App.Logger);
 		}
 

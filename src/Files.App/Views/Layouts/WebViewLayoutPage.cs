@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Web.WebView2.Core;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Windows.Foundation;
 using WinRT;
 
@@ -23,8 +24,6 @@ namespace Files.App.Views.Layouts
 	/// </summary>
 	public abstract class WebViewLayoutPage : BaseLayoutPage
 	{
-		private static readonly JsonSerializerOptions MessageOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-
 		// The items the page has selected, in the order they were selected
 		private readonly List<ListedItem> selection = [];
 
@@ -223,12 +222,12 @@ namespace Files.App.Views.Layouts
 		/// <summary>
 		/// Sends a message to the scripts of the page.
 		/// </summary>
-		protected void Send(object message)
+		protected void Send<T>(T message, JsonTypeInfo<T> typeInfo)
 		{
 			if (!isViewReady || View.CoreWebView2 is not { } core)
 				return;
 
-			core.PostWebMessageAsJson(JsonSerializer.Serialize(message, MessageOptions));
+			core.PostWebMessageAsJson(JsonSerializer.Serialize(message, typeInfo));
 		}
 
 		private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -352,7 +351,7 @@ namespace Files.App.Views.Layouts
 			=> SetSelection(SelectableItems.Where(item => !selection.Contains(item)));
 
 		private void SendSelection()
-			=> Send(new { type = "select", ids = selection.Select(GetItemId).ToArray() });
+			=> Send(new SelectMessage("select", selection.Select(GetItemId).ToArray()), WebViewMessageContext.Default.SelectMessage);
 
 		/// <summary>
 		/// The number the page knows an item by.
