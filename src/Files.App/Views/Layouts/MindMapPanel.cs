@@ -2,12 +2,10 @@
 // Licensed under the MIT License.
 
 using Files.App.Helpers;
-using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
-using Windows.UI.Text;
 using WinRT;
 
 namespace Files.App.Views.Layouts
@@ -15,8 +13,7 @@ namespace Files.App.Views.Layouts
 	/// <summary>
 	/// The items panel of the mind map. Child <c>i</c> is the row of <see cref="MindMapTree.Visible"/>[i]:
 	/// the panel measures the rows, asks <see cref="MindMapLayout"/> where they go and places them there.
-	/// It hands a row its connector through <see cref="ConnectorProperty"/>; the page sets the other
-	/// attached properties, which the node template binds to.
+	/// The page draws the edges of <see cref="LayoutResult"/> behind the rows.
 	/// </summary>
 	public sealed partial class MindMapPanel : Panel
 	{
@@ -70,16 +67,29 @@ namespace Files.App.Views.Layouts
 		/// </summary>
 		public MindMapLayoutResult? LayoutResult { get; private set; }
 
+		/// <summary>
+		/// Raised when the rows were laid out differently than before. The page draws the edges of the
+		/// layout; this panel only places the rows.
+		/// </summary>
+		public event EventHandler? LayoutChanged;
+
+		/// <summary>
+		/// Raised for a row whose item changed since the panel last saw it. A list with a custom items
+		/// panel raises no ContainerContentChanging, so this is what tells the page which row shows which item.
+		/// </summary>
+		public event EventHandler<MindMapRowEventArgs>? RowPaired;
+
 		// The zoom step LayoutResult was laid out with
 		private MindMapZoomMetrics? layoutZoom;
 
-		// The connector of each row of LayoutResult, in the order of its nodes. They are the same
-		// instances from one measure to the next as long as the layout does not change
-		private Geometry?[] layoutConnectors = [];
+		// The item each row showed when the panel last saw it
+		private readonly ConditionalWeakTable<DependencyObject, SeenItem> seenItems = new();
 
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
 		protected override Size MeasureOverride(Size availableSize)
 		{
+			PairRows();
+
 			var tree = Tree;
 			var zoom = Zoom;
 
@@ -102,11 +112,9 @@ namespace Files.App.Views.Layouts
 
 				layout = MindMapLayout.Arrange(tree, node => naturalWidths[node.Index], zoom, RootAtTop);
 
-				// The connectors stay while the layout is the same. A row that is given a new geometry
-				// measures again and with it this panel, so fresh ones on every pass would never let
-				// the layout settle
+				// The rows are only told when their places changed: a redraw for every measure would never let the layout settle
 				if (LayoutResult is null || !LayoutResult.Nodes.SequenceEqual(layout.Nodes))
-					layoutConnectors = CreateConnectors(layout);
+					LayoutChanged?.Invoke(this, EventArgs.Empty);
 
 				LayoutResult = layout;
 				layoutZoom = zoom;
@@ -126,6 +134,26 @@ namespace Files.App.Views.Layouts
 				Children[i].Measure(new Size(layout.Nodes[i].Width, zoom.NodeHeight));
 
 			return new Size(layout.Width, layout.Height);
+		}
+
+		// Tells the page about every row that shows another item than it did before
+		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
+		private void PairRows()
+		{
+			foreach (var child in Children)
+			{
+				if (child is not ListViewItem row)
+					continue;
+
+				var item = row.Content;
+				var seen = seenItems.GetValue(row, static _ => new SeenItem());
+
+				if (ReferenceEquals(seen.Item, item))
+					continue;
+
+				seen.Item = item;
+				RowPaired?.Invoke(this, new MindMapRowEventArgs(row, item));
+			}
 		}
 
 		// Whether every row shows the node the tree places at its index
@@ -149,18 +177,14 @@ namespace Files.App.Views.Layouts
 		protected override Size ArrangeOverride(Size finalSize)
 		{
 			var layout = LayoutResult;
-			var connectors = layoutConnectors;
 
-			if (layout is null || connectors.Length != Children.Count || layout.Nodes.Count != Children.Count)
+			if (layout is null || layout.Nodes.Count != Children.Count)
 				return finalSize;
 
 			for (var i = 0; i < Children.Count; i++)
 			{
 				var node = layout.Nodes[i];
 				Children[i].Arrange(new Rect(node.X, node.Y, node.Width, node.Height));
-
-				// The root's connector is null, so a reused row never keeps the one before
-				SetConnector(Children[i], connectors[i]);
 			}
 
 			return new Size(layout.Width, layout.Height);
@@ -182,204 +206,21 @@ namespace Files.App.Views.Layouts
 			return new Size(width, height);
 		}
 
-		// The connector of every row of a layout, in the order of its nodes; the root's is null.
-		// The positions come from the layout alone: a node's Index is rewritten whenever the tree
-		// refreshes, so it cannot locate anything in a layout that was made before that.
-		private static Geometry?[] CreateConnectors(MindMapLayoutResult layout)
-		{
-			var nodes = layout.Nodes;
-			var indexes = new Dictionary<MindMapNode, int>(nodes.Count);
-
-			for (var i = 0; i < nodes.Count; i++)
-				indexes.Add(nodes[i].Node, i);
-
-			var connectors = new Geometry?[nodes.Count];
-
-			for (var i = 0; i < nodes.Count; i++)
-			{
-				// Only a node below the root has an edge
-				if (nodes[i].Parent is { } parent && indexes.TryGetValue(parent, out var parentIndex))
-					connectors[i] = CreateConnector(nodes[parentIndex], nodes[i]);
-			}
-
-			return connectors;
-		}
-
-		// The edge from the right edge of the parent to the left edge of the node, relative to the node
-		private static Geometry CreateConnector(MindMapNodeLayout parent, MindMapNodeLayout node)
-		{
-			var start = new Point(parent.X + parent.Width - node.X, parent.CenterY - node.Y);
-			var end = new Point(0, node.Height / 2);
-			var middleX = (start.X + end.X) / 2;
-
-			var segment = new BezierSegment
-			{
-				Point1 = new Point(middleX, start.Y),
-				Point2 = new Point(middleX, end.Y),
-				Point3 = end,
-			};
-
-			var figure = new PathFigure { StartPoint = start, Segments = [segment] };
-
-			return new PathGeometry { Figures = [figure] };
-		}
-
 		private static void OnLayoutInputChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
 			=> ((MindMapPanel)sender).InvalidateMeasure();
 
-		public static readonly DependencyProperty ConnectorProperty = DependencyProperty.RegisterAttached(
-			"Connector",
-			typeof(Geometry),
-			typeof(MindMapPanel),
-			new PropertyMetadata(null));
+		/// <summary>
+		/// A row of the panel and the item it shows.
+		/// </summary>
+		public sealed class MindMapRowEventArgs(ListViewItem container, object? item) : EventArgs
+		{
+			public ListViewItem Container { get; } = container;
+			public object? Item { get; } = item;
+		}
 
-		[DynamicWindowsRuntimeCast(typeof(Geometry))]
-		public static Geometry? GetConnector(DependencyObject obj) => (Geometry?)obj.GetValue(ConnectorProperty);
-
-		public static void SetConnector(DependencyObject obj, Geometry? value) => obj.SetValue(ConnectorProperty, value);
-
-		public static readonly DependencyProperty ConnectorBrushProperty = DependencyProperty.RegisterAttached(
-			"ConnectorBrush",
-			typeof(Brush),
-			typeof(MindMapPanel),
-			new PropertyMetadata(null));
-
-		[DynamicWindowsRuntimeCast(typeof(Brush))]
-		public static Brush? GetConnectorBrush(DependencyObject obj) => (Brush?)obj.GetValue(ConnectorBrushProperty);
-
-		public static void SetConnectorBrush(DependencyObject obj, Brush? value) => obj.SetValue(ConnectorBrushProperty, value);
-
-		public static readonly DependencyProperty NodeBackgroundProperty = DependencyProperty.RegisterAttached(
-			"NodeBackground",
-			typeof(Brush),
-			typeof(MindMapPanel),
-			new PropertyMetadata(null));
-
-		[DynamicWindowsRuntimeCast(typeof(Brush))]
-		public static Brush? GetNodeBackground(DependencyObject obj) => (Brush?)obj.GetValue(NodeBackgroundProperty);
-
-		public static void SetNodeBackground(DependencyObject obj, Brush? value) => obj.SetValue(NodeBackgroundProperty, value);
-
-		public static readonly DependencyProperty NodeBorderBrushProperty = DependencyProperty.RegisterAttached(
-			"NodeBorderBrush",
-			typeof(Brush),
-			typeof(MindMapPanel),
-			new PropertyMetadata(null));
-
-		[DynamicWindowsRuntimeCast(typeof(Brush))]
-		public static Brush? GetNodeBorderBrush(DependencyObject obj) => (Brush?)obj.GetValue(NodeBorderBrushProperty);
-
-		public static void SetNodeBorderBrush(DependencyObject obj, Brush? value) => obj.SetValue(NodeBorderBrushProperty, value);
-
-		public static readonly DependencyProperty NodeForegroundProperty = DependencyProperty.RegisterAttached(
-			"NodeForeground",
-			typeof(Brush),
-			typeof(MindMapPanel),
-			new PropertyMetadata(null));
-
-		[DynamicWindowsRuntimeCast(typeof(Brush))]
-		public static Brush? GetNodeForeground(DependencyObject obj) => (Brush?)obj.GetValue(NodeForegroundProperty);
-
-		public static void SetNodeForeground(DependencyObject obj, Brush? value) => obj.SetValue(NodeForegroundProperty, value);
-
-		public static readonly DependencyProperty NameFontWeightProperty = DependencyProperty.RegisterAttached(
-			"NameFontWeight",
-			typeof(FontWeight),
-			typeof(MindMapPanel),
-			new PropertyMetadata(FontWeights.Normal));
-
-		public static FontWeight GetNameFontWeight(DependencyObject obj) => (FontWeight)obj.GetValue(NameFontWeightProperty);
-
-		public static void SetNameFontWeight(DependencyObject obj, FontWeight value) => obj.SetValue(NameFontWeightProperty, value);
-
-		public static readonly DependencyProperty NameFontSizeProperty = DependencyProperty.RegisterAttached(
-			"NameFontSize",
-			typeof(double),
-			typeof(MindMapPanel),
-			new PropertyMetadata(14d));
-
-		public static double GetNameFontSize(DependencyObject obj) => (double)obj.GetValue(NameFontSizeProperty);
-
-		public static void SetNameFontSize(DependencyObject obj, double value) => obj.SetValue(NameFontSizeProperty, value);
-
-		public static readonly DependencyProperty IconSizeProperty = DependencyProperty.RegisterAttached(
-			"IconSize",
-			typeof(double),
-			typeof(MindMapPanel),
-			new PropertyMetadata(16d));
-
-		public static double GetIconSize(DependencyObject obj) => (double)obj.GetValue(IconSizeProperty);
-
-		public static void SetIconSize(DependencyObject obj, double value) => obj.SetValue(IconSizeProperty, value);
-
-		public static readonly DependencyProperty NodeOpacityProperty = DependencyProperty.RegisterAttached(
-			"NodeOpacity",
-			typeof(double),
-			typeof(MindMapPanel),
-			new PropertyMetadata(1d));
-
-		public static double GetNodeOpacity(DependencyObject obj) => (double)obj.GetValue(NodeOpacityProperty);
-
-		public static void SetNodeOpacity(DependencyObject obj, double value) => obj.SetValue(NodeOpacityProperty, value);
-
-		public static readonly DependencyProperty HandleVisibilityProperty = DependencyProperty.RegisterAttached(
-			"HandleVisibility",
-			typeof(Visibility),
-			typeof(MindMapPanel),
-			new PropertyMetadata(Visibility.Collapsed));
-
-		public static Visibility GetHandleVisibility(DependencyObject obj) => (Visibility)obj.GetValue(HandleVisibilityProperty);
-
-		public static void SetHandleVisibility(DependencyObject obj, Visibility value) => obj.SetValue(HandleVisibilityProperty, value);
-
-		public static readonly DependencyProperty IsHandleBusyProperty = DependencyProperty.RegisterAttached(
-			"IsHandleBusy",
-			typeof(bool),
-			typeof(MindMapPanel),
-			new PropertyMetadata(false));
-
-		public static bool GetIsHandleBusy(DependencyObject obj) => (bool)obj.GetValue(IsHandleBusyProperty);
-
-		public static void SetIsHandleBusy(DependencyObject obj, bool value) => obj.SetValue(IsHandleBusyProperty, value);
-
-		public static readonly DependencyProperty IsHandleOpenProperty = DependencyProperty.RegisterAttached(
-			"IsHandleOpen",
-			typeof(bool),
-			typeof(MindMapPanel),
-			new PropertyMetadata(false));
-
-		public static bool GetIsHandleOpen(DependencyObject obj) => (bool)obj.GetValue(IsHandleOpenProperty);
-
-		public static void SetIsHandleOpen(DependencyObject obj, bool value) => obj.SetValue(IsHandleOpenProperty, value);
-
-		public static readonly DependencyProperty HandleToolTipProperty = DependencyProperty.RegisterAttached(
-			"HandleToolTip",
-			typeof(string),
-			typeof(MindMapPanel),
-			new PropertyMetadata(null));
-
-		public static string? GetHandleToolTip(DependencyObject obj) => (string?)obj.GetValue(HandleToolTipProperty);
-
-		public static void SetHandleToolTip(DependencyObject obj, string? value) => obj.SetValue(HandleToolTipProperty, value);
-
-		public static readonly DependencyProperty ChipTextProperty = DependencyProperty.RegisterAttached(
-			"ChipText",
-			typeof(string),
-			typeof(MindMapPanel),
-			new PropertyMetadata(null));
-
-		public static string? GetChipText(DependencyObject obj) => (string?)obj.GetValue(ChipTextProperty);
-
-		public static void SetChipText(DependencyObject obj, string? value) => obj.SetValue(ChipTextProperty, value);
-
-		public static readonly DependencyProperty ChipToolTipProperty = DependencyProperty.RegisterAttached(
-			"ChipToolTip",
-			typeof(string),
-			typeof(MindMapPanel),
-			new PropertyMetadata(null));
-
-		public static string? GetChipToolTip(DependencyObject obj) => (string?)obj.GetValue(ChipToolTipProperty);
-
-		public static void SetChipToolTip(DependencyObject obj, string? value) => obj.SetValue(ChipToolTipProperty, value);
+		private sealed class SeenItem
+		{
+			public object? Item { get; set; }
+		}
 	}
 }

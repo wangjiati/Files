@@ -26,8 +26,10 @@ namespace Files.App.Helpers
 		private DirectoryViewOverrides transientOverrides = DirectoryViewOverrides.Empty;
 
 		// Properties
+		// A layout that is pinned for the view: the one of a special page, or one that came with the
+		// address. The adaptive layout must not switch away from either.
 		public bool IsLayoutModeFixed
-			=> _rootLayoutMode is not null;
+			=> _rootLayoutMode is not null || transientOverrides.LayoutMode is not null;
 
 		public bool IsAdaptiveLayoutEnabled
 		{

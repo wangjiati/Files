@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using CommunityToolkit.WinUI;
 using CommunityToolkit.WinUI.Helpers;
 using Microsoft.Extensions.Logging;
@@ -9,10 +10,12 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.UI.Xaml.Shapes;
+using Windows.Foundation;
 using Windows.Storage;
 using Windows.System;
 using Windows.UI.Core;
@@ -44,6 +47,18 @@ namespace Files.App.Views.Layouts
 
 		// How opaque a drawn node is while the search leaves it out
 		private const double DimmedNodeOpacity = 0.4;
+
+		// The panel whose layout the edge layer follows
+		private MindMapPanel? connectedPanel;
+
+		// Moves the edge layer with the scroll viewer
+		private readonly TranslateTransform connectorTransform = new();
+
+		// Where the map's own origin lies in the view when nothing is scrolled
+		private Point mapOrigin;
+
+		// The elements of a row's template, by the row that shows it
+		private readonly ConditionalWeakTable<DependencyObject, RowElements> rowElements = new();
 
 		private bool isRemovingRootFromSelection;
 		private bool redrawPending;
@@ -167,7 +182,10 @@ namespace Files.App.Views.Layouts
 
 			// The line from the root down to the selected node follows the selection
 			if (!isRemovingRootFromSelection)
+			{
 				RefreshPathVisuals();
+				RedrawConnectors();
+			}
 		}
 
 		// The nodes on the way down from the root to the selected node, that node included, as at the last selection change
@@ -385,6 +403,7 @@ namespace Files.App.Views.Layouts
 		{
 			base.OnNavigatedTo(eventArgs);
 
+
 			var shellViewModel = (ParentShellPageInstance
 				?? throw new InvalidOperationException("The mind map layout must be associated with a shell page."))
 				.GetRequiredShellViewModel();
@@ -397,6 +416,7 @@ namespace Files.App.Views.Layouts
 			if (eventArgs.Parameter is NavigationArguments { IsLayoutSwitch: true })
 				StartSession();
 		}
+
 
 		protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
 		{
@@ -425,6 +445,18 @@ namespace Files.App.Views.Layouts
 		{
 			FileList.LayoutUpdated -= FileList_LayoutUpdated;
 
+			if (connectedPanel is not null)
+			{
+				connectedPanel.LayoutChanged -= OnPanelLayoutChanged;
+				connectedPanel.RowPaired -= OnRowPaired;
+			}
+
+			if (ContentScroller is { } scroller)
+			{
+				scroller.ViewChanged -= OnScrollerViewChanged;
+				scroller.SizeChanged -= OnScrollerSizeChanged;
+			}
+
 			if (ParentShellPageInstance?.ShellViewModel is { } shellViewModel)
 			{
 				shellViewModel.ItemLoadStatusChanged -= ShellViewModel_ItemLoadStatusChanged;
@@ -437,6 +469,17 @@ namespace Files.App.Views.Layouts
 		private void FileList_Loaded(object sender, RoutedEventArgs e)
 		{
 			ContentScroller = FileList.FindDescendant<ScrollViewer>(x => x.Name == "ScrollViewer");
+
+			if (ContentScroller is { } scroller)
+			{
+				// The edge layer lies where the scroll viewer shows the map and moves with it
+				ConnectorLayer.RenderTransform = connectorTransform;
+				scroller.ViewChanged -= OnScrollerViewChanged;
+				scroller.ViewChanged += OnScrollerViewChanged;
+				scroller.SizeChanged -= OnScrollerSizeChanged;
+				scroller.SizeChanged += OnScrollerSizeChanged;
+				SyncConnectorLayer();
+			}
 
 			// Every redraw before this one found no panel to draw on
 			Redraw();
@@ -980,6 +1023,11 @@ namespace Files.App.Views.Layouts
 				inPlaceClickTicks = Environment.TickCount64;
 
 				tree.ShowAllFiles(node);
+
+				// A folded folder draws no file at all, so the chip opens it as well
+				if (node.IsLoaded && !node.IsExpanded)
+					tree.ExpandAfterLoad(node);
+
 				Redraw();
 			}
 		}
@@ -1160,6 +1208,17 @@ namespace Files.App.Views.Layouts
 			if (panel is null || tree is null)
 				return;
 
+			// The edge layer follows the layout of this panel, which is the one the list made for this page
+			if (!ReferenceEquals(panel, connectedPanel))
+			{
+				if (connectedPanel is not null)
+					connectedPanel.LayoutChanged -= OnPanelLayoutChanged;
+
+				connectedPanel = panel;
+				panel.LayoutChanged += OnPanelLayoutChanged;
+				panel.RowPaired += OnRowPaired;
+			}
+
 			// The hits only say which drawn nodes a query dims: the map stays folded as the user left it
 			searchHits = tree.FindAll(searchQuery);
 
@@ -1184,6 +1243,7 @@ namespace Files.App.Views.Layouts
 			if (FileList.Items.Cast<object>().SequenceEqual(items))
 			{
 				RefreshRowVisuals();
+				RedrawConnectors();
 				UpdateItemCount();
 				return;
 			}
@@ -1211,6 +1271,11 @@ namespace Files.App.Views.Layouts
 			if (selectedItems.Count == 0 && SelectedItems.Count > 0)
 				FileList_SelectionChanged(FileList, new SelectionChangedEventArgs(SelectedItems.Cast<object>().ToList(), []));
 
+			// The containers of the new rows are made by the layout, and their templates with them: run it now, so the rows are styled right away
+			FileList.UpdateLayout();
+			RefreshRowVisuals();
+			RedrawConnectors();
+
 			UpdateItemCount();
 		}
 
@@ -1231,6 +1296,36 @@ namespace Files.App.Views.Layouts
 					ApplyNodeVisual(container, node);
 				}
 			}
+
+			EnqueueRowLoads();
+		}
+
+		// Asks for the icons and properties of the drawn rows that lack them. Every layout does this
+		// for its rows; the map asks as well, so a row of a deeper level is never left without.
+		private void EnqueueRowLoads()
+		{
+			if (ParentShellPageInstance?.ShellViewModel is not { } shellViewModel || Tree is not { } tree)
+				return;
+
+			foreach (var node in tree.Visible)
+			{
+				var item = node.Item;
+
+				if (item.ItemPropertiesInitialized)
+					continue;
+
+				// Queued, never started here: loading reaches across processes
+				DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+				{
+					_ = SafetyExtensions.IgnoreExceptions(async () =>
+					{
+						if (ParentShellPageInstance?.ShellViewModel != shellViewModel || Tree?.Find(item) is null)
+							return;
+
+						await shellViewModel.LoadExtendedItemPropertiesAsync(item);
+					}, App.Logger);
+				});
+			}
 		}
 
 		// The status bar counts the nodes that are drawn, the root not included
@@ -1244,29 +1339,6 @@ namespace Files.App.Views.Layouts
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		private new void FileList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
-		{
-			base.FileList_ContainerContentChanging(sender, args);
-
-			if (args.InRecycleQueue || args.ItemContainer is not ListViewItem container)
-				return;
-
-			var tree = Tree;
-
-			if (tree is null || args.Item is not ListedItem item || tree.Find(item) is not { } node)
-			{
-				// A row the tree does not know must not keep the menu of the row before it
-				container.ContextFlyout = null;
-				return;
-			}
-
-			// The root stands for the folder that is open, so it never gets the item menu. A reused
-			// container keeps the flyout it was given, so every row gets its flyout on every pairing
-			container.ContextFlyout = node == tree.Root ? null : ItemContextMenuFlyout;
-
-			ApplyNodeVisual(container, node);
-		}
-
 		// Whether the node lies on the way down from the root to the selected node, the selected node included
 		private bool IsOnPathToSelected(MindMapTree tree, MindMapNode node)
 		{
@@ -1281,54 +1353,248 @@ namespace Files.App.Views.Layouts
 			return false;
 		}
 
-		// Reads the node and only sets the attached properties its template binds to
+		// Reads the node and styles the elements of the row that shows it
 		private void ApplyNodeVisual(ListViewItem container, MindMapNode node)
 		{
+			// The template is applied after the container is paired: Redraw styles the rows once the layout has run
+			if (container.ContentTemplateRoot is not Grid root)
+				return;
+
 			var tree = Tree;
 			var isRoot = node == tree?.Root;
 			var isFolder = node.IsFolder;
 			var zoom = MindMapZoomMetrics.Get(LayoutSettingsService.MindMapZoomLevel);
 
 			var border = isFolder ? folderBorderBrush : transparentBrush;
-			var connector = connectorBrush;
 
-			if (tree is not null && IsOnPathToSelected(tree, node))
-			{
-				// The line from the root down to the selected node takes the root's color, with or
-				// without the colors of the branches
-				connector = rootBackgroundBrush;
-			}
-			else if (tree is not null && LayoutSettingsService.MindMapBranchColors)
-			{
-				var branch = BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length];
+			if (tree is not null && LayoutSettingsService.MindMapBranchColors && !isRoot)
+				border = isFolder ? BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length] : transparentBrush;
 
-				// The root keeps its own look. Its background is the theme color, which the edge from the root keeps as well
-				connector = node.Parent == tree.Root ? rootBackgroundBrush : branch;
-
-				if (!isRoot)
-					border = isFolder ? branch : transparentBrush;
-			}
-
-			MindMapPanel.SetNodeBackground(container, isRoot ? rootBackgroundBrush : isFolder ? folderBackgroundBrush : transparentBrush);
-			MindMapPanel.SetNodeBorderBrush(container, border);
-			MindMapPanel.SetNodeForeground(container, isRoot ? rootForegroundBrush : textBrush);
-			MindMapPanel.SetNameFontWeight(container, isRoot ? FontWeights.Bold : isFolder ? FontWeights.SemiBold : FontWeights.Normal);
-			MindMapPanel.SetNameFontSize(container, zoom.FontSize + (isRoot ? 1 : 0));
-			MindMapPanel.SetConnectorBrush(container, connector);
-			MindMapPanel.SetIconSize(container, zoom.IconSize);
-			MindMapPanel.SetNodeOpacity(container, dimmed.Contains(node) ? DimmedNodeOpacity : 1d);
-
-			MindMapPanel.SetHandleVisibility(container, node.IsExpandable ? Visibility.Visible : Visibility.Collapsed);
-			MindMapPanel.SetIsHandleBusy(container, node.IsLoading);
-			MindMapPanel.SetIsHandleOpen(container, node.IsExpanded);
-			MindMapPanel.SetHandleToolTip(container, !node.IsLoaded
-				? Strings.MindMapOpenNextLevel.GetLocalizedFormatResource(node.Level + 1)
-				: node.IsExpanded ? Strings.MindMapCollapse.GetLocalizedResource() : Strings.MindMapExpand.GetLocalizedResource());
-
+			var elements = RowElementsOf(container, root);
+			var nameFontSize = zoom.FontSize + (isRoot ? 1 : 0);
 			var showChip = node.HiddenFileCount > 0 && !node.IsExpanded;
 
-			MindMapPanel.SetChipText(container, showChip ? $"+{node.HiddenFileCount}" : string.Empty);
-			MindMapPanel.SetChipToolTip(container, showChip ? Strings.MindMapMoreFiles.GetLocalizedFormatResource(node.HiddenFileCount) : string.Empty);
+			root.Opacity = dimmed.Contains(node) ? DimmedNodeOpacity : 1d;
+
+			if (elements.Card is { } card)
+			{
+				card.Background = isRoot ? rootBackgroundBrush : isFolder ? folderBackgroundBrush : transparentBrush;
+				card.BorderBrush = border;
+			}
+
+			if (elements.Name is { } name)
+			{
+				name.FontWeight = isRoot ? FontWeights.Bold : isFolder ? FontWeights.SemiBold : FontWeights.Normal;
+				name.FontSize = nameFontSize;
+				name.Foreground = isRoot ? rootForegroundBrush : textBrush;
+			}
+
+			if (elements.RenameBox is { } renameBox)
+				renameBox.FontSize = nameFontSize;
+
+			if (elements.IconBox is { } iconBox)
+			{
+				iconBox.Width = zoom.IconSize;
+				iconBox.Height = zoom.IconSize;
+			}
+
+			if (elements.Chip is { } chip)
+			{
+				chip.Visibility = showChip ? Visibility.Visible : Visibility.Collapsed;
+				ToolTipService.SetToolTip(chip, showChip ? Strings.MindMapMoreFiles.GetLocalizedFormatResource(node.HiddenFileCount) : null);
+			}
+
+			if (elements.ChipText is { } chipText)
+				chipText.Text = showChip ? $"+{node.HiddenFileCount}" : string.Empty;
+
+			if (elements.Handle is { } handle)
+			{
+				handle.Visibility = node.IsExpandable ? Visibility.Visible : Visibility.Collapsed;
+				ToolTipService.SetToolTip(handle, !node.IsLoaded
+					? Strings.MindMapOpenNextLevel.GetLocalizedFormatResource(node.Level + 1)
+					: node.IsExpanded ? Strings.MindMapCollapse.GetLocalizedResource() : Strings.MindMapExpand.GetLocalizedResource());
+			}
+
+			// The chevron points right on a closed node and down on an open one; a node that is loading shows a ring instead
+			if (elements.HandleGlyphs is { } glyphs)
+				glyphs.Visibility = node.IsLoading ? Visibility.Collapsed : Visibility.Visible;
+
+			if (elements.HandleGlyph is { } glyph)
+				glyph.Visibility = node.IsExpanded ? Visibility.Collapsed : Visibility.Visible;
+
+			if (elements.HandleGlyphOpen is { } glyphOpen)
+				glyphOpen.Visibility = node.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+
+			if (elements.HandleBusy is { } busy)
+			{
+				busy.IsActive = node.IsLoading;
+				busy.Visibility = node.IsLoading ? Visibility.Visible : Visibility.Collapsed;
+			}
+		}
+
+		// The elements of a row's template that the page styles, looked up once for the template the row has
+		private RowElements RowElementsOf(ListViewItem container, Grid root)
+		{
+			if (rowElements.TryGetValue(container, out var elements) && ReferenceEquals(elements.Root, root))
+				return elements;
+
+			elements = new RowElements(root);
+			rowElements.Remove(container);
+			rowElements.Add(container, elements);
+			return elements;
+		}
+
+		// Draws the edges of the layout behind the rows, in the coordinates of the map
+		private void RedrawConnectors()
+		{
+			if (ConnectorLayer is null)
+				return;
+
+			ConnectorLayer.Children.Clear();
+
+			if (FileList.ItemsPanelRoot is not MindMapPanel { LayoutResult: { } layout } || Tree is not { } tree)
+				return;
+
+			mapOrigin = MapOrigin(layout);
+			SyncConnectorLayer();
+
+			foreach (var edge in layout.Edges)
+			{
+				var middleX = (edge.X1 + edge.X2) / 2;
+				var figure = new PathFigure
+				{
+					StartPoint = new Point(edge.X1, edge.Y1),
+					Segments = [new BezierSegment { Point1 = new Point(middleX, edge.Y1), Point2 = new Point(middleX, edge.Y2), Point3 = new Point(edge.X2, edge.Y2) }],
+				};
+
+				ConnectorLayer.Children.Add(new Path
+				{
+					Data = new PathGeometry { Figures = [figure] },
+					Stroke = ConnectorBrushOf(tree, edge.Child),
+					StrokeThickness = 1.5,
+					IsHitTestVisible = false,
+				});
+			}
+		}
+
+		// The map's origin in the view when nothing is scrolled, taken from where the first row lies.
+		// The rows can sit somewhere else, for one when the map is narrower than the view. The row is
+		// measured against the root grid, which has no transform of its own: measuring against the
+		// edge layer would feed its own offset back into this value.
+		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
+		private Point MapOrigin(MindMapLayoutResult layout)
+		{
+			if (layout.Nodes.Count == 0 || FileList.ContainerFromIndex(0) is not ListViewItem first)
+				return new Point(0, 0);
+
+			try
+			{
+				var node = layout.Nodes[0];
+				var point = first.TransformToVisual(RootGrid).TransformPoint(new Point(0, 0));
+
+				return new Point(
+					point.X + (ContentScroller?.HorizontalOffset ?? 0) - node.X,
+					point.Y + (ContentScroller?.VerticalOffset ?? 0) - node.Y);
+			}
+			catch (InvalidOperationException)
+			{
+				// The row is not in the tree yet: the edges follow with the next layout
+				return new Point(0, 0);
+			}
+		}
+
+		// The brush of the edge that leads to the node
+		private Brush ConnectorBrushOf(MindMapTree tree, MindMapNode node)
+		{
+			// The line from the root down to the selected node takes the root's color, with or
+			// without the colors of the branches
+			if (IsOnPathToSelected(tree, node))
+				return rootBackgroundBrush;
+
+			if (!LayoutSettingsService.MindMapBranchColors)
+				return connectorBrush;
+
+			// The edge from the root keeps the root's color as well
+			return node.Parent == tree.Root
+				? rootBackgroundBrush
+				: BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length];
+		}
+
+		// A row shows another item than before. A list with a custom items panel raises no
+		// ContainerContentChanging, so the base class never gets to hook a row: this does what its container
+		// callback does, the container events, the tooltip, the drag target and the item menu.
+		private void OnRowPaired(object? sender, MindMapPanel.MindMapRowEventArgs e)
+		{
+			var container = e.Container;
+
+			container.PointerPressed -= FileListItem_PointerPressed;
+			container.PointerPressed += FileListItem_PointerPressed;
+			container.PointerEntered -= FileListItem_PointerEntered;
+			container.PointerEntered += FileListItem_PointerEntered;
+			container.PointerExited -= FileListItem_PointerExited;
+			container.PointerExited += FileListItem_PointerExited;
+			container.Tapped -= FileListItem_Tapped;
+			container.Tapped += FileListItem_Tapped;
+			container.DoubleTapped -= FileListItem_DoubleTapped;
+			container.DoubleTapped += FileListItem_DoubleTapped;
+			container.RightTapped -= FileListItem_RightTapped;
+			container.RightTapped += FileListItem_RightTapped;
+
+			if (e.Item is not ListedItem item)
+			{
+				container.ContextFlyout = null;
+				return;
+			}
+
+			ToolTipService.SetToolTip(container, item.ItemTooltipText);
+			container.SetValue(ToolTipService.PlacementProperty, PlacementMode.Mouse);
+
+			InitializeDrag(container, item);
+
+			// The root stands for the folder that is open, so it never gets the item menu
+			container.ContextFlyout = Tree?.Find(item) is { } node && node != Tree.Root ? ItemContextMenuFlyout : null;
+		}
+
+		// The rows were laid out again: their edges follow once the layout pass is over
+		private void OnPanelLayoutChanged(object? sender, EventArgs e)
+			=> DispatcherQueue.TryEnqueue(RedrawConnectors);
+
+		// The layer shows the part of the map that the scroll viewer shows
+		private void OnScrollerViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+			=> SyncConnectorLayer();
+
+		private void SyncConnectorLayer()
+		{
+			if (ContentScroller is not { } scroller)
+				return;
+
+			connectorTransform.X = mapOrigin.X - scroller.HorizontalOffset;
+			connectorTransform.Y = mapOrigin.Y - scroller.VerticalOffset;
+		}
+
+		private void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e)
+		{
+			ConnectorLayer.Clip = new RectangleGeometry { Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+
+			// The map may lie elsewhere in a view of another size
+			RedrawConnectors();
+		}
+
+		// The named elements of the template of a row
+		private sealed class RowElements(Grid root)
+		{
+			public Grid Root { get; } = root;
+			public Border? Card { get; } = root.FindDescendant<Border>(x => x.Name == "Card");
+			public Grid? IconBox { get; } = root.FindDescendant<Grid>(x => x.Name == "IconBox");
+			public TextBlock? Name { get; } = root.FindDescendant<TextBlock>(x => x.Name == "ItemName");
+			public TextBox? RenameBox { get; } = root.FindDescendant<TextBox>(x => x.Name == "ListViewTextBoxItemName");
+			public Border? Chip { get; } = root.FindDescendant<Border>(x => x.Name == "Chip");
+			public TextBlock? ChipText { get; } = root.FindDescendant<TextBlock>(x => x.Name == "ChipTextBlock");
+			public Button? Handle { get; } = root.FindDescendant<Button>(x => x.Name == "ToggleHandle");
+			public Grid? HandleGlyphs { get; } = root.FindDescendant<Grid>(x => x.Name == "HandleGlyphs");
+			public FontIcon? HandleGlyph { get; } = root.FindDescendant<FontIcon>(x => x.Name == "HandleGlyph");
+			public FontIcon? HandleGlyphOpen { get; } = root.FindDescendant<FontIcon>(x => x.Name == "HandleGlyphOpen");
+			public ProgressRing? HandleBusy { get; } = root.FindDescendant<ProgressRing>(x => x.Name == "HandleBusy");
 		}
 
 		// The rename of an item below the root is not seen by the shell, which lists the root only:

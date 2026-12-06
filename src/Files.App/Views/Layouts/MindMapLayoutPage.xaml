@@ -24,23 +24,18 @@
 			<SolidColorBrush x:Key="MindMapTransparentBrush" Color="Transparent" />
 
 			<wctconverters:BoolNegationConverter x:Key="BoolNegationConverter" />
-			<wctconverters:BoolToVisibilityConverter
-				x:Key="NegatedBoolToVisibilityConverter"
-				FalseValue="Visible"
-				TrueValue="Collapsed" />
-			<wctconverters:BoolToVisibilityConverter
-				x:Key="BoolToVisibilityConverter"
-				FalseValue="Collapsed"
-				TrueValue="Visible" />
-			<wctconverters:EmptyObjectToObjectConverter
-				x:Key="EmptyObjectToObjectConverter"
-				EmptyValue="Collapsed"
-				NotEmptyValue="Visible" />
 		</ResourceDictionary>
 	</local:BaseGroupableLayoutPage.Resources>
 
 	<!--  Mind Map  -->
 	<Grid x:Name="RootGrid" ContextFlyout="{x:Bind BaseContextMenuFlyout}">
+
+		<!--  The edges between the nodes. They cross the gaps between the columns, so they are drawn behind the rows in the coordinates of the map  -->
+		<Canvas
+			x:Name="ConnectorLayer"
+			HorizontalAlignment="Left"
+			VerticalAlignment="Top"
+			IsHitTestVisible="False" />
 
 		<SemanticZoom
 			x:Name="MapZoom"
@@ -55,7 +50,6 @@
 					x:FieldModifier="public"
 					AllowDrop="{x:Bind InstanceViewModel.IsPageTypeSearchResults, Converter={StaticResource BoolNegationConverter}, Mode=OneWay}"
 					CanDragItems="{x:Bind AllowItemDrag, Mode=OneWay}"
-					ContainerContentChanging="FileList_ContainerContentChanging"
 					DoubleTapped="FileList_DoubleTapped"
 					DragItemsCompleted="FileList_DragItemsCompleted"
 					DragItemsStarting="FileList_DragItemsStarting"
@@ -98,30 +92,14 @@
 						<DataTemplate x:DataType="filesystem:ListedItem">
 							<!--  The edge reaches outside the row: its canvas takes no space  -->
 							<Grid
+								x:Name="RowRoot"
 								Background="Transparent"
-								IsRightTapEnabled="True"
-								Opacity="{Binding (local:MindMapPanel.NodeOpacity), RelativeSource={RelativeSource Mode=TemplatedParent}}">
-
-								<!--  Edge to the parent  -->
-								<Canvas
-									Width="0"
-									Height="0"
-									IsHitTestVisible="False">
-									<Path
-										Width="0"
-										Height="0"
-										Data="{Binding (local:MindMapPanel.Connector), RelativeSource={RelativeSource Mode=TemplatedParent}}"
-										Stretch="None"
-										Stroke="{Binding (local:MindMapPanel.ConnectorBrush), RelativeSource={RelativeSource Mode=TemplatedParent}}"
-										StrokeThickness="1.5" />
-								</Canvas>
+								IsRightTapEnabled="True">
 
 								<!--  Card  -->
 								<Border
 									x:Name="Card"
 									Padding="10,0"
-									Background="{Binding (local:MindMapPanel.NodeBackground), RelativeSource={RelativeSource Mode=TemplatedParent}}"
-									BorderBrush="{Binding (local:MindMapPanel.NodeBorderBrush), RelativeSource={RelativeSource Mode=TemplatedParent}}"
 									BorderThickness="1"
 									CornerRadius="4"
 									Opacity="{x:Bind Opacity, Mode=OneWay}">
@@ -137,8 +115,6 @@
 										<!--  Item Thumbnail  -->
 										<Grid
 											x:Name="IconBox"
-											Width="{Binding (local:MindMapPanel.IconSize), RelativeSource={RelativeSource Mode=TemplatedParent}}"
-											Height="{Binding (local:MindMapPanel.IconSize), RelativeSource={RelativeSource Mode=TemplatedParent}}"
 											HorizontalAlignment="Center"
 											VerticalAlignment="Center"
 											AutomationProperties.Name="{helpers:ResourceString Name=FileBrowserThumbnailIconColumnGrid/AutomationProperties/Name}"
@@ -149,7 +125,6 @@
 												Margin="2"
 												HorizontalAlignment="Center"
 												VerticalAlignment="Center"
-												x:Load="{x:Bind LoadFileIcon, Mode=OneWay}"
 												CornerRadius="{StaticResource DetailsLayoutThumbnailCornerRadius}">
 												<Image
 													x:Name="Picture"
@@ -174,9 +149,6 @@
 											x:Name="ItemName"
 											Grid.Column="1"
 											VerticalAlignment="Center"
-											FontWeight="{Binding (local:MindMapPanel.NameFontWeight), RelativeSource={RelativeSource Mode=TemplatedParent}}"
-											FontSize="{Binding (local:MindMapPanel.NameFontSize), RelativeSource={RelativeSource Mode=TemplatedParent}}"
-											Foreground="{Binding (local:MindMapPanel.NodeForeground), RelativeSource={RelativeSource Mode=TemplatedParent}}"
 											Text="{x:Bind Name, Mode=OneWay}"
 											TextTrimming="CharacterEllipsis"
 											TextWrapping="NoWrap" />
@@ -192,7 +164,6 @@
 											VerticalAlignment="Center"
 											x:Load="False"
 											BeforeTextChanging="ItemNameTextBox_BeforeTextChanging"
-											FontSize="{Binding (local:MindMapPanel.NameFontSize), RelativeSource={RelativeSource Mode=TemplatedParent}}"
 											TextAlignment="Left"
 											TextWrapping="NoWrap"
 											Visibility="Collapsed">
@@ -213,14 +184,12 @@
 											BorderThickness="1"
 											CornerRadius="9"
 											DoubleTapped="Chip_DoubleTapped"
-											Tapped="Chip_Tapped"
-											ToolTipService.ToolTip="{Binding (local:MindMapPanel.ChipToolTip), RelativeSource={RelativeSource Mode=TemplatedParent}}"
-											Visibility="{Binding (local:MindMapPanel.ChipText), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource EmptyObjectToObjectConverter}}">
+											Tapped="Chip_Tapped">
 											<TextBlock
+												x:Name="ChipTextBlock"
 												FontSize="11"
 												FontWeight="SemiBold"
-												Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-												Text="{Binding (local:MindMapPanel.ChipText), RelativeSource={RelativeSource Mode=TemplatedParent}}" />
+												Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 										</Border>
 
 										<!--  Handle  -->
@@ -235,23 +204,19 @@
 											CornerRadius="11"
 											DoubleTapped="ToggleHandle_DoubleTapped"
 											IsTabStop="False"
-											Tapped="ToggleHandle_Tapped"
-											ToolTipService.ToolTip="{Binding (local:MindMapPanel.HandleToolTip), RelativeSource={RelativeSource Mode=TemplatedParent}}"
-											Visibility="{Binding (local:MindMapPanel.HandleVisibility), RelativeSource={RelativeSource Mode=TemplatedParent}}">
+											Tapped="ToggleHandle_Tapped">
 											<Grid>
 												<!--  The chevron points right on a closed node and down on an open one  -->
-												<Grid Visibility="{Binding (local:MindMapPanel.IsHandleBusy), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource NegatedBoolToVisibilityConverter}}">
+												<Grid x:Name="HandleGlyphs">
 													<FontIcon
 														x:Name="HandleGlyph"
 														FontSize="10"
-														Glyph="&#xE76C;"
-														Visibility="{Binding (local:MindMapPanel.IsHandleOpen), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource NegatedBoolToVisibilityConverter}}" />
+														Glyph="&#xE76C;" />
 													<FontIcon
 														x:Name="HandleGlyphOpen"
 														FontSize="10"
 														Glyph="&#xE76C;"
-														RenderTransformOrigin="0.5,0.5"
-														Visibility="{Binding (local:MindMapPanel.IsHandleOpen), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource BoolToVisibilityConverter}}">
+														RenderTransformOrigin="0.5,0.5">
 														<FontIcon.RenderTransform>
 															<RotateTransform Angle="90" />
 														</FontIcon.RenderTransform>
@@ -259,10 +224,9 @@
 												</Grid>
 
 												<ProgressRing
+													x:Name="HandleBusy"
 													Width="12"
-													Height="12"
-													IsActive="{Binding (local:MindMapPanel.IsHandleBusy), RelativeSource={RelativeSource Mode=TemplatedParent}}"
-													Visibility="{Binding (local:MindMapPanel.IsHandleBusy), RelativeSource={RelativeSource Mode=TemplatedParent}, Converter={StaticResource BoolToVisibilityConverter}}" />
+													Height="12" />
 											</Grid>
 										</Button>
 									</Grid>
