@@ -5,7 +5,7 @@ namespace Files.App.Helpers
 {
 	/// <summary>
 	/// The mind map of one folder: which nodes are loaded and expanded, the order they are drawn
-	/// in, the per-folder file cap, collapsing and search. Every method that changes state
+	/// in, the per-folder file cap, collapsing and search. Every method that changes what is drawn
 	/// refreshes <see cref="Visible"/> before it returns.
 	/// </summary>
 	public sealed class MindMapTree
@@ -46,15 +46,15 @@ namespace Files.App.Helpers
 		/// </summary>
 		public void BeginLoad(MindMapNode folder)
 		{
+			// A folder that starts loading is drawn where it was: nothing Visible is made of changes
 			folder.IsLoading = true;
-
-			Refresh();
 		}
 
 		/// <summary>
-		/// Attaches the children of a folder in the given order. The folder keeps its expansion state.
+		/// Attaches the children of a folder in the given order. The folder keeps its expansion state
+		/// unless <paramref name="expand"/> asks for the expansion a freshly loaded folder gets.
 		/// </summary>
-		public void SetChildren(MindMapNode folder, IReadOnlyList<ListedItem> items)
+		public void SetChildren(MindMapNode folder, IReadOnlyList<ListedItem> items, bool expand = false)
 		{
 			var children = new List<MindMapNode>(items.Count);
 			var folderCount = 0;
@@ -71,6 +71,9 @@ namespace Files.App.Helpers
 			folder.FileCount = children.Count - folderCount;
 			folder.IsLoaded = true;
 			folder.IsLoading = false;
+
+			if (expand)
+				ExpandWithChildren(folder);
 
 			Refresh();
 		}

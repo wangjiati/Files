@@ -71,6 +71,16 @@ namespace Files.App.Views.Layouts
 		private IReadOnlyList<MindMapNode> searchHits = [];
 		private HashSet<MindMapNode> dimmed = [];
 
+		// The rows the list shows, in the order of the tree's visible nodes. The list is told what
+		// changed in them instead of being given a new source, which would rebuild every row.
+		private readonly ObservableCollection<ListedItem> rows = [];
+
+		// The sizes of the current zoom step, read once per redraw and not once per row
+		private MindMapZoomMetrics zoomMetrics = MindMapZoomMetrics.Get(MindMapZoomMetrics.DefaultLevel);
+
+		// The rows whose icons and properties were asked for: a redraw must not ask for them again
+		private readonly HashSet<ListedItem> requestedRowLoads = new(ReferenceEqualityComparer.Instance);
+
 		private readonly Brush rootBackgroundBrush;
 		private readonly Brush rootForegroundBrush;
 		private readonly Brush textBrush;
@@ -587,6 +597,9 @@ namespace Files.App.Views.Layouts
 			Tree = tree;
 			tree.SetChildren(tree.Root, OrderChildren(shellViewModel.FilesAndFolders.ToList()));
 
+			// The rows of the map before this one are gone with the tree
+			requestedRowLoads.Clear();
+
 			// The depth setting holds on entering the view
 			tree.CollapseDeeperThan(LayoutSettingsService.MindMapInitialDepth);
 
@@ -731,11 +744,8 @@ namespace Files.App.Views.Layouts
 					// A folder that was listed by hand in the meantime keeps what it shows now
 					if (!folder.IsLoaded)
 					{
-						tree.SetChildren(folder, OrderChildren(items));
-
 						// The depth went down while the folder loaded: it then stays collapsed
-						if (folder.Level < requestedDepth)
-							tree.ExpandAfterLoad(folder);
+						tree.SetChildren(folder, OrderChildren(items), expand: folder.Level < requestedDepth);
 					}
 
 					// The folders below it are listed next: a slow folder holds back its own branch only
@@ -945,8 +955,7 @@ namespace Files.App.Views.Layouts
 				if (token.IsCancellationRequested || session != generation)
 					return;
 
-				tree.SetChildren(node, OrderChildren(items));
-				tree.ExpandAfterLoad(node);
+				tree.SetChildren(node, OrderChildren(items), expand: true);
 				Redraw();
 			}
 			catch (OperationCanceledException)
@@ -1310,15 +1319,20 @@ namespace Files.App.Views.Layouts
 			}
 
 			panel.Tree = tree;
-			panel.Zoom = MindMapZoomMetrics.Get(LayoutSettingsService.MindMapZoomLevel);
+			zoomMetrics = MindMapZoomMetrics.Get(LayoutSettingsService.MindMapZoomLevel);
+			panel.Zoom = zoomMetrics;
 			panel.RootAtTop = true;
 
 			var items = tree.Visible.Select(node => node.Item).ToList();
 
+			if (!ReferenceEquals(FileList.ItemsSource, rows))
+			{
+				FileList.ItemsSource = rows;
+				ApplyRows(items);
+			}
 			// The rows can stay when they still show the same nodes, which is the case when handles
-			// started spinning or the zoom changed: replacing the source would recycle every
-			// container and queue every icon again for nothing
-			if (FileList.Items.Cast<object>().SequenceEqual(items))
+			// started spinning or the zoom changed: touching the list would queue every icon again for nothing
+			else if (!ApplyRows(items))
 			{
 				RefreshRowVisuals();
 				RedrawConnectors();
@@ -1326,35 +1340,39 @@ namespace Files.App.Views.Layouts
 				return;
 			}
 
-			// Replacing the source empties the selection: what is still drawn is selected again
-			var visibleItems = items.ToHashSet();
-			var selectedItems = SelectedItems.Where(item => item != tree.Root.Item && visibleItems.Contains(item)).ToList();
-
-			// The list is not listened to while it drops the selection, which comes back on the next
-			// line: the toolbar and the info pane would otherwise clear what is selected again right away
-			FileList.SelectionChanged -= FileList_SelectionChanged;
-			try
-			{
-				FileList.ItemsSource = items;
-			}
-			finally
-			{
-				FileList.SelectionChanged += FileList_SelectionChanged;
-			}
-
-			ItemManipulationModel.SetSelectedItems(selectedItems);
-
-			// The list said nothing about the selection it dropped, and a batch with nothing to add
-			// says nothing either: a selection that could not be put back still has to be cleared properly
-			if (selectedItems.Count == 0 && SelectedItems.Count > 0)
-				FileList_SelectionChanged(FileList, new SelectionChangedEventArgs(SelectedItems.Cast<object>().ToList(), []));
-
 			// The containers of the new rows are made by the layout, and their templates with them: run it now, so the rows are styled right away
 			FileList.UpdateLayout();
 			RefreshRowVisuals();
 			RedrawConnectors();
 
 			UpdateItemCount();
+		}
+
+		// Makes the rows show the given items in the given order and returns whether any row changed.
+		// The list is told only what changed: what both orders have at their start and at their end
+		// stays, and the middle is replaced. A new source would rebuild every row, which is what
+		// makes one folder opening take seconds on a map of hundreds of nodes.
+		private bool ApplyRows(List<ListedItem> items)
+		{
+			var start = 0;
+			while (start < rows.Count && start < items.Count && ReferenceEquals(rows[start], items[start]))
+				start++;
+
+			var end = 0;
+			while (end < rows.Count - start && end < items.Count - start &&
+				ReferenceEquals(rows[rows.Count - 1 - end], items[items.Count - 1 - end]))
+				end++;
+
+			if (start == rows.Count && start == items.Count)
+				return false;
+
+			for (var i = rows.Count - end - 1; i >= start; i--)
+				rows.RemoveAt(i);
+
+			for (var i = start; i < items.Count - end; i++)
+				rows.Insert(i, items[i]);
+
+			return true;
 		}
 
 		// Brings the rows that are drawn up to date with their nodes
@@ -1389,7 +1407,8 @@ namespace Files.App.Views.Layouts
 			{
 				var item = node.Item;
 
-				if (item.ItemPropertiesInitialized)
+				// A redraw comes again while a row still waits for its properties: asked for once is enough
+				if (item.ItemPropertiesInitialized || !requestedRowLoads.Add(item))
 					continue;
 
 				// Queued, never started here: loading reaches across processes
@@ -1400,7 +1419,16 @@ namespace Files.App.Views.Layouts
 						if (ParentShellPageInstance?.ShellViewModel != shellViewModel || Tree?.Find(item) is null)
 							return;
 
-						await shellViewModel.LoadExtendedItemPropertiesAsync(item);
+						try
+						{
+							await shellViewModel.LoadExtendedItemPropertiesAsync(item);
+						}
+						catch
+						{
+							// The next redraw asks again for a row that could not be loaded
+							requestedRowLoads.Remove(item);
+							throw;
+						}
 					}, App.Logger);
 				});
 			}
@@ -1441,7 +1469,7 @@ namespace Files.App.Views.Layouts
 			var tree = Tree;
 			var isRoot = node == tree?.Root;
 			var isFolder = node.IsFolder;
-			var zoom = MindMapZoomMetrics.Get(LayoutSettingsService.MindMapZoomLevel);
+			var zoom = zoomMetrics;
 
 			var border = isFolder ? folderBorderBrush : transparentBrush;
 
@@ -1451,6 +1479,21 @@ namespace Files.App.Views.Layouts
 			var elements = RowElementsOf(container, root);
 			var nameFontSize = zoom.FontSize + (isRoot ? 1 : 0);
 			var showChip = node.HiddenFileCount > 0 && !node.IsExpanded;
+			var style = new RowStyle(
+				isRoot, isFolder, border, dimmed.Contains(node), nameFontSize, zoom.IconSize,
+				showChip, node.HiddenFileCount, node.IsExpandable, node.IsLoading, node.IsExpanded, node.IsLoaded, node.Level);
+
+			// A redraw walks every row: only a row that looks different is touched, which keeps the rows
+			// the map did not change out of the next layout pass
+			if (elements.Style == style)
+				return;
+
+			// The width of a row is made of a part of its look: the panel measures it again when that
+			// part changed, which dimming a row or recoloring a branch does not
+			if (elements.Style is not { } previous || !previous.HasTheSameWidthAs(style))
+				MapPanel?.InvalidateNaturalWidth(container);
+
+			elements.Style = style;
 
 			root.Opacity = dimmed.Contains(node) ? DimmedNodeOpacity : 1d;
 
@@ -1479,7 +1522,15 @@ namespace Files.App.Views.Layouts
 			if (elements.Chip is { } chip)
 			{
 				chip.Visibility = showChip ? Visibility.Visible : Visibility.Collapsed;
-				ToolTipService.SetToolTip(chip, showChip ? Strings.MindMapMoreFiles.GetLocalizedFormatResource(node.HiddenFileCount) : null);
+
+				// A tooltip is made again for every row that is styled: it is only set when its text changed
+				var chipTip = showChip ? Strings.MindMapMoreFiles.GetLocalizedFormatResource(node.HiddenFileCount) : null;
+
+				if (elements.ChipTip != chipTip)
+				{
+					ToolTipService.SetToolTip(chip, chipTip);
+					elements.ChipTip = chipTip;
+				}
 			}
 
 			if (elements.ChipText is { } chipText)
@@ -1488,9 +1539,26 @@ namespace Files.App.Views.Layouts
 			if (elements.Handle is { } handle)
 			{
 				handle.Visibility = node.IsExpandable ? Visibility.Visible : Visibility.Collapsed;
-				ToolTipService.SetToolTip(handle, !node.IsLoaded
+
+				var handleTip = !node.IsLoaded
 					? Strings.MindMapOpenNextLevel.GetLocalizedFormatResource(node.Level + 1)
-					: node.IsExpanded ? Strings.MindMapCollapse.GetLocalizedResource() : Strings.MindMapExpand.GetLocalizedResource());
+					: node.IsExpanded ? Strings.MindMapCollapse.GetLocalizedResource() : Strings.MindMapExpand.GetLocalizedResource();
+
+				if (elements.HandleTip != handleTip)
+				{
+					ToolTipService.SetToolTip(handle, handleTip);
+					elements.HandleTip = handleTip;
+				}
+			}
+
+			// The ring is made for the rows that are loading and taken away from them again: a ring in
+			// every row of a large map costs more than the few rows that ever show one
+			if (node.IsLoading && elements.HandleBusy is null)
+				elements.HandleBusy = AddBusyRing(elements.HandleGlyphs?.Parent as Grid);
+			else if (!node.IsLoading && elements.HandleBusy is { } done)
+			{
+				(done.Parent as Grid)?.Children.Remove(done);
+				elements.HandleBusy = null;
 			}
 
 			// The chevron points right on a closed node and down on an open one; a node that is loading shows a ring instead
@@ -1533,50 +1601,63 @@ namespace Files.App.Views.Layouts
 			if (FileList.ItemsPanelRoot is not MindMapPanel { LayoutResult: { } layout } || Tree is not { } tree)
 				return;
 
-			mapOrigin = MapOrigin(layout);
+			mapOrigin = MapOrigin();
 			SyncConnectorLayer();
+
+			// One path per brush and not one per edge: a map of hundreds of nodes then holds a handful
+			// of shapes, which is what it costs to make them and to draw them again
+			var figuresByBrush = new Dictionary<Brush, PathFigureCollection>();
 
 			foreach (var edge in layout.Edges)
 			{
+				var brush = ConnectorBrushOf(tree, edge.Child);
+
+				if (!figuresByBrush.TryGetValue(brush, out var figures))
+				{
+					figures = new PathFigureCollection();
+					figuresByBrush[brush] = figures;
+				}
+
 				var middleX = (edge.X1 + edge.X2) / 2;
-				var figure = new PathFigure
+				figures.Add(new PathFigure
 				{
 					StartPoint = new Point(edge.X1, edge.Y1),
 					Segments = [new BezierSegment { Point1 = new Point(middleX, edge.Y1), Point2 = new Point(middleX, edge.Y2), Point3 = new Point(edge.X2, edge.Y2) }],
-				};
+				});
+			}
 
+			foreach (var (brush, figures) in figuresByBrush)
+			{
 				ConnectorLayer.Children.Add(new Path
 				{
-					Data = new PathGeometry { Figures = [figure] },
-					Stroke = ConnectorBrushOf(tree, edge.Child),
+					Data = new PathGeometry { Figures = figures },
+					Stroke = brush,
 					StrokeThickness = 1.5,
 					IsHitTestVisible = false,
 				});
 			}
 		}
 
-		// The map's origin in the view when nothing is scrolled, taken from where the first row lies.
-		// The rows can sit somewhere else, for one when the map is narrower than the view. The row is
-		// measured against the root grid, which has no transform of its own: measuring against the
-		// edge layer would feed its own offset back into this value.
-		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
-		private Point MapOrigin(MindMapLayoutResult layout)
+		// The map's origin in the view when nothing is scrolled, taken from where the panel that places
+		// the rows lies. The panel can sit somewhere else, for one when the map is narrower than the
+		// view. It is measured against the root grid, which has no transform of its own: measuring
+		// against the edge layer would feed its own offset back into this value.
+		private Point MapOrigin()
 		{
-			if (layout.Nodes.Count == 0 || FileList.ContainerFromIndex(0) is not ListViewItem first)
+			if (FileList.ItemsPanelRoot is not MindMapPanel panel)
 				return new Point(0, 0);
 
 			try
 			{
-				var node = layout.Nodes[0];
-				var point = first.TransformToVisual(RootGrid).TransformPoint(new Point(0, 0));
+				var point = panel.TransformToVisual(RootGrid).TransformPoint(new Point(0, 0));
 
 				return new Point(
-					point.X + (ContentScroller?.HorizontalOffset ?? 0) - node.X,
-					point.Y + (ContentScroller?.VerticalOffset ?? 0) - node.Y);
+					point.X + (ContentScroller?.HorizontalOffset ?? 0),
+					point.Y + (ContentScroller?.VerticalOffset ?? 0));
 			}
 			catch (InvalidOperationException)
 			{
-				// The row is not in the tree yet: the edges follow with the next layout
+				// The panel is not in the tree yet: the edges follow with the next layout
 				return new Point(0, 0);
 			}
 		}
@@ -1639,7 +1720,9 @@ namespace Files.App.Views.Layouts
 
 		// The layer shows the part of the map that the scroll viewer shows
 		private void OnScrollerViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
-			=> SyncConnectorLayer();
+		{
+			SyncConnectorLayer();
+		}
 
 		private void SyncConnectorLayer()
 		{
@@ -1672,7 +1755,56 @@ namespace Files.App.Views.Layouts
 			public Grid? HandleGlyphs { get; } = root.FindDescendant<Grid>(x => x.Name == "HandleGlyphs");
 			public FontIcon? HandleGlyph { get; } = root.FindDescendant<FontIcon>(x => x.Name == "HandleGlyph");
 			public FontIcon? HandleGlyphOpen { get; } = root.FindDescendant<FontIcon>(x => x.Name == "HandleGlyphOpen");
-			public ProgressRing? HandleBusy { get; } = root.FindDescendant<ProgressRing>(x => x.Name == "HandleBusy");
+
+			// The template carries no ring: it is made for a row that is loading and taken away again
+			public ProgressRing? HandleBusy { get; set; }
+
+			// What the row was last styled with, or null while it has not been styled yet
+			public RowStyle? Style { get; set; }
+
+			// The tooltips the row was last given
+			public string? ChipTip { get; set; }
+			public string? HandleTip { get; set; }
+		}
+
+		// Everything the look of a row is made of. Two rows that agree on all of it look the same.
+		private readonly record struct RowStyle(
+			bool IsRoot,
+			bool IsFolder,
+			Brush Border,
+			bool Dimmed,
+			double NameFontSize,
+			double IconSize,
+			bool ShowChip,
+			int HiddenFileCount,
+			bool IsExpandable,
+			bool IsLoading,
+			bool IsExpanded,
+			bool IsLoaded,
+			int Level)
+		{
+			// Whether a row of this look is as wide as a row of the other look
+			public bool HasTheSameWidthAs(RowStyle other)
+				=> IsRoot == other.IsRoot &&
+					IsFolder == other.IsFolder &&
+					NameFontSize == other.NameFontSize &&
+					IconSize == other.IconSize &&
+					ShowChip == other.ShowChip &&
+					HiddenFileCount == other.HiddenFileCount &&
+					IsExpandable == other.IsExpandable;
+		}
+
+		// The panel that places the rows, when the list has made it
+		private MindMapPanel? MapPanel => FileList.ItemsPanelRoot as MindMapPanel;
+
+		// The ring a row shows while its folder is being listed, made for the row that needs it
+		private static ProgressRing AddBusyRing(Grid? host)
+		{
+			var ring = new ProgressRing { Width = 12, Height = 12, IsActive = true };
+
+			host?.Children.Add(ring);
+
+			return ring;
 		}
 
 		// The rename of an item below the root is not seen by the shell, which lists the root only:

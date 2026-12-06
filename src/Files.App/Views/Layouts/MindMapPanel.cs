@@ -85,6 +85,17 @@ namespace Files.App.Views.Layouts
 		// The item each row showed when the panel last saw it
 		private readonly ConditionalWeakTable<DependencyObject, SeenItem> seenItems = new();
 
+		// The natural width of a row with what it was measured for: a row is measured again only when
+		// one of these differs, which keeps a pass over a large map from measuring every row twice
+		private readonly ConditionalWeakTable<DependencyObject, NaturalWidth> naturalWidths = new();
+
+		/// <summary>
+		/// Drops the natural width kept for a row, so that the next pass measures it again. The page
+		/// calls this for a row whose look changed, which is what the width of a row is made of.
+		/// </summary>
+		public void InvalidateNaturalWidth(DependencyObject row)
+			=> naturalWidths.Remove(row);
+
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
 		protected override Size MeasureOverride(Size availableSize)
 		{
@@ -101,16 +112,37 @@ namespace Files.App.Views.Layouts
 			if (ChildrenShowTree(tree))
 			{
 				// Two passes: the natural widths set the columns, then every row is measured to its column width
-				var naturalWidths = new double[Children.Count];
+				var widths = new double[Children.Count];
 				var naturalSize = new Size(double.PositiveInfinity, zoom.NodeHeight);
+				var visible = tree.Visible;
 
 				for (var i = 0; i < Children.Count; i++)
 				{
+					var node = visible[i];
+					var showChip = node.HiddenFileCount > 0 && !node.IsExpanded;
+
+					// A row that shows the same item with the same look is as wide as it was
+					if (naturalWidths.TryGetValue(Children[i], out var kept) &&
+						ReferenceEquals(kept.Item, node.Item) &&
+						kept.ShowChip == showChip &&
+						kept.IsExpandable == node.IsExpandable &&
+						kept.FontSize == zoom.FontSize &&
+						kept.IconSize == zoom.IconSize)
+					{
+						widths[i] = kept.Width;
+						continue;
+					}
+
 					Children[i].Measure(naturalSize);
-					naturalWidths[i] = Children[i].DesiredSize.Width;
+					widths[i] = Children[i].DesiredSize.Width;
+
+					if (kept is null)
+						naturalWidths.Add(Children[i], new NaturalWidth(node.Item, showChip, node.IsExpandable, zoom.FontSize, zoom.IconSize, widths[i]));
+					else
+						kept.Update(node.Item, showChip, node.IsExpandable, zoom.FontSize, zoom.IconSize, widths[i]);
 				}
 
-				layout = MindMapLayout.Arrange(tree, node => naturalWidths[node.Index], zoom, RootAtTop);
+				layout = MindMapLayout.Arrange(tree, node => widths[node.Index], zoom, RootAtTop);
 
 				// The rows are only told when their places changed: a redraw for every measure would never let the layout settle
 				if (LayoutResult is null || !LayoutResult.Nodes.SequenceEqual(layout.Nodes))
@@ -221,6 +253,28 @@ namespace Files.App.Views.Layouts
 		private sealed class SeenItem
 		{
 			public object? Item { get; set; }
+		}
+
+		// What a row's natural width was measured for: the item it shows and the parts of its look
+		// that make it wider or narrower
+		private sealed class NaturalWidth(object? item, bool showChip, bool isExpandable, double fontSize, double iconSize, double width)
+		{
+			public object? Item { get; private set; } = item;
+			public bool ShowChip { get; private set; } = showChip;
+			public bool IsExpandable { get; private set; } = isExpandable;
+			public double FontSize { get; private set; } = fontSize;
+			public double IconSize { get; private set; } = iconSize;
+			public double Width { get; private set; } = width;
+
+			public void Update(object? item, bool showChip, bool isExpandable, double fontSize, double iconSize, double width)
+			{
+				Item = item;
+				ShowChip = showChip;
+				IsExpandable = isExpandable;
+				FontSize = fontSize;
+				IconSize = iconSize;
+				Width = width;
+			}
 		}
 	}
 }

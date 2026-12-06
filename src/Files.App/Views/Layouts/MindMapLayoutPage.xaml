@@ -223,10 +223,7 @@
 													</FontIcon>
 												</Grid>
 
-												<ProgressRing
-													x:Name="HandleBusy"
-													Width="12"
-													Height="12" />
+												<!--  A ring takes the place of the chevron while the folder is listed: the page adds it for the rows that are loading  -->
 											</Grid>
 										</Button>
 									</Grid>
