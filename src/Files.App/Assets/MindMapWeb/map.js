@@ -357,7 +357,6 @@
     state.mapHeight = message.height;
     state.nodes = message.nodes;
     state.byId = new Map(message.nodes.map((node) => [node.id, node]));
-    post({ type: 'log', text: 'map of ' + message.nodes.length + ' nodes, ' + Math.round(message.width) + 'x' + Math.round(message.height) });
     buildGrid();
     clampView();
     draw();
@@ -632,7 +631,6 @@
   });
 
   resize();
-  post({ type: 'log', text: 'loaded, ' + state.size.w + 'x' + state.size.h });
   post({ type: 'ready' });
   state.ready = true;
 })();
