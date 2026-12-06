@@ -97,7 +97,7 @@ namespace Files.App.Views
 		{
 			try
 			{
-				await BlogPostWebView.EnsureCoreWebView2Async(await WebViewEnvironment.GetAsync());
+				await WebViewEnvironment.EnsureAsync(BlogPostWebView);
 				BlogPostWebView.Source = new Uri(ViewModel.BlogPostUrl);
 			}
 			catch (Exception ex)

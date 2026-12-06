@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using System.IO;
 using Windows.Storage;
@@ -18,12 +19,14 @@ namespace Files.App.Helpers
 		// The folder WebView2 creates on its own when no environment is specified
 		private const string DefaultUserDataFolderName = "EBWebView";
 
-		private static Task<CoreWebView2Environment>? _environment;
+		private static Task<CoreWebView2Environment?>? _environment;
 
 		/// <summary>
-		/// Gets the environment, which keeps the browser profile in the temporary folder of the app and doesn't download optional browser components.
+		/// Gets the environment, which keeps the browser profile in the temporary folder of the app and
+		/// doesn't download optional browser components. A build without package identity has no such
+		/// folder: the environment is null then, and a view takes the profile WebView2 picks for it.
 		/// </summary>
-		public static Task<CoreWebView2Environment> GetAsync()
+		public static Task<CoreWebView2Environment?> GetAsync()
 		{
 			var environment = _environment;
 			if (environment is null or { IsFaulted: true })
@@ -32,7 +35,18 @@ namespace Files.App.Helpers
 			return environment;
 		}
 
-		private static async Task<CoreWebView2Environment> CreateAsync()
+		/// <summary>
+		/// Creates the core of a web view with the environment of the app, or with the default one.
+		/// </summary>
+		public static async Task EnsureAsync(WebView2 view)
+		{
+			if (await GetAsync() is { } environment)
+				await view.EnsureCoreWebView2Async(environment);
+			else
+				await view.EnsureCoreWebView2Async();
+		}
+
+		private static async Task<CoreWebView2Environment?> CreateAsync()
 		{
 			string userDataFolder;
 
@@ -49,8 +63,8 @@ namespace Files.App.Helpers
 			}
 			catch (InvalidOperationException)
 			{
-				// A build without package identity has no application data: the profile goes next to the app's own files
-				userDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Files", UserDataFolderName);
+				// A build without package identity has no application data
+				return null;
 			}
 
 			var options = new CoreWebView2EnvironmentOptions() { AdditionalBrowserArguments = "--disable-component-update" };

@@ -162,7 +162,7 @@ namespace Files.App.Views.Layouts
 		{
 			try
 			{
-				await View.EnsureCoreWebView2Async(await WebViewEnvironment.GetAsync());
+				await WebViewEnvironment.EnsureAsync(View);
 			}
 			catch (Exception ex)
 			{
