@@ -42,10 +42,10 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
-		public void MindMapInitialDepth_DefaultsToFour_AndIsClampedToOneThroughSixteen()
+		public void MindMapInitialDepth_DefaultsToThree_AndIsClampedToOneThroughSixteen()
 		{
 			var settings = LoadSettings();
-			Assert.AreEqual(4, settings.MindMapInitialDepth);
+			Assert.AreEqual(3, settings.MindMapInitialDepth);
 
 			settings.MindMapInitialDepth = 99;
 			Assert.AreEqual(16, settings.MindMapInitialDepth);

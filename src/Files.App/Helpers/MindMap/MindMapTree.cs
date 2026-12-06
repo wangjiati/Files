@@ -11,7 +11,7 @@ namespace Files.App.Helpers
 	public sealed class MindMapTree
 	{
 		public const int MaxLevel = 16;
-		public const int DefaultInitialDepth = 4;
+		public const int DefaultInitialDepth = 3;
 		public const int DefaultFileCap = 8;
 		public const int MaxAutoLoadPerLevel = 200;
 
