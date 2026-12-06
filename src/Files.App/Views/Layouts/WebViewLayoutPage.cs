@@ -163,34 +163,47 @@ namespace Files.App.Views.Layouts
 			try
 			{
 				await WebViewEnvironment.EnsureAsync(View);
+
+				if (View.CoreWebView2 is not { } core)
+					throw new InvalidOperationException("The web view has no core.");
+
+				core.Settings.AreDefaultContextMenusEnabled = false;
+				core.Settings.AreDevToolsEnabled = false;
+				core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+				core.Settings.IsSwipeNavigationEnabled = false;
+				core.Profile.PreferredColorScheme = (CoreWebView2PreferredColorScheme)RootAppElement.RequestedTheme;
+				core.SetVirtualHostNameToFolderMapping(AssetHostName, AssetFolder, CoreWebView2HostResourceAccessKind.Allow);
+				core.WebMessageReceived += OnWebMessageReceived;
+				core.Navigate(AssetPage);
+
+				View.DragStarting += OnViewDragStarting;
+				View.AllowDrop = true;
+
+				isViewReady = true;
+				OnViewReady();
 			}
 			catch (Exception ex)
 			{
+				// A page that cannot draw says so: nothing here may take the window down
 				App.Logger.LogWarning(ex, "The web view of the layout page could not be created.");
+				Trace("the web view could not be created", ex);
 				OnViewUnavailable(ex);
-				return;
 			}
+		}
 
-			if (View.CoreWebView2 is not { } core)
+		// What the page and its scripts did, for a session that cannot be watched
+		private static void Trace(string message, Exception? error = null)
+		{
+			try
 			{
-				OnViewUnavailable(new InvalidOperationException("The web view has no core."));
-				return;
+				SystemIO.File.AppendAllText(
+					SystemIO.Path.Combine(AppContext.BaseDirectory, "mindmap-webview.log"),
+					$"{DateTime.Now:HH:mm:ss} {message} {error}{Environment.NewLine}");
 			}
-
-			core.Settings.AreDefaultContextMenusEnabled = false;
-			core.Settings.AreDevToolsEnabled = false;
-			core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-			core.Settings.IsSwipeNavigationEnabled = false;
-			core.Profile.PreferredColorScheme = (CoreWebView2PreferredColorScheme)RootAppElement.RequestedTheme;
-			core.SetVirtualHostNameToFolderMapping(AssetHostName, AssetFolder, CoreWebView2HostResourceAccessKind.Allow);
-			core.WebMessageReceived += OnWebMessageReceived;
-			core.Navigate(AssetPage);
-
-			View.DragStarting += OnViewDragStarting;
-			View.AllowDrop = true;
-
-			isViewReady = true;
-			OnViewReady();
+			catch (Exception)
+			{
+				// A trace that cannot be written is not worth a failure of its own
+			}
 		}
 
 		/// <summary>
@@ -245,6 +258,10 @@ namespace Files.App.Views.Layouts
 
 			switch (type.GetString())
 			{
+				case "log":
+					Trace("the page says: " + (message.TryGetProperty("text", out var text) ? text.GetString() : string.Empty));
+					break;
+
 				case "contextmenu":
 					{
 						var point = ReadPoint(message);
