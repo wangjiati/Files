@@ -464,6 +464,16 @@ namespace Files.App.Views.Layouts
 		protected virtual Task OnItemsDroppedAsync(string destination)
 			=> Task.CompletedTask;
 
+		// Hooks the drag events of an element whose dragged-over item the page resolves itself, which
+		// the rows of a list get from their container
+		protected void InitializeDragTarget(UIElement element)
+		{
+			element.AllowDrop = true;
+			element.AddHandler(UIElement.DragOverEvent, Item_DragOverEventHandler, true);
+			element.DragLeave += Item_DragLeave;
+			element.Drop += Item_Drop;
+		}
+
 		protected virtual void BaseFolderSettings_LayoutModeChangeRequested(object? sender, LayoutModeEventArgs e)
 		{
 			if (ParentShellPageInstance is { SlimContentPage: not null } parentShellPage)

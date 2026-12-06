@@ -47,8 +47,9 @@ namespace Files.App.Views.Layouts
 		private IReadOnlyList<MindMapNode> searchHits = [];
 		private HashSet<MindMapNode> dimmed = [];
 
-		// The nodes of the map that was sent last, which the numbers of the messages refer to
+		// The nodes of the map that was sent last, which the numbers of the messages refer to, and where they were put
 		private IReadOnlyList<MindMapNode> sentNodes = [];
+		private MindMapLayoutResult? sentLayout;
 
 		// Where the map is scrolled to and how large the view is, which the page reports
 		private Point viewOffset;
@@ -207,7 +208,37 @@ namespace Files.App.Views.Layouts
 
 		protected override void OnViewReady()
 		{
+			// A drop goes into the folder node under the pointer, or into the open folder when there is none
+			InitializeDragTarget(MapView);
+			MapView.DragOver += ItemsLayout_DragOver;
+			MapView.Drop += ItemsLayout_Drop;
+
 			RenderMap();
+		}
+
+		// The item a drag is over: the node under the pointer of the map, when a drop can go into it
+		protected override ListedItem? ResolveDragTarget(object sender, DragEventArgs e)
+		{
+			if (sender != MapView || sentLayout is null)
+				return null;
+
+			var position = e.GetPosition(MapView);
+			var map = new Point(position.X + viewOffset.X, position.Y + viewOffset.Y);
+
+			foreach (var place in sentLayout.Nodes)
+			{
+				if (map.X < place.X || map.X > place.X + place.Width || map.Y < place.Y || map.Y > place.Y + place.Height)
+					continue;
+
+				var item = place.Node.Item;
+
+				// Only what a drop can go into takes one: a folder, an executable or a script
+				return (item.PrimaryItemAttribute == StorageItemTypes.Folder && !StorageTrashBinService.IsUnderTrashBin(item.ItemPath)) || item.IsExecutable || item.IsScriptFile
+					? item
+					: null;
+			}
+
+			return null;
 		}
 
 		protected override void OnViewUnavailable(Exception error)
@@ -485,9 +516,56 @@ namespace Files.App.Views.Layouts
 
 				default:
 					if (!shift && !menu && GetDirection(key) is { } direction && IsMapDirectionKey(direction))
+					{
 						await NavigateAsync(direction);
+						break;
+					}
+
+					// Every other key is a shortcut of the shell: the command it is bound to runs on what is selected
+					if (GetKeys(message) is { } keys)
+					{
+						var modifiers = (ctrl ? KeyModifiers.Ctrl : KeyModifiers.None)
+							| (menu ? KeyModifiers.Alt : KeyModifiers.None)
+							| (shift ? KeyModifiers.Shift : KeyModifiers.None);
+
+						await Ioc.Default.GetRequiredService<ICommandManager>()[new HotKey(keys, modifiers)].ExecuteAsync();
+					}
 					break;
 			}
+		}
+
+		// The key of a message, which the page sends as the code of the key it is
+		private static Keys? GetKeys(JsonElement message)
+		{
+			if (!message.TryGetProperty("code", out var element) || element.GetString() is not { } code)
+				return null;
+
+			if (code.Length == 4 && code.StartsWith("Key", StringComparison.Ordinal) && Enum.TryParse<Keys>(code[3..], out var letter))
+				return letter;
+
+			if (code.Length == 6 && code.StartsWith("Digit", StringComparison.Ordinal) && Enum.TryParse<Keys>("Number" + code[5..], out var digit))
+				return digit;
+
+			return code switch
+			{
+				"Delete" => Keys.Delete,
+				"Backspace" => Keys.Back,
+				"Enter" or "NumpadEnter" => Keys.Enter,
+				"Escape" => Keys.Escape,
+				"Tab" => Keys.Tab,
+				"Space" => Keys.Space,
+				"Insert" => Keys.Insert,
+				"Home" => Keys.Home,
+				"End" => Keys.End,
+				"PageUp" => Keys.PageUp,
+				"PageDown" => Keys.PageDown,
+				"ArrowLeft" => Keys.Left,
+				"ArrowRight" => Keys.Right,
+				"ArrowUp" => Keys.Up,
+				"ArrowDown" => Keys.Down,
+				_ when code.StartsWith("F", StringComparison.Ordinal) && Enum.TryParse<Keys>(code, out var function) => function,
+				_ => null,
+			};
 		}
 
 		private static MindMapDirection? GetDirection(string? key) => key switch
@@ -1245,6 +1323,7 @@ namespace Files.App.Views.Layouts
 
 			var layout = MindMapLayout.Arrange(tree, NaturalWidth, zoomMetrics, rootAtTop: true);
 			sentNodes = tree.Visible;
+			sentLayout = layout;
 
 			var selected = Selection.ToHashSet();
 			var nodes = new object[layout.Nodes.Count];
