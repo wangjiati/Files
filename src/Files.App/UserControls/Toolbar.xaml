@@ -393,6 +393,12 @@
 						x:Name="LayoutFlyout"
 						contract8Present:ShouldConstrainToRootBounds="False"
 						Placement="Bottom">
+						<Flyout.FlyoutPresenterStyle>
+							<!--  Six layout buttons are wider than the theme's maximum flyout width  -->
+							<Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
+								<Setter Property="MaxWidth" Value="600" />
+							</Style>
+						</Flyout.FlyoutPresenterStyle>
 						<StackPanel Spacing="12">
 
 							<!--  Header  -->
