@@ -118,7 +118,7 @@ namespace Files.App.ViewModels.UserControls
 		public bool IsDetailsLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.DetailsView;
 		public bool IsListLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.ListView;
 		public bool IsMindMapLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.MindMapView;
-		public string MindMapZoomPercent => $"{MindMapZoomMetrics.Get(UserSettingsService.LayoutSettingsService.MindMapZoomLevel).Percent}%";
+		public string MindMapZoomPercent => $"{Math.Round(UserSettingsService.LayoutSettingsService.MindMapZoomPercent)}%";
 		public bool IsLayoutSizeCompact =>
 			(IsDetailsLayout && UserSettingsService.LayoutSettingsService.DetailsViewSize == DetailsViewSizeKind.Compact) ||
 			(IsListLayout && UserSettingsService.LayoutSettingsService.ListViewSize == ListViewSizeKind.Compact) ||
@@ -451,7 +451,7 @@ namespace Files.App.ViewModels.UserControls
 				case nameof(UserSettingsService.LayoutSettingsService.ColumnsViewSize):
 				case nameof(UserSettingsService.LayoutSettingsService.CardsViewSize):
 				case nameof(UserSettingsService.LayoutSettingsService.GridViewSize):
-				case nameof(UserSettingsService.LayoutSettingsService.MindMapZoomLevel):
+				case nameof(UserSettingsService.LayoutSettingsService.MindMapZoomPercent):
 					OnPropertyChanged(nameof(IsLayoutSizeCompact));
 					OnPropertyChanged(nameof(IsLayoutSizeSmall));
 					OnPropertyChanged(nameof(IsLayoutSizeMedium));

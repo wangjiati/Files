@@ -361,15 +361,15 @@ namespace Files.App.Services.Settings
 			set => Set(Math.Clamp(value, 1, MindMapTree.MaxLevel));
 		}
 
-		public MindMapZoomLevel MindMapZoomLevel
+		public double MindMapZoomPercent
 		{
-			get => (MindMapZoomLevel)Math.Clamp(Get((long)MindMapZoomMetrics.DefaultLevel), (long)MindMapZoomLevel.Compact75, (long)MindMapZoomLevel.Relaxed130);
-			set => Set((long)Math.Clamp((long)value, (long)MindMapZoomLevel.Compact75, (long)MindMapZoomLevel.Relaxed130));
+			get => Math.Clamp(Get(MindMapZoomMetrics.DefaultPercent), MindMapZoomMetrics.MinPercent, MindMapZoomMetrics.MaxPercent);
+			set => Set(Math.Clamp(value, MindMapZoomMetrics.MinPercent, MindMapZoomMetrics.MaxPercent));
 		}
 
 		public bool MindMapBranchColors
 		{
-			get => Get(false);
+			get => Get(true);
 			set => Set(value);
 		}
 

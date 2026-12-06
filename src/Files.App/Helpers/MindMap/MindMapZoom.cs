@@ -4,19 +4,8 @@
 namespace Files.App.Helpers
 {
 	/// <summary>
-	/// The five size steps of the mind map, like the size slider of the other layouts.
-	/// </summary>
-	public enum MindMapZoomLevel
-	{
-		Compact75 = 0,
-		Small90 = 1,
-		Normal100 = 2,
-		Large115 = 3,
-		Relaxed130 = 4,
-	}
-
-	/// <summary>
-	/// The sizes of one zoom step. Nodes are between <see cref="MinColumnWidth"/> and
+	/// The sizes of the mind map at its natural size. The zoom of the map scales what is drawn, so that
+	/// the layout is always made at these sizes. Nodes are between <see cref="MinColumnWidth"/> and
 	/// <see cref="MaxColumnWidth"/> wide, and a column starts <see cref="ColumnGap"/> after the
 	/// widest node of the level before it.
 	/// </summary>
@@ -24,19 +13,58 @@ namespace Files.App.Helpers
 		int Percent, double RowHeight, double NodeHeight, double FontSize, double IconSize,
 		double ColumnGap, double Padding, double MinColumnWidth, double MaxColumnWidth)
 	{
-		public const MindMapZoomLevel DefaultLevel = MindMapZoomLevel.Normal100;
+		/// <summary>
+		/// The smallest zoom of the map, in percent.
+		/// </summary>
+		public const double MinPercent = 10;
 
 		/// <summary>
-		/// The metrics of a step. A value outside the five steps is the default step.
+		/// The largest zoom of the map, in percent.
 		/// </summary>
-		public static MindMapZoomMetrics Get(MindMapZoomLevel level) => level switch
+		public const double MaxPercent = 1000;
+
+		/// <summary>
+		/// The zoom of a map nobody chose one for, in percent.
+		/// </summary>
+		public const double DefaultPercent = 100;
+
+		// The zooms a step lands on. They are about a quarter apart, and the natural size is one of them, so
+		// that it can always be reached again
+		private static readonly double[] Steps =
+		[
+			10, 15, 20, 25, 33, 40, 50, 60, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500, 600, 750, 1000,
+		];
+
+		/// <summary>
+		/// The metrics of the natural size.
+		/// </summary>
+		public static MindMapZoomMetrics Natural { get; } = new(100, 32, 28, 14, 16, 56, 24, 64, 240);
+
+		/// <summary>
+		/// The zoom one step away from a zoom, in percent. A zoom that is not one of the steps goes to the
+		/// nearest step in the direction it is asked to go.
+		/// </summary>
+		public static double Step(double percent, int direction)
 		{
-			MindMapZoomLevel.Compact75 => new(75, 24, 22, 12, 14, 44, 16, 55, 206),
-			MindMapZoomLevel.Small90 => new(90, 28, 25, 13, 15, 50, 20, 59, 223),
-			MindMapZoomLevel.Normal100 => new(100, 32, 28, 14, 16, 56, 24, 64, 240),
-			MindMapZoomLevel.Large115 => new(115, 36, 31, 15, 17, 62, 28, 69, 257),
-			MindMapZoomLevel.Relaxed130 => new(130, 40, 34, 16, 18, 68, 32, 73, 274),
-			_ => Get(DefaultLevel),
-		};
+			if (direction > 0)
+			{
+				foreach (var step in Steps)
+					if (step > percent + 0.5)
+						return step;
+
+				return MaxPercent;
+			}
+
+			if (direction < 0)
+			{
+				for (var index = Steps.Length - 1; index >= 0; index--)
+					if (Steps[index] < percent - 0.5)
+						return Steps[index];
+
+				return MinPercent;
+			}
+
+			return Math.Clamp(percent, MinPercent, MaxPercent);
+		}
 	}
 }

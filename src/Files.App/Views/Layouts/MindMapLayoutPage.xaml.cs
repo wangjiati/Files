@@ -58,8 +58,8 @@ namespace Files.App.Views.Layouts
 		// The node a plain click selected last, which a shift click takes its range from
 		private MindMapNode? anchorNode;
 
-		// The sizes of the current zoom step
-		private MindMapZoomMetrics zoomMetrics = MindMapZoomMetrics.Get(MindMapZoomMetrics.DefaultLevel);
+		// The sizes the map is laid out at: the zoom scales what the page draws, not the layout
+		private static readonly MindMapZoomMetrics zoomMetrics = MindMapZoomMetrics.Natural;
 
 		// The width of a name at a size, which every layout asks for again
 		private readonly Dictionary<(string Text, int Weight, double Size), double> nameWidths = [];
@@ -222,8 +222,10 @@ namespace Files.App.Views.Layouts
 			if (sender != MapView || sentLayout is null)
 				return null;
 
+			// The page draws the map scaled, so a point of the view is a point of the map divided by the scale
+			var scale = LayoutSettingsService.MindMapZoomPercent / 100;
 			var position = e.GetPosition(MapView);
-			var map = new Point(position.X + viewOffset.X, position.Y + viewOffset.Y);
+			var map = new Point(position.X / scale + viewOffset.X, position.Y / scale + viewOffset.Y);
 
 			foreach (var place in sentLayout.Nodes)
 			{
@@ -463,12 +465,11 @@ namespace Files.App.Views.Layouts
 		private void OnZoom(JsonElement message)
 		{
 			var delta = message.TryGetProperty("delta", out var element) ? element.GetInt32() : 0;
-			var level = (int)LayoutSettingsService.MindMapZoomLevel + delta;
 
-			if (level < 0 || level > (int)MindMapZoomLevel.Relaxed130)
+			if (delta == 0)
 				return;
 
-			LayoutSettingsService.MindMapZoomLevel = (MindMapZoomLevel)level;
+			LayoutSettingsService.MindMapZoomPercent = MindMapZoomMetrics.Step(LayoutSettingsService.MindMapZoomPercent, delta);
 		}
 
 		private async void OnKey(JsonElement message)
@@ -669,9 +670,10 @@ namespace Files.App.Views.Layouts
 					_ = LogFailureAsync(ExpandAllAsync());
 				}
 			}
-			else if (e.PropertyName == nameof(ILayoutSettingsService.MindMapZoomLevel))
+			else if (e.PropertyName == nameof(ILayoutSettingsService.MindMapZoomPercent))
 			{
-				RenderMap();
+				// The layout does not change with the zoom: the page scales what it draws
+				Send(new ZoomMessage("zoom", LayoutSettingsService.MindMapZoomPercent), WebViewMessageContext.Default.ZoomMessage);
 
 				// Brings the first selected node back into view
 				if (Selection.FirstOrDefault() is { } first)
@@ -1313,14 +1315,6 @@ namespace Files.App.Views.Layouts
 				dimmed = tree.Visible.Where(node => !hits.Contains(node)).ToHashSet();
 			}
 
-			var level = LayoutSettingsService.MindMapZoomLevel;
-
-			if (MindMapZoomMetrics.Get(level) != zoomMetrics)
-			{
-				zoomMetrics = MindMapZoomMetrics.Get(level);
-				nameWidths.Clear();
-			}
-
 			var layout = MindMapLayout.Arrange(tree, NaturalWidth, zoomMetrics, rootAtTop: true);
 			sentNodes = tree.Visible;
 			sentLayout = layout;
@@ -1332,7 +1326,8 @@ namespace Files.App.Views.Layouts
 				nodes[i] = BuildNode(layout.Nodes[i], selected);
 
 			var metrics = new MapMetrics(zoomMetrics.FontSize, zoomMetrics.IconSize, zoomMetrics.NodeHeight, zoomMetrics.RowHeight);
-			Send(new MapMessage("map", layout.Width, layout.Height, metrics, FontFamily, ThemePayload(), nodes), WebViewMessageContext.Default.MapMessage);
+			var zoom = LayoutSettingsService.MindMapZoomPercent;
+			Send(new MapMessage("map", layout.Width, layout.Height, zoom, metrics, FontFamily, ThemePayload(), nodes), WebViewMessageContext.Default.MapMessage);
 
 			UpdateItemCount();
 			EnqueueIconLoads();

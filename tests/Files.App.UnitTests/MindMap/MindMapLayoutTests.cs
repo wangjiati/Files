@@ -41,26 +41,34 @@ namespace Files.App.UnitTests.MindMap
 			return tree;
 		}
 
-		private static MindMapZoomMetrics Zoom100 => MindMapZoomMetrics.Get(MindMapZoomLevel.Normal100);
+		private static MindMapZoomMetrics Zoom100 => MindMapZoomMetrics.Natural;
 
 		[TestMethod]
-		[DataRow(MindMapZoomLevel.Compact75, 75, 24, 22, 12, 14, 44, 16, 55, 206)]
-		[DataRow(MindMapZoomLevel.Small90, 90, 28, 25, 13, 15, 50, 20, 59, 223)]
-		[DataRow(MindMapZoomLevel.Normal100, 100, 32, 28, 14, 16, 56, 24, 64, 240)]
-		[DataRow(MindMapZoomLevel.Large115, 115, 36, 31, 15, 17, 62, 28, 69, 257)]
-		[DataRow(MindMapZoomLevel.Relaxed130, 130, 40, 34, 16, 18, 68, 32, 73, 274)]
-		public void Get_ReturnsTheFiveSpecifiedSteps(MindMapZoomLevel level, int pct, double row, double nodeH, double font, double icon, double gap, double pad, double minCol, double maxCol)
+		public void Step_GoesThroughTheStepsAndStopsAtBothEnds()
 		{
-			var z = MindMapZoomMetrics.Get(level);
-			Assert.AreEqual(pct, z.Percent);
-			Assert.AreEqual(row, z.RowHeight);
-			Assert.AreEqual(nodeH, z.NodeHeight);
-			Assert.AreEqual(font, z.FontSize);
-			Assert.AreEqual(icon, z.IconSize);
-			Assert.AreEqual(gap, z.ColumnGap);
-			Assert.AreEqual(pad, z.Padding);
-			Assert.AreEqual(minCol, z.MinColumnWidth);
-			Assert.AreEqual(maxCol, z.MaxColumnWidth);
+			Assert.AreEqual(110d, MindMapZoomMetrics.Step(100, 1));
+			Assert.AreEqual(90d, MindMapZoomMetrics.Step(100, -1));
+			Assert.AreEqual(1000d, MindMapZoomMetrics.Step(1000, 1));
+			Assert.AreEqual(10d, MindMapZoomMetrics.Step(10, -1));
+
+			// A zoom that is not one of the steps goes to the nearest one in the direction it is asked to go
+			Assert.AreEqual(150d, MindMapZoomMetrics.Step(137, 1));
+			Assert.AreEqual(125d, MindMapZoomMetrics.Step(137, -1));
+		}
+
+		[TestMethod]
+		public void Natural_IsTheSizeTheMapIsLaidOutAt()
+		{
+			var z = MindMapZoomMetrics.Natural;
+			Assert.AreEqual(100, z.Percent);
+			Assert.AreEqual(32, z.RowHeight);
+			Assert.AreEqual(28, z.NodeHeight);
+			Assert.AreEqual(14, z.FontSize);
+			Assert.AreEqual(16, z.IconSize);
+			Assert.AreEqual(56, z.ColumnGap);
+			Assert.AreEqual(24, z.Padding);
+			Assert.AreEqual(64, z.MinColumnWidth);
+			Assert.AreEqual(240, z.MaxColumnWidth);
 		}
 
 		// Visible order: Root, A, a1, a2, b. The leaves a1, a2 and b take rows 0, 1 and 2

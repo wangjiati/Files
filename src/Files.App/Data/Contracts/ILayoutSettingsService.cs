@@ -252,9 +252,9 @@ namespace Files.App.Data.Contracts
 		int MindMapInitialDepth { get; set; }
 
 		/// <summary>
-		/// Gets or sets a value indicating the size step of the mind map.
+		/// Gets or sets a value indicating the zoom of the mind map, in percent.
 		/// </summary>
-		MindMapZoomLevel MindMapZoomLevel { get; set; }
+		double MindMapZoomPercent { get; set; }
 
 		/// <summary>
 		/// Gets or sets a value indicating whether or not the mind map colors its branches.

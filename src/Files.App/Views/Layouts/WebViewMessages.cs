@@ -15,6 +15,7 @@ namespace Files.App.Views.Layouts
 		string Type,
 		double Width,
 		double Height,
+		double Zoom,
 		MapMetrics Metrics,
 		string Font,
 		MapTheme Theme,
@@ -105,6 +106,11 @@ namespace Files.App.Views.Layouts
 	/// </summary>
 	internal sealed record ThemeMessage(string Type, MapTheme Theme);
 
+	/// <summary>
+	/// The zoom the map is drawn at from now on, in percent.
+	/// </summary>
+	internal sealed record ZoomMessage(string Type, double Percent);
+
 	[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 	[JsonSerializable(typeof(MapMessage))]
 	[JsonSerializable(typeof(SelectMessage))]
@@ -113,6 +119,7 @@ namespace Files.App.Views.Layouts
 	[JsonSerializable(typeof(IconsMessage))]
 	[JsonSerializable(typeof(RenameMessage))]
 	[JsonSerializable(typeof(ThemeMessage))]
+	[JsonSerializable(typeof(ZoomMessage))]
 	internal partial class WebViewMessageContext : JsonSerializerContext
 	{
 	}

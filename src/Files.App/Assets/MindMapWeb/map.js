@@ -24,6 +24,9 @@
     font: '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif',
     mapWidth: 0,
     mapHeight: 0,
+    zoom: 100,
+    scale: 1,
+    zoomAnchor: null,
     view: { x: 0, y: 0 },
     size: { w: 0, h: 0 },
     icons: new Map(),
@@ -43,14 +46,15 @@
   }
 
   function clampView() {
-    const maxX = Math.max(0, state.mapWidth - state.size.w);
-    const maxY = Math.max(0, state.mapHeight - state.size.h);
+    // The view is a place of the map: what it shows is its size divided by the scale
+    const maxX = Math.max(0, state.mapWidth - state.size.w / state.scale);
+    const maxY = Math.max(0, state.mapHeight - state.size.h / state.scale);
     state.view.x = Math.max(0, Math.min(maxX, state.view.x));
     state.view.y = Math.max(0, Math.min(maxY, state.view.y));
   }
 
-  function fontOf(node) {
-    const size = state.metrics.fontSize + (node.level === 1 ? 1 : 0);
+  function fontOf(node, scale) {
+    const size = (state.metrics.fontSize + (node.level === 1 ? 1 : 0)) * (scale || 1);
     const weight = node.level === 1 ? 700 : node.folder ? 600 : 400;
     return `${weight} ${size}px ${state.font}`;
   }
@@ -144,11 +148,14 @@
     ctx.fillRect(0, 0, state.size.w, state.size.h);
     if (!theme || state.nodes.length === 0) return;
 
-    ctx.translate(-state.view.x, -state.view.y);
+    const scale = state.scale;
+    ctx.translate(-state.view.x * scale, -state.view.y * scale);
+    ctx.scale(scale, scale);
 
-    const margin = 240;
+    // What the view shows of the map, with a margin in the pixels of the view
+    const margin = 240 / scale;
     const left = state.view.x - margin, top = state.view.y - margin;
-    const right = state.view.x + state.size.w + margin, bottom = state.view.y + state.size.h + margin;
+    const right = state.view.x + state.size.w / scale + margin, bottom = state.view.y + state.size.h / scale + margin;
     const visible = (node) => node.x <= right && node.x + node.w >= left && node.y <= bottom && node.y + node.h >= top;
 
     // One path per colour: the connectors of a branch are one stroke
@@ -169,20 +176,25 @@
       path.bezierCurveTo(middle, y1, middle, y2, x2, y2);
     }
 
-    ctx.lineWidth = 1.5;
+    // A stroke keeps its width in the view until the map is small
+    const hair = 1 / Math.max(scale, 0.4);
+
+    ctx.lineWidth = 1.5 * hair;
     for (const [color, path] of paths) {
       ctx.strokeStyle = color;
       ctx.stroke(path);
     }
 
-    const lod = state.metrics.nodeHeight >= 22;
+    // 2 draws every part, 1 leaves out the icons, 0 only the card
+    const height = state.metrics.nodeHeight * scale;
+    const detail = height >= 22 ? 2 : height >= 7 ? 1 : 0;
     for (const node of state.nodes) {
       if (!visible(node)) continue;
-      drawCard(node, lod);
+      drawCard(node, detail, hair);
     }
   }
 
-  function drawCard(node, lod) {
+  function drawCard(node, detail, hair) {
     const theme = state.theme;
     const m = state.metrics;
     const middle = node.y + node.h / 2;
@@ -197,20 +209,26 @@
       }
       if (node.stroke) {
         ctx.strokeStyle = node.stroke;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = hair;
         ctx.stroke();
       }
     }
 
     if (node.selected) {
-      roundRect(node.x - 1, node.y - 1, node.w + 2, node.h + 2, 5);
+      roundRect(node.x - hair, node.y - hair, node.w + 2 * hair, node.h + 2 * hair, 5);
       ctx.strokeStyle = theme.selection;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2 * hair;
       ctx.stroke();
-      ctx.lineWidth = 1;
+      ctx.lineWidth = hair;
     }
 
-    if (lod && node.icon) {
+    // A node this small shows where it is and nothing else
+    if (detail === 0) {
+      ctx.globalAlpha = 1;
+      return;
+    }
+
+    if (detail === 2 && node.icon) {
       const image = state.icons.get(node.icon);
       const size = m.iconSize;
       if (image && image.complete && image.naturalWidth > 0)
@@ -227,7 +245,10 @@
       }
     }
 
-    if (node.renaming) return;
+    if (node.renaming) {
+      ctx.globalAlpha = 1;
+      return;
+    }
 
     const font = fontOf(node);
     ctx.font = font;
@@ -258,7 +279,7 @@
       ctx.stroke();
 
       ctx.strokeStyle = theme.text;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.5 * hair;
       ctx.beginPath();
       const cx = node.handleX + size / 2, cy = middle;
       if (node.loading) {
@@ -274,7 +295,7 @@
         ctx.lineTo(cx - 2, cy + 4);
       }
       ctx.stroke();
-      ctx.lineWidth = 1;
+      ctx.lineWidth = hair;
     }
 
     ctx.globalAlpha = 1;
@@ -288,12 +309,15 @@
   let mirrorBand = null;
 
   function buildMirror(force) {
+    // The band is what the view reaches by scrolling a little. A small zoom can put the whole map in
+    // view, and thousands of rows would be built for it, so it reaches no farther than at half size.
+    const reach = Math.max(state.scale, 0.5);
     const margin = Math.max(600, state.size.h);
     const band = {
       left: state.view.x - margin,
       top: state.view.y - margin,
-      right: state.view.x + state.size.w + margin,
-      bottom: state.view.y + state.size.h + margin,
+      right: state.view.x + state.size.w / reach + margin,
+      bottom: state.view.y + state.size.h / reach + margin,
     };
 
     const inside = mirrorBand &&
@@ -344,15 +368,47 @@
       });
     }
 
-    mirror.style.transform = 'translate(' + (-state.view.x) + 'px,' + (-state.view.y) + 'px)';
+    mirror.style.transform = 'translate(' + (-state.view.x * state.scale) + 'px,' + (-state.view.y * state.scale) + 'px) scale(' + state.scale + ')';
   }
 
   // ------------------------------------------------------------------ the messages of the host
+
+  function setZoom(percent) {
+    state.zoom = Math.min(1000, Math.max(10, percent));
+    state.scale = state.zoom / 100;
+  }
+
+  // The zoom the host asks for: the point of the map under the anchor stays where it is. The anchor
+  // is the pointer of the last wheel zoom when there was one, and the middle of the view otherwise.
+  function applyZoom(percent) {
+    const anchor = state.zoomAnchor && performance.now() - state.zoomAnchor.at < 1000
+      ? state.zoomAnchor
+      : { x: state.size.w / 2, y: state.size.h / 2 };
+
+    const mapX = state.view.x + anchor.x / state.scale;
+    const mapY = state.view.y + anchor.y / state.scale;
+
+    setZoom(percent);
+    state.view.x = mapX - anchor.x / state.scale;
+    state.view.y = mapY - anchor.y / state.scale;
+
+    clampView();
+    draw();
+    buildMirror(true);
+
+    if (state.renaming >= 0) {
+      const node = state.byId.get(state.renaming);
+      if (node) placeEditor(node);
+    }
+
+    reportScroll();
+  }
 
   function applyMap(message) {
     state.metrics = message.metrics || state.metrics;
     state.font = message.font || state.font;
     if (message.theme) state.theme = message.theme;
+    if (message.zoom) setZoom(message.zoom);
     state.mapWidth = message.width;
     state.mapHeight = message.height;
     state.nodes = message.nodes;
@@ -382,11 +438,12 @@
     const node = state.byId.get(id);
     if (!node) return;
 
+    const w = state.size.w / state.scale, h = state.size.h / state.scale;
     let { x, y } = state.view;
     if (node.x < x) x = node.x - 40;
-    else if (node.x + node.w > x + state.size.w) x = node.x + node.w - state.size.w + 40;
+    else if (node.x + node.w > x + w) x = node.x + node.w - w + 40;
     if (node.y < y) y = node.y - 40;
-    else if (node.y + node.h > y + state.size.h) y = node.y + node.h - state.size.h + 40;
+    else if (node.y + node.h > y + h) y = node.y + node.h - h + 40;
 
     scrollTo(x, y);
   }
@@ -412,12 +469,13 @@
   // ------------------------------------------------------------------ the rename box
 
   function placeEditor(node) {
+    const scale = state.scale;
     editor.style.display = 'block';
-    editor.style.left = (node.nameX - state.view.x - 8) + 'px';
-    editor.style.top = (node.y - state.view.y) + 'px';
-    editor.style.width = Math.max(120, node.w - 20) + 'px';
-    editor.style.height = node.h + 'px';
-    editor.style.font = fontOf(node);
+    editor.style.left = ((node.nameX - state.view.x) * scale - 8) + 'px';
+    editor.style.top = ((node.y - state.view.y) * scale) + 'px';
+    editor.style.width = Math.max(120, (node.w - 20) * scale) + 'px';
+    editor.style.height = Math.max(22, node.h * scale) + 'px';
+    editor.style.font = fontOf(node, Math.max(scale, 0.8));
   }
 
   function showEditor(message) {
@@ -476,7 +534,10 @@
 
   function toMap(clientX, clientY) {
     const bounds = canvas.getBoundingClientRect();
-    return { x: clientX - bounds.left + state.view.x, y: clientY - bounds.top + state.view.y };
+    return {
+      x: (clientX - bounds.left) / state.scale + state.view.x,
+      y: (clientY - bounds.top) / state.scale + state.view.y,
+    };
   }
 
   let drag = null;
@@ -505,8 +566,8 @@
     }
 
     if (!drag.moved) return;
-    state.view.x = drag.viewX - dx;
-    state.view.y = drag.viewY - dy;
+    state.view.x = drag.viewX - dx / state.scale;
+    state.view.y = drag.viewY - dy / state.scale;
     clampView();
     draw();
     buildMirror();
@@ -555,12 +616,15 @@
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
     if (event.ctrlKey) {
+      // The host owns the zoom. It is told where the pointer is, so that the map stays under it.
+      const bounds = canvas.getBoundingClientRect();
+      state.zoomAnchor = { x: event.clientX - bounds.left, y: event.clientY - bounds.top, at: performance.now() };
       post({ type: 'zoom', delta: event.deltaY < 0 ? 1 : -1 });
       return;
     }
 
-    state.view.x += event.deltaX;
-    state.view.y += event.deltaY;
+    state.view.x += event.deltaX / state.scale;
+    state.view.y += event.deltaY / state.scale;
     clampView();
     draw();
     buildMirror();
@@ -593,6 +657,9 @@
     switch (message.type) {
       case 'map':
         applyMap(message);
+        break;
+      case 'zoom':
+        applyZoom(message.percent);
         break;
       case 'scrollTo':
         scrollTo(message.x, message.y);

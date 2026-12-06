@@ -274,8 +274,10 @@ namespace Files.App.Actions
 				case FolderLayoutModes.ColumnView when !instanceViewModel.IsPageTypeSearchResults && settings.ColumnsViewSize > ColumnsViewSizeKind.Compact:
 					settings.ColumnsViewSize -= 1;
 					return Task.CompletedTask;
-				case FolderLayoutModes.MindMapView when settings.MindMapZoomLevel > MindMapZoomLevel.Compact75:
-					settings.MindMapZoomLevel -= 1;
+				case FolderLayoutModes.MindMapView when settings.MindMapZoomPercent > MindMapZoomMetrics.MinPercent:
+					settings.MindMapZoomPercent = MindMapZoomMetrics.Step(settings.MindMapZoomPercent, -1);
+					return Task.CompletedTask;
+				case FolderLayoutModes.MindMapView:
 					return Task.CompletedTask;
 			}
 
@@ -344,8 +346,10 @@ namespace Files.App.Actions
 				case FolderLayoutModes.ColumnView when !instanceViewModel.IsPageTypeSearchResults && settings.ColumnsViewSize < ColumnsViewSizeKind.ExtraLarge:
 					settings.ColumnsViewSize += 1;
 					return Task.CompletedTask;
-				case FolderLayoutModes.MindMapView when settings.MindMapZoomLevel < MindMapZoomLevel.Relaxed130:
-					settings.MindMapZoomLevel += 1;
+				case FolderLayoutModes.MindMapView when settings.MindMapZoomPercent < MindMapZoomMetrics.MaxPercent:
+					settings.MindMapZoomPercent = MindMapZoomMetrics.Step(settings.MindMapZoomPercent, 1);
+					return Task.CompletedTask;
+				case FolderLayoutModes.MindMapView:
 					return Task.CompletedTask;
 			}
 

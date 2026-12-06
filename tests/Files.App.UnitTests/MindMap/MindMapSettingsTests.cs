@@ -58,24 +58,27 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
-		public void MindMapZoomLevel_IsClampedToTheFiveSteps()
+		public void MindMapZoomPercent_IsClampedToTenThroughThousand()
 		{
 			var settings = LoadSettings();
 
-			settings.MindMapZoomLevel = (MindMapZoomLevel)99;
-			Assert.AreEqual(MindMapZoomLevel.Relaxed130, settings.MindMapZoomLevel);
-			Assert.AreEqual(MindMapZoomLevel.Relaxed130, LoadSettings().MindMapZoomLevel);
+			settings.MindMapZoomPercent = 5000;
+			Assert.AreEqual(1000d, settings.MindMapZoomPercent);
+			Assert.AreEqual(1000d, LoadSettings().MindMapZoomPercent);
 
-			settings.MindMapZoomLevel = (MindMapZoomLevel)(-1);
-			Assert.AreEqual(MindMapZoomLevel.Compact75, settings.MindMapZoomLevel);
+			settings.MindMapZoomPercent = 1;
+			Assert.AreEqual(10d, settings.MindMapZoomPercent);
+
+			settings.MindMapZoomPercent = 250;
+			Assert.AreEqual(250d, LoadSettings().MindMapZoomPercent);
 		}
 
 		[TestMethod]
 		public void MindMapSettings_Defaults()
 		{
 			var settings = LoadSettings();
-			Assert.AreEqual(MindMapZoomLevel.Normal100, settings.MindMapZoomLevel);
-			Assert.IsFalse(settings.MindMapBranchColors);
+			Assert.AreEqual(100d, settings.MindMapZoomPercent);
+			Assert.IsTrue(settings.MindMapBranchColors);
 		}
 
 		private sealed class TemporaryDirectory : IDisposable
