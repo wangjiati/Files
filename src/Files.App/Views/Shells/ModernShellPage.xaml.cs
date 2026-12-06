@@ -365,7 +365,7 @@ namespace Files.App.Views.Shells
 		private void DirectoryFilterBar_KeyDown(object sender, KeyRoutedEventArgs e)
 		{
 			if (e.Key is VirtualKey.Escape &&
-				SlimContentPage is BaseGroupableLayoutPage { IsLoaded: true } contentPage)
+				SlimContentPage is BaseLayoutPage { IsLoaded: true } contentPage)
 				contentPage.ItemManipulationModel.FocusFileList();
 		}
 	}
