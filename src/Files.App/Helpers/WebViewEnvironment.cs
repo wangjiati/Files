@@ -34,14 +34,25 @@ namespace Files.App.Helpers
 
 		private static async Task<CoreWebView2Environment> CreateAsync()
 		{
-			var defaultUserDataFolder = Path.Combine(ApplicationData.Current.LocalFolder.Path, DefaultUserDataFolderName);
-			_ = Task.Run(() =>
-			{
-				if (Directory.Exists(defaultUserDataFolder))
-					SafetyExtensions.IgnoreExceptions(() => Directory.Delete(defaultUserDataFolder, true), App.Logger);
-			});
+			string userDataFolder;
 
-			var userDataFolder = Path.Combine(ApplicationData.Current.TemporaryFolder.Path, UserDataFolderName);
+			try
+			{
+				var defaultUserDataFolder = Path.Combine(ApplicationData.Current.LocalFolder.Path, DefaultUserDataFolderName);
+				_ = Task.Run(() =>
+				{
+					if (Directory.Exists(defaultUserDataFolder))
+						SafetyExtensions.IgnoreExceptions(() => Directory.Delete(defaultUserDataFolder, true), App.Logger);
+				});
+
+				userDataFolder = Path.Combine(ApplicationData.Current.TemporaryFolder.Path, UserDataFolderName);
+			}
+			catch (InvalidOperationException)
+			{
+				// A build without package identity has no application data: the profile goes next to the app's own files
+				userDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Files", UserDataFolderName);
+			}
+
 			var options = new CoreWebView2EnvironmentOptions() { AdditionalBrowserArguments = "--disable-component-update" };
 
 			return await CoreWebView2Environment.CreateWithOptionsAsync(null, userDataFolder, options);
