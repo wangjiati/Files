@@ -134,7 +134,7 @@ namespace Files.App.Actions
 			=> Context.LayoutType == LayoutTypes.Adaptive;
 
 		public override bool IsExecutable
-			=> Context.IsLayoutAdaptiveEnabled;
+			=> Context.IsLayoutAdaptiveEnabled && Context.DisplayedLayoutType != LayoutTypes.MindMap;
 
 		public override RichGlyph Glyph
 			=> new(themedIconStyle: "App.ThemedIcons.IconLayout.Auto");
@@ -144,6 +144,11 @@ namespace Files.App.Actions
 
 		public override Task ExecuteAsync(object? parameter = null)
 		{
+			// The mind map is a layout chosen by hand and the adaptive layout never picks it: it must not
+			// take the map away, which looks like the view fell back to another layout on its own
+			if (Context.DisplayedLayoutType == LayoutTypes.MindMap)
+				return Task.CompletedTask;
+
 			// Turning adaptive off re-selects the displayed layout as a manual choice,
 			// which overrides the adaptive layout for the folder
 			Context.LayoutType = IsOn ? Context.DisplayedLayoutType : LayoutTypes.Adaptive;
@@ -153,7 +158,7 @@ namespace Files.App.Actions
 
 		protected override void OnContextChanged(string propertyName)
 		{
-			if (propertyName is nameof(IDisplayPageContext.IsLayoutAdaptiveEnabled))
+			if (propertyName is nameof(IDisplayPageContext.IsLayoutAdaptiveEnabled) or nameof(IDisplayPageContext.DisplayedLayoutType))
 				OnPropertyChanged(nameof(IsExecutable));
 		}
 	}
