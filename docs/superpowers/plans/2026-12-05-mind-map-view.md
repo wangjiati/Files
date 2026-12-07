@@ -1504,7 +1504,7 @@ git commit -m "Add the mind map toolbar tools, search and Markdown export"
 
 ### 提交
 
-分支 `mind-map-view`（从 `main` 的 `7b6f4061e` 起，未推送）。代码提交 36 个：
+分支 `mind-map-view`（从 `main` 的 `7b6f4061e` 起，未推送）。代码提交 37 个：
 
 | 提交 | 内容 |
 | --- | --- |
@@ -1534,6 +1534,7 @@ git commit -m "Add the mind map toolbar tools, search and Markdown export"
 | `80448e38d` | 页面不再逐次上报；规格书写入 WebView2 架构与代价 |
 | `e6a684510` | 缩放改为 10%–1000% 的视图比例；分支配色默认开启 |
 | `d12c31ec7` | 图比视图小时居中 |
+| `e8ad382c1` | 内部版本号递增为 4.3.5.2 |
 | 本提交 | 本节的最终版 |
 
 ### 产物
@@ -1599,6 +1600,8 @@ git commit -m "Add the mind map toolbar tools, search and Markdown export"
 - **分支配色默认开启**：`LayoutSettingsService.MindMapBranchColors` 的默认值由 `false` 改为 `true`；已经存过 `false` 的配置不会被改写。
 
 产物：`artifacts/internal/4.3.5.1-mind-map-view-10/portable/Files.Internal_4.3.5.1_x64-portable.zip`（60,446,481 字节，SHA-256 `8197051a14a91a9cfa5b6ae8c1927ab9429fbaef0d471d3e8e73a869da3e6af4`），`RELEASE-INFO.txt` 记录提交 `d12c31ec7`。第一次打包到 `4.3.5.1-mind-map-view` 时在发布阶段失败（输出目录里有维护者解压出来的应用目录），旧产物被脚本改名为 `portable.old-df960afba98b401999f306fa976f2055`，里面的 zip 与解压目录都没有动；之后改到 `-9`（`e6a684510`）与 `-10`（`d12c31ec7`）重新打包。
+
+发布（维护者 2026-12-07 决定）：版本号由 `4.3.5.1` 递增为 `4.3.5.2`（`e8ad382c1`，改了 `Files.App.csproj` 的四处与 `Package.appxmanifest` 的一处），用与 4.3.5.1 同一张签名证书（`D:iles-internal-build.pfx`，指纹相同）打了**便携版 + 签名安装版**，产物在 `artifacts/internal/4.3.5.2/`；`artifacts/internal/4.3.5.1-mind-map-view*` 十个旧目录已清理，只留正式产物 `4.3.5.1`。GitHub 发布：<https://github.com/wangjiati/Files/releases/tag/v4.3.5.2>（`Files Internal 4.3.5.2`，两个 zip，正文含「本版变化」与两个校验值）；分支 `mind-map-view` 已推送到 `fork`。
 
 验证：单元测试 41/41（新增 `Step` 的档位与两端、`MindMapZoomPercent` 的夹取、默认值 100% 与配色开启）；页面脚本过了 `node --check`。虚拟机冒烟（`-9` 上 4/4：`launch`、`zoom-buttons`、`zoom-ctrl-wheel`、`branch-colors`）：档位从 100% 走到 1000% 再回到 10%，两端停住，100% 能回到；Ctrl+滚轮一格一档；分支配色默认是开。`-10` 上重跑 `zoom-buttons` 并看了 10% 的截图：整张图居中。运行器为此改了三处：缩放文本按“像百分比”找（不再只找五个旧档位）；没有滚动条的 WebView2 地图改用 WebView2 控件当视口；每个用例前的“地图必须是某层”前置条件在 WebView2 地图上改为记一条日志（视口内的行读不到整张图）。
 
@@ -1711,3 +1714,4 @@ git commit -m "Add the mind map toolbar tools, search and Markdown export"
 | R77 | 缩放档位用一张 23 个值的表，100% 是其中一档 | 档位不是任意值；旧配置里的 `MindMapZoomLevel` 不再被读取 |
 | R78 | 分支配色默认开启 | 已经存过 `false` 的配置保持关闭，需要手动打开 |
 | R79 | 图比视图小时居中，不贴左上角 | 小目录的图在 100% 下也会居中，而不是贴在左上角 |
+| R80 | 4.3.5.2 用与 4.3.5.1 同一张证书打安装版与便携版，并发布到 fork 的 GitHub Release（不标预览） | `releases/latest` 会指向它，内部用户会收到更新提示 |
