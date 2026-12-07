@@ -424,7 +424,7 @@ namespace Files.App.Views.Layouts
 		private DispatcherQueueTimer TapDebounceTimer => tapDebounceTimer ??= DispatcherQueue.CreateTimer();
 		private DispatcherQueueTimer HoverTimer => hoverTimer ??= DispatcherQueue.CreateTimer();
 
-		protected IEnumerable<ListedItem> GetAllItems()
+		protected virtual IEnumerable<ListedItem> GetAllItems()
 		{
 			var items = CollectionViewSource.IsSourceGrouped
 				? (CollectionViewSource.Source as BulkConcurrentObservableCollection<GroupedCollection<ListedItem>>)?.SelectMany(g => g) // add all items from each group to the new list
@@ -453,6 +453,25 @@ namespace Files.App.Views.Layouts
 				return null;
 
 			return (item.DataContext as ListedItem) ?? (item.Content as ListedItem) ?? (ItemsControl.ItemFromContainer(item) as ListedItem);
+		}
+
+		// The item a drag is over. The rows of a list resolve it from their container; a page whose
+		// items are not containers resolves it itself
+		protected virtual ListedItem? ResolveDragTarget(object sender, DragEventArgs e)
+			=> GetItemFromElement(sender);
+
+		// Lets a page refresh what it shows after items were dropped into a folder it lists itself
+		protected virtual Task OnItemsDroppedAsync(string destination)
+			=> Task.CompletedTask;
+
+		// Hooks the drag events of an element whose dragged-over item the page resolves itself, which
+		// the rows of a list get from their container
+		protected void InitializeDragTarget(UIElement element)
+		{
+			element.AllowDrop = true;
+			element.AddHandler(UIElement.DragOverEvent, Item_DragOverEventHandler, true);
+			element.DragLeave += Item_DragLeave;
+			element.Drop += Item_Drop;
 		}
 
 		protected virtual void BaseFolderSettings_LayoutModeChangeRequested(object? sender, LayoutModeEventArgs e)
@@ -706,15 +725,26 @@ namespace Files.App.Views.Layouts
 			if (ItemContextFlyoutHost.CancelOpening() is { } target)
 			{
 				var cancellationToken = RenewShellMenuToken();
-				_ = DispatcherQueue.EnqueueDeferredAsync(() => OpenItemContextFlyoutAsync(target, cancellationToken));
+				_ = DispatcherQueue.EnqueueDeferredAsync(() => OpenItemContextFlyoutAsync(target, GetInvocationPosition(target), cancellationToken));
 			}
 		}
 
-		private async Task OpenItemContextFlyoutAsync(FrameworkElement target, CancellationToken cancellationToken)
+		// Opens the item menu for what is selected, at the given point of the target. The rows of a list
+		// open it through their own flyout; a page without rows calls this, and says which item it is for.
+		protected void RequestItemContextFlyout(FrameworkElement target, Point? position, ListedItem? item = null)
+		{
+			// The rows select themselves before their flyout opens: an item that is not selected is the only one selected
+			if (item is not null && !SelectedItems.Contains(item))
+				ItemManipulationModel.SetSelectedItem(item);
+
+			var cancellationToken = RenewShellMenuToken();
+			_ = DispatcherQueue.EnqueueDeferredAsync(() => OpenItemContextFlyoutAsync(target, position, cancellationToken));
+		}
+
+		private async Task OpenItemContextFlyoutAsync(FrameworkElement target, Point? position, CancellationToken cancellationToken)
 		{
 			try
 			{
-				var position = GetInvocationPosition(target);
 				var parentShellPage = await EnsurePageIsCurrentAsync();
 
 				if (cancellationToken.IsCancellationRequested)
@@ -1001,15 +1031,22 @@ namespace Files.App.Views.Layouts
 			if (BaseContextFlyoutHost.CancelOpening() is { } target)
 			{
 				var cancellationToken = RenewShellMenuToken();
-				_ = DispatcherQueue.EnqueueDeferredAsync(() => OpenBaseContextFlyoutAsync(target, cancellationToken));
+				_ = DispatcherQueue.EnqueueDeferredAsync(() => OpenBaseContextFlyoutAsync(target, GetInvocationPosition(target), cancellationToken));
 			}
 		}
 
-		private async Task OpenBaseContextFlyoutAsync(FrameworkElement target, CancellationToken cancellationToken)
+		// Opens the menu of the folder itself at the given point of the target. A page without rows
+		// calls this for a click on its background.
+		protected void RequestBaseContextFlyout(FrameworkElement target, Point? position)
+		{
+			var cancellationToken = RenewShellMenuToken();
+			_ = DispatcherQueue.EnqueueDeferredAsync(() => OpenBaseContextFlyoutAsync(target, position, cancellationToken));
+		}
+
+		private async Task OpenBaseContextFlyoutAsync(FrameworkElement target, Point? position, CancellationToken cancellationToken)
 		{
 			try
 			{
-				var position = GetInvocationPosition(target);
 				var parentShellPage = await EnsurePageIsCurrentAsync();
 
 				if (cancellationToken.IsCancellationRequested)
@@ -1105,47 +1142,13 @@ namespace Files.App.Views.Layouts
 		{
 			try
 			{
-				if (FolderSettings is not { } folderSettings ||
-					InstanceViewModel is not { } instanceViewModel)
+				if (FolderSettings is null || InstanceViewModel is null)
 				{
 					e.Cancel = true;
 					return;
 				}
 
-				var itemList = e.Items.OfType<ListedItem>().ToList();
-				var firstItem = itemList.FirstOrDefault();
-				var sortedItems = SortingHelper.OrderFileList(itemList, folderSettings.DirectorySortOption, folderSettings.DirectorySortDirection, folderSettings.SortDirectoriesAlongsideFiles, folderSettings.SortFilesFirst, folderSettings.DirectorySortPropertyId).ToList();
-				var orderedItems = sortedItems.SkipWhile(x => x != firstItem).Concat(sortedItems.TakeWhile(x => x != firstItem)).ToList();
-
-				var shellItemList = SafetyExtensions.IgnoreExceptions(() => orderedItems.Select(item => new ShellItem(item.IsRecycleBinItem
-					? ShellPath.GetRecycleBinParsingName(item.GetRequiredPath())
-					: item.GetRequiredPath())).ToArray());
-				try
-				{
-					if (shellItemList?[0].FileSystemPath is not null && !instanceViewModel.IsPageTypeSearchResults)
-					{
-						var dataObject = ShellDataObject.Create(shellItemList);
-						if (ShellDataObject.GetShellIdListArray(dataObject) is byte[] data)
-						{
-							var stream = new MemoryStream(data).AsRandomAccessStream();
-							e.Data.SetData(ShellDataObject.ShellIdListArrayFormat, stream);
-						}
-					}
-					else
-					{
-						// Only support IStorageItem capable paths
-						var storageItemList = orderedItems.Where(x => !(x.IsHiddenItem && x.IsLinkItem && x.IsRecycleBinItem && x.IsShortcut)).Select(x => VirtualStorageItem.FromListedItem(x)).ToArray();
-						e.Data.SetStorageItems(storageItemList, false);
-					}
-				}
-				finally
-				{
-					if (shellItemList is not null)
-					{
-						foreach (ShellItem item in shellItemList)
-							item.Dispose();
-					}
-				}
+				FillDragData(e.Data, e.Items.OfType<ListedItem>().ToList());
 
 				// Set can window to front (#13255)
 				MainWindow.Instance.SetCanWindowToFront(false);
@@ -1154,6 +1157,50 @@ namespace Files.App.Views.Layouts
 			catch (Exception)
 			{
 				e.Cancel = true;
+			}
+		}
+
+		// Fills the package a drag of the given items carries: the shell id list when the paths are
+		// real, storage items otherwise. A page that starts a drag itself calls this.
+		protected void FillDragData(DataPackage data, IList<ListedItem> items)
+		{
+			var folderSettings = FolderSettings
+				?? throw new InvalidOperationException("The layout does not have folder settings.");
+			var instanceViewModel = InstanceViewModel
+				?? throw new InvalidOperationException("The layout does not have an instance view model.");
+
+			var firstItem = items.FirstOrDefault();
+			var sortedItems = SortingHelper.OrderFileList(items, folderSettings.DirectorySortOption, folderSettings.DirectorySortDirection, folderSettings.SortDirectoriesAlongsideFiles, folderSettings.SortFilesFirst, folderSettings.DirectorySortPropertyId).ToList();
+			var orderedItems = sortedItems.SkipWhile(x => x != firstItem).Concat(sortedItems.TakeWhile(x => x != firstItem)).ToList();
+
+			var shellItemList = SafetyExtensions.IgnoreExceptions(() => orderedItems.Select(item => new ShellItem(item.IsRecycleBinItem
+				? ShellPath.GetRecycleBinParsingName(item.GetRequiredPath())
+				: item.GetRequiredPath())).ToArray());
+			try
+			{
+				if (shellItemList?[0].FileSystemPath is not null && !instanceViewModel.IsPageTypeSearchResults)
+				{
+					var dataObject = ShellDataObject.Create(shellItemList);
+					if (ShellDataObject.GetShellIdListArray(dataObject) is byte[] bytes)
+					{
+						var stream = new MemoryStream(bytes).AsRandomAccessStream();
+						data.SetData(ShellDataObject.ShellIdListArrayFormat, stream);
+					}
+				}
+				else
+				{
+					// Only support IStorageItem capable paths
+					var storageItemList = orderedItems.Where(x => !(x.IsHiddenItem && x.IsLinkItem && x.IsRecycleBinItem && x.IsShortcut)).Select(x => VirtualStorageItem.FromListedItem(x)).ToArray();
+					data.SetStorageItems(storageItemList, false);
+				}
+			}
+			finally
+			{
+				if (shellItemList is not null)
+				{
+					foreach (ShellItem item in shellItemList)
+						item.Dispose();
+				}
 			}
 		}
 
@@ -1166,7 +1213,7 @@ namespace Files.App.Views.Layouts
 
 		private void Item_DragLeave(object sender, DragEventArgs e)
 		{
-			var item = GetItemFromElement(sender);
+			var item = ResolveDragTarget(sender, e);
 
 			// Reset dragged over item
 			if (item == dragOverItem)
@@ -1175,7 +1222,7 @@ namespace Files.App.Views.Layouts
 
 		private async void Item_DragOver(object sender, DragEventArgs e)
 		{
-			var item = GetItemFromElement(sender);
+			var item = ResolveDragTarget(sender, e);
 			if (item is null)
 				return;
 
@@ -1298,7 +1345,7 @@ namespace Files.App.Views.Layouts
 				// Reset dragged over item
 				dragOverItem = null;
 
-				var item = GetItemFromElement(sender);
+				var item = ResolveDragTarget(sender, e);
 				if (item is not null)
 				{
 					// This is an async void handler, an escaping exception would take down the window
@@ -1309,6 +1356,9 @@ namespace Files.App.Views.Layouts
 						var targetPath = (item as IShortcutItem)?.TargetPath;
 						var destination = !string.IsNullOrEmpty(targetPath) ? targetPath : item.GetRequiredPath();
 						await parentShellPage.FilesystemHelpers.PerformOperationTypeAsync(e.AcceptedOperation, e.DataView, destination, false, true, item.IsExecutable, item.IsScriptFile);
+
+						// The watcher covers the open folder only: a page that lists other folders itself refreshes them
+						await OnItemsDroppedAsync(destination);
 					},
 					App.Logger);
 				}
@@ -1321,13 +1371,23 @@ namespace Files.App.Views.Layouts
 
 		protected void FileList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
 		{
-			HookScrollDeferTracking();
-			RefreshContainer(args.ItemContainer, args.InRecycleQueue);
-			RefreshItem(args.ItemContainer, args.Item, args.InRecycleQueue, args);
+			// XAML calls this from native code: a fault that leaves it takes the window down
+			CrashBreadcrumbs.Mark("container content changing");
 
-			// Set can window to front (#13255)
-			itemDragging = false;
-			MainWindow.Instance.SetCanWindowToFront(true);
+			try
+			{
+				HookScrollDeferTracking();
+				RefreshContainer(args.ItemContainer, args.InRecycleQueue);
+				RefreshItem(args.ItemContainer, args.Item, args.InRecycleQueue, args);
+
+				// Set can window to front (#13255)
+				itemDragging = false;
+				MainWindow.Instance.SetCanWindowToFront(true);
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogError("A container of the list could not be prepared.{NewLine}{Error}", Environment.NewLine, ex);
+			}
 		}
 
 		private ScrollViewer? deferScrollViewer;
@@ -1897,6 +1957,25 @@ namespace Files.App.Views.Layouts
 			{
 				showError?.Invoke(false);
 			}
+		}
+
+		// Whether the rename box shows the extension of the item, which it does for everything but a
+		// folder that is not an archive
+		protected static bool ShouldShowExtensionInRename(ListedItem item)
+			=> (!item.IsFolder || item.IsArchive) && !item.IsShortcut && item is not AlternateStreamItem;
+
+		// Renames the item to the given name, which is what every rename ends in: the lists do it for
+		// their text box, a page that edits in place calls this itself
+		protected async Task CommitRenameCoreAsync(ListedItem item, string newName)
+		{
+			var parentShellPage = ParentShellPageInstance
+				?? throw new InvalidOperationException("The rename operation does not have a shell page.");
+
+			await UIFilesystemHelpers.RenameFileItemAsync(
+				item,
+				newName.Trim().TrimEnd('.'),
+				parentShellPage,
+				nameIsComplete: ShouldShowExtensionInRename(item));
 		}
 
 	}

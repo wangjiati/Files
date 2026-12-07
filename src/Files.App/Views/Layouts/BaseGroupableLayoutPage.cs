@@ -322,9 +322,6 @@ namespace Files.App.Views.Layouts
 			ListViewBase.Focus(FocusState.Programmatic);
 		}
 
-		protected static bool ShouldShowExtensionInRename(ListedItem item) =>
-			(!item.IsFolder || item.IsArchive) && !item.IsShortcut && item is not AlternateStreamItem;
-
 		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
 		[DynamicWindowsRuntimeCast(typeof(TextBlock))]
 		[DynamicWindowsRuntimeCast(typeof(TextBox))]
@@ -400,14 +397,11 @@ namespace Files.App.Views.Layouts
 		protected virtual async Task CommitRenameAsync(TextBox textBox)
 		{
 			var renamingItem = RenamingItem;
-			var parentShellPage = ParentShellPageInstance;
 			EndRename(textBox);
-			if (renamingItem is null || parentShellPage is null)
-				throw new InvalidOperationException("The rename operation does not have an item and shell page.");
+			if (renamingItem is null)
+				throw new InvalidOperationException("The rename operation does not have an item.");
 
-			string newItemName = textBox.Text.Trim().TrimEnd('.');
-
-			await UIFilesystemHelpers.RenameFileItemAsync(renamingItem, newItemName, parentShellPage, nameIsComplete: ShouldShowExtensionInRename(renamingItem));
+			await CommitRenameCoreAsync(renamingItem, textBox.Text);
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(AppBarButton))]

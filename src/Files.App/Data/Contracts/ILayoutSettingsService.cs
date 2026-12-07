@@ -245,5 +245,51 @@ namespace Files.App.Data.Contracts
 		/// Item size in the Columns View
 		/// </summary>
 		ColumnsViewSizeKind ColumnsViewSize { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the number of levels the mind map shows initially.
+		/// </summary>
+		int MindMapInitialDepth { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the zoom of the mind map, in percent.
+		/// </summary>
+		double MindMapZoomPercent { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating whether or not the mind map colors its branches.
+		/// </summary>
+		bool MindMapBranchColors { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the shape the mind map is drawn in.
+		/// </summary>
+		MindMapStructure MindMapStructure { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the colors the mind map is drawn in.
+		/// </summary>
+		MindMapThemePreset MindMapThemePreset { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the widest a node of the mind map may be, in pixels.
+		/// A name that does not fit is cut off.
+		/// </summary>
+		int MindMapMaxNodeWidth { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the radius of the corners of a node of the mind map, in pixels.
+		/// </summary>
+		int MindMapCornerRadius { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the width of the lines that join the nodes of the mind map, in pixels.
+		/// </summary>
+		double MindMapConnectorWidth { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the width of the border of a node of the mind map, in pixels.
+		/// </summary>
+		double MindMapBorderWidth { get; set; }
 	}
 }

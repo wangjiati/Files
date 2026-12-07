@@ -1,0 +1,135 @@
+// Copyright (c) Files Community
+// Licensed under the MIT License.
+
+using System.Text.Json.Serialization;
+
+namespace Files.App.Views.Layouts
+{
+	// What a web view of a layout page is told. The shapes are records so that the serializer of the
+	// app can be generated for them: a portable build has no reflection to serialize with.
+
+	/// <summary>
+	/// The map of a page: where every node that is drawn lies, what it looks like and what joins it.
+	/// </summary>
+	internal sealed record MapMessage(
+		string Type,
+		double Width,
+		double Height,
+		double Zoom,
+		MapMetrics Metrics,
+		MapStyle Style,
+		string Font,
+		MindMapPalette Theme,
+		MapNode[] Nodes,
+		MapEdge[] Edges);
+
+	/// <summary>
+	/// The sizes of the zoom step the map is drawn at.
+	/// </summary>
+	internal sealed record MapMetrics(double FontSize, double IconSize, double NodeHeight, double RowHeight);
+
+	/// <summary>
+	/// The shapes of the map: the radius of the corners of a card, the width of the lines that join
+	/// the cards and the width of the border of a card.
+	/// </summary>
+	internal sealed record MapStyle(double CornerRadius, double ConnectorWidth, double BorderWidth);
+
+	/// <summary>
+	/// One line of the map. <see cref="Kind"/> is the way it is drawn: a curve through two points,
+	/// a polyline through its points, or a brace that spans a group.
+	/// </summary>
+	internal sealed record MapEdge(string Kind, string Color, double[] Points);
+
+	/// <summary>
+	/// One node of the map: its place, its name and the parts it shows. A node that writes its name
+	/// upright puts its parts one below the other, and the page reads them by their y.
+	/// </summary>
+	internal sealed record MapNode(
+		int Id,
+		int Parent,
+		double X,
+		double Y,
+		double W,
+		double H,
+		double Cy,
+		int Level,
+		string Name,
+		bool Folder,
+		bool Expanded,
+		bool Loading,
+		bool Handle,
+		string? Chip,
+		bool Dimmed,
+		bool Selected,
+		bool Renaming,
+		string? Fill,
+		string? Stroke,
+		string TextColor,
+		string Icon,
+		bool Upright,
+		double IconX,
+		double IconY,
+		double NameX,
+		double NameY,
+		double NameW,
+		double NameH,
+		double ChipX,
+		double ChipY,
+		double ChipW,
+		double HandleX,
+		double HandleY);
+
+	/// <summary>
+	/// The items that are selected, by the numbers of the map they were sent with.
+	/// </summary>
+	internal sealed record SelectMessage(string Type, int[] Ids);
+
+	/// <summary>
+	/// Where the view scrolls to.
+	/// </summary>
+	internal sealed record ScrollToMessage(string Type, double X, double Y);
+
+	/// <summary>
+	/// The node the view scrolls to.
+	/// </summary>
+	internal sealed record ScrollToNodeMessage(string Type, int Id);
+
+	/// <summary>
+	/// The icons the map draws, by the key the nodes name them with.
+	/// </summary>
+	internal sealed record IconsMessage(string Type, Dictionary<string, string> Items);
+
+	/// <summary>
+	/// The node whose name is edited in place, with the text it starts from. An id below zero ends the edit.
+	/// </summary>
+	internal sealed record RenameMessage(string Type, int Id, string? Text, int Select);
+
+	/// <summary>
+	/// The colors the map is drawn in from now on.
+	/// </summary>
+	internal sealed record ThemeMessage(string Type, MindMapPalette Theme);
+
+	/// <summary>
+	/// The zoom the map is drawn at from now on, in percent.
+	/// </summary>
+	internal sealed record ZoomMessage(string Type, double Percent);
+
+	/// <summary>
+	/// Asks the page for a picture of the whole map, which it sends back under the same number.
+	/// </summary>
+	internal sealed record ExportImageMessage(string Type, int Id);
+
+	[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+	[JsonSerializable(typeof(MapMessage))]
+	[JsonSerializable(typeof(SelectMessage))]
+	[JsonSerializable(typeof(ScrollToMessage))]
+	[JsonSerializable(typeof(ScrollToNodeMessage))]
+	[JsonSerializable(typeof(IconsMessage))]
+	[JsonSerializable(typeof(RenameMessage))]
+	[JsonSerializable(typeof(ThemeMessage))]
+	[JsonSerializable(typeof(ZoomMessage))]
+	[JsonSerializable(typeof(ExportImageMessage))]
+	internal partial class WebViewMessageContext : JsonSerializerContext
+	{
+	}
+}

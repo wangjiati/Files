@@ -1,0 +1,140 @@
+// Copyright (c) Files Community
+// Licensed under the MIT License.
+
+using Files.App.Helpers;
+using Files.App.Views.Layouts;
+using System.Collections.Generic;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Linq;
+
+namespace Files.App.UnitTests.MindMap
+{
+	[TestClass]
+	public sealed class MindMapSvgExporterTests
+	{
+		private static MindMapPalette Palette => MindMapThemes.Resolve(MindMapThemePreset.Classic, isDark: false)!;
+
+		private static MapMetrics Metrics => new(14, 16, 28, 32);
+
+		private static MapStyle Style => new(4, 1.5, 1);
+
+		// A root and one child, joined by a curve
+		private static MapNode RootNode() => new(
+			0, -1, 24, 26, 100, 28, 40, 1, "Root", true, true, false, false, null,
+			false, false, false, Palette.Root, Palette.CardStroke, Palette.RootText, "folder",
+			false, 34, 32, 57, 26, 60, 28, 0, 0, 0, 0, 0);
+
+		private static MapNode ChildNode() => new(
+			1, 0, 180, 58, 100, 28, 72, 2, "A & B", true, false, false, true, "+3",
+			false, false, false, Palette.Card, Palette.CardStroke, Palette.Text, "folder",
+			false, 190, 64, 213, 58, 40, 28, 260, 63, 30, 248, 61);
+
+		private static MapMessage Map(MapNode[] nodes, MapEdge[] edges)
+			=> new("map", 400, 200, 100, Metrics, Style, "Segoe UI", Palette, nodes, edges);
+
+		[TestMethod]
+		public void Export_WritesTheMapAsAnSvgDocument()
+		{
+			var map = Map([RootNode(), ChildNode()], [new MapEdge("curve", Palette.Connector, [124, 40, 180, 72])]);
+			var svg = MindMapSvgExporter.Export(map, new Dictionary<string, string>(), node => node.Name);
+
+			StringAssert.StartsWith(svg, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+			StringAssert.Contains(svg, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"200\"");
+			StringAssert.Contains(svg, $"<rect width=\"100%\" height=\"100%\" fill=\"{Palette.Background}\" />");
+			StringAssert.EndsWith(svg, "</svg>\n");
+
+			// The line, the card of a node and its name
+			StringAssert.Contains(svg, $"<path stroke=\"{Palette.Connector}\"");
+			StringAssert.Contains(svg, $"fill=\"{Palette.Root}\"");
+			StringAssert.Contains(svg, "Root</text>");
+		}
+
+		[TestMethod]
+		public void Export_EscapesTheCharactersOfANameThatXmlReserves()
+		{
+			var map = Map([ChildNode()], []);
+			var svg = MindMapSvgExporter.Export(map, new Dictionary<string, string>(), node => node.Name);
+
+			StringAssert.Contains(svg, "A &amp; B</text>");
+			Assert.IsFalse(svg.Contains("A & B</text>"));
+		}
+
+		[TestMethod]
+		public void Export_DrawsTheNameTheCallerGivesIt()
+		{
+			var map = Map([RootNode()], []);
+			var svg = MindMapSvgExporter.Export(map, new Dictionary<string, string>(), _ => "cut off…");
+
+			StringAssert.Contains(svg, "cut off…</text>");
+			Assert.IsFalse(svg.Contains(">Root</text>"));
+		}
+
+		// An upright card writes its name one character below the other, centred in its column
+		[TestMethod]
+		public void Export_WritesAnUprightNameOneCharacterPerLine()
+		{
+			var upright = RootNode() with
+			{
+				Name = "abc",
+				Upright = true,
+				IconX = 66,
+				IconY = 34,
+				NameX = 28,
+				NameY = 56,
+				NameW = 92,
+				NameH = 54,
+			};
+
+			var svg = MindMapSvgExporter.Export(Map([upright], []), new Dictionary<string, string>(), node => node.Name);
+			var lines = svg.Split('\n').Where(line => line.Contains("<text")).ToList();
+
+			Assert.AreEqual(3, lines.Count);
+			Assert.IsTrue(lines.All(line => line.Contains("text-anchor=\"middle\"")));
+			Assert.IsTrue(lines[0].Contains(">a</text>"));
+			Assert.IsTrue(lines[1].Contains(">b</text>"));
+			Assert.IsTrue(lines[2].Contains(">c</text>"));
+
+			// The first character stands half a line below the top of the column
+			Assert.IsTrue(lines[0].Contains("y=\"65\""));
+		}
+
+		// A brace is drawn with rounded turns, not with straight corners
+		[TestMethod]
+		public void Export_DrawsABraceWithRoundedTurns()
+		{
+			var brace = new MapEdge("brace", Palette.Connector, [172, 40, 104, 130]);
+			var svg = MindMapSvgExporter.Export(Map([RootNode()], [brace]), new Dictionary<string, string>(), node => node.Name);
+
+			var path = svg.Split('\n').Single(line => line.Contains("<path stroke="));
+
+			StringAssert.Contains(path, " Q ");
+			StringAssert.Contains(path, " C ");
+			StringAssert.Contains(path, "M 180 40");
+		}
+
+		// A group of one child has no height to span: the brace is a line from the tip to the child
+		[TestMethod]
+		public void Export_DrawsALineForABraceThatSpansNothing()
+		{
+			var brace = new MapEdge("brace", Palette.Connector, [172, 40, 40, 130]);
+			var svg = MindMapSvgExporter.Export(Map([RootNode()], [brace]), new Dictionary<string, string>(), node => node.Name);
+
+			var path = svg.Split('\n').Single(line => line.Contains("<path stroke="));
+
+			StringAssert.Contains(path, "M 130 40 L 180 40");
+			Assert.IsFalse(path.Contains(" Q "));
+		}
+
+		// A polyline is drawn through its points
+		[TestMethod]
+		public void Export_DrawsAPolylineThroughItsPoints()
+		{
+			var line = new MapEdge("polyline", Palette.Connector, [190, 52, 190, 80, 132, 80]);
+			var svg = MindMapSvgExporter.Export(Map([RootNode()], [line]), new Dictionary<string, string>(), node => node.Name);
+
+			var path = svg.Split('\n').Single(l => l.Contains("<path stroke="));
+
+			StringAssert.Contains(path, "M 190 52 L 190 80 L 132 80");
+		}
+	}
+}

@@ -73,9 +73,14 @@
 					<MenuFlyoutItem Click="CustomizeToolbar_Click" Text="{helpers:ResourceString Name=CustomizeToolbar}" />
 				</MenuFlyout>
 			</Grid.ContextFlyout>
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="*" />
+				<ColumnDefinition Width="Auto" />
+			</Grid.ColumnDefinitions>
 
 			<CommandBar
 				x:Name="ContextCommandBar"
+				Grid.Column="0"
 				HorizontalAlignment="Left"
 				x:Load="{x:Bind ViewModel.InstanceViewModel.IsPageTypeNotHome, Mode=OneWay}"
 				DefaultLabelPosition="Right"
@@ -83,6 +88,256 @@
 				Loaded="ContextCommandBar_Loaded">
 				<!--  Primary commands are populated dynamically in code-behind  -->
 			</CommandBar>
+
+			<!--  Mind Map tools  -->
+			<StackPanel
+				x:Name="MindMapTools"
+				Grid.Column="1"
+				VerticalAlignment="Center"
+				x:Load="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}"
+				Orientation="Horizontal"
+				Spacing="4">
+				<AutoSuggestBox
+					x:Name="MindMapSearchBox"
+					Width="220"
+					VerticalAlignment="Center"
+					Loaded="MindMapSearchBox_Loaded"
+					PlaceholderText="{helpers:ResourceString Name=MindMapSearch}"
+					PreviewKeyDown="MindMapSearchBox_PreviewKeyDown"
+					TextChanged="MindMapSearchBox_TextChanged" />
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.MindMapCollapseAll.AutomationName}"
+					Command="{x:Bind Commands.MindMapCollapseAll}"
+					IsEnabled="{x:Bind Commands.MindMapCollapseAll.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.MindMapCollapseAll.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.MindMapCollapseAll.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE70E;" />
+				</AppBarButton>
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.MindMapExpandAll.AutomationName}"
+					Command="{x:Bind Commands.MindMapExpandAll}"
+					IsEnabled="{x:Bind Commands.MindMapExpandAll.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.MindMapExpandAll.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.MindMapExpandAll.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE70D;" />
+				</AppBarButton>
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.MindMapGoToRoot.AutomationName}"
+					Command="{x:Bind Commands.MindMapGoToRoot}"
+					IsEnabled="{x:Bind Commands.MindMapGoToRoot.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.MindMapGoToRoot.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.MindMapGoToRoot.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE80F;" />
+				</AppBarButton>
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.LayoutDecreaseSize.AutomationName}"
+					Command="{x:Bind Commands.LayoutDecreaseSize}"
+					IsEnabled="{x:Bind Commands.LayoutDecreaseSize.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.LayoutDecreaseSize.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.LayoutDecreaseSize.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE71F;" />
+				</AppBarButton>
+				<TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.MindMapZoomPercent, Mode=OneWay}" />
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{x:Bind Commands.LayoutIncreaseSize.AutomationName}"
+					Command="{x:Bind Commands.LayoutIncreaseSize}"
+					IsEnabled="{x:Bind Commands.LayoutIncreaseSize.IsExecutable, Mode=OneWay}"
+					Label="{x:Bind Commands.LayoutIncreaseSize.Label}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{x:Bind Commands.LayoutIncreaseSize.LabelWithHotKey, Mode=OneWay}">
+					<FontIcon FontSize="16" Glyph="&#xE8A3;" />
+				</AppBarButton>
+				<AppBarButton
+					x:Name="MindMapStructureButton"
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{helpers:ResourceString Name=MindMapStructure}"
+					Label="{helpers:ResourceString Name=MindMapStructure}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapStructure}">
+					<FontIcon FontSize="16" Glyph="&#xE8B9;" />
+					<AppBarButton.Flyout>
+						<MenuFlyout Opening="MindMapStructureMenu_Opening" Placement="Bottom">
+							<RadioMenuFlyoutItem
+								Click="MindMapStructureItem_Click"
+								GroupName="MindMapStructure"
+								Tag="MindMap"
+								Text="{helpers:ResourceString Name=MindMapStructureMindMap}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapStructureItem_Click"
+								GroupName="MindMapStructure"
+								Tag="OrgChart"
+								Text="{helpers:ResourceString Name=MindMapStructureOrgChart}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapStructureItem_Click"
+								GroupName="MindMapStructure"
+								Tag="Tree"
+								Text="{helpers:ResourceString Name=MindMapStructureTree}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapStructureItem_Click"
+								GroupName="MindMapStructure"
+								Tag="Fishbone"
+								Text="{helpers:ResourceString Name=MindMapStructureFishbone}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapStructureItem_Click"
+								GroupName="MindMapStructure"
+								Tag="Bracket"
+								Text="{helpers:ResourceString Name=MindMapStructureBracket}" />
+						</MenuFlyout>
+					</AppBarButton.Flyout>
+				</AppBarButton>
+				<AppBarButton
+					x:Name="MindMapThemeButton"
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{helpers:ResourceString Name=MindMapTheme}"
+					Label="{helpers:ResourceString Name=MindMapTheme}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapTheme}">
+					<FontIcon FontSize="16" Glyph="&#xE790;" />
+					<AppBarButton.Flyout>
+						<MenuFlyout Opening="MindMapThemeMenu_Opening" Placement="Bottom">
+							<RadioMenuFlyoutItem
+								Click="MindMapThemeItem_Click"
+								GroupName="MindMapTheme"
+								Tag="System"
+								Text="{helpers:ResourceString Name=MindMapThemeSystem}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapThemeItem_Click"
+								GroupName="MindMapTheme"
+								Tag="Classic"
+								Text="{helpers:ResourceString Name=MindMapThemeClassic}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapThemeItem_Click"
+								GroupName="MindMapTheme"
+								Tag="Forest"
+								Text="{helpers:ResourceString Name=MindMapThemeForest}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapThemeItem_Click"
+								GroupName="MindMapTheme"
+								Tag="Amber"
+								Text="{helpers:ResourceString Name=MindMapThemeAmber}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapThemeItem_Click"
+								GroupName="MindMapTheme"
+								Tag="Graphite"
+								Text="{helpers:ResourceString Name=MindMapThemeGraphite}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapThemeItem_Click"
+								GroupName="MindMapTheme"
+								Tag="Violet"
+								Text="{helpers:ResourceString Name=MindMapThemeViolet}" />
+						</MenuFlyout>
+					</AppBarButton.Flyout>
+				</AppBarButton>
+				<AppBarButton
+					x:Name="MindMapStyleButton"
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{helpers:ResourceString Name=MindMapStyle}"
+					Label="{helpers:ResourceString Name=MindMapStyle}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapStyle}">
+					<FontIcon FontSize="16" Glyph="&#xE713;" />
+					<AppBarButton.Flyout>
+						<Flyout Placement="Bottom">
+							<Flyout.FlyoutPresenterStyle>
+								<Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
+									<Setter Property="MaxWidth" Value="360" />
+								</Style>
+							</Flyout.FlyoutPresenterStyle>
+							<StackPanel MinWidth="260" Spacing="4">
+
+								<!--  The limits are those of MindMapStyle  -->
+								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapCornerRadius}" />
+								<Slider
+									Padding="4,0,4,0"
+									Maximum="16"
+									Minimum="0"
+									SnapsTo="Ticks"
+									TickFrequency="1"
+									TickPlacement="BottomRight"
+									Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapCornerRadius, Mode=TwoWay}" />
+
+								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapConnectorWidth}" />
+								<Slider
+									Padding="4,0,4,0"
+									Maximum="6"
+									Minimum="0.5"
+									SnapsTo="Ticks"
+									TickFrequency="0.5"
+									TickPlacement="BottomRight"
+									Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapConnectorWidth, Mode=TwoWay}" />
+
+								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapBorderWidth}" />
+								<Slider
+									Padding="4,0,4,0"
+									Maximum="4"
+									Minimum="0"
+									SnapsTo="Ticks"
+									TickFrequency="0.5"
+									TickPlacement="BottomRight"
+									Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapBorderWidth, Mode=TwoWay}" />
+
+								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapMaxNodeWidth}" />
+								<Slider
+									Padding="4,0,4,0"
+									Maximum="1200"
+									Minimum="120"
+									SnapsTo="Ticks"
+									TickFrequency="20"
+									TickPlacement="BottomRight"
+									Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapMaxNodeWidth, Mode=TwoWay}" />
+							</StackPanel>
+						</Flyout>
+					</AppBarButton.Flyout>
+				</AppBarButton>
+				<AppBarButton
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{helpers:ResourceString Name=MindMapExport}"
+					Label="{helpers:ResourceString Name=MindMapExport}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapExportDescription}">
+					<FontIcon FontSize="16" Glyph="&#xE8E5;" />
+					<AppBarButton.Flyout>
+						<MenuFlyout Placement="Bottom">
+							<MenuFlyoutItem
+								Command="{x:Bind Commands.MindMapExport}"
+								Text="{x:Bind Commands.MindMapExport.Label}" />
+							<MenuFlyoutItem
+								Command="{x:Bind Commands.MindMapExportPng}"
+								Text="{x:Bind Commands.MindMapExportPng.Label}" />
+							<MenuFlyoutItem
+								Command="{x:Bind Commands.MindMapExportSvg}"
+								Text="{x:Bind Commands.MindMapExportSvg.Label}" />
+						</MenuFlyout>
+					</AppBarButton.Flyout>
+				</AppBarButton>
+			</StackPanel>
 		</Grid>
 
 		<!--  Base Commands  -->
@@ -297,6 +552,12 @@
 						x:Name="LayoutFlyout"
 						contract8Present:ShouldConstrainToRootBounds="False"
 						Placement="Bottom">
+						<Flyout.FlyoutPresenterStyle>
+							<!--  Six layout buttons are wider than the theme's maximum flyout width  -->
+							<Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
+								<Setter Property="MaxWidth" Value="600" />
+							</Style>
+						</Flyout.FlyoutPresenterStyle>
 						<StackPanel Spacing="12">
 
 							<!--  Header  -->
@@ -428,6 +689,31 @@
 											TextWrapping="NoWrap" />
 									</StackPanel>
 								</RadioButton>
+
+								<!--  Mind Map  -->
+								<RadioButton
+									AutomationProperties.Name="{x:Bind Commands.LayoutMindMap.AutomationName}"
+									Click="LayoutButton_Click"
+									Command="{x:Bind Commands.LayoutMindMap}"
+									GroupName="LayoutRadio"
+									IsChecked="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}"
+									Style="{StaticResource Local.RadioToggleButtonStyle}"
+									ToolTipService.ToolTip="{x:Bind Commands.LayoutMindMap.LabelWithHotKey, Mode=OneWay}">
+
+									<StackPanel Spacing="4">
+										<controls:ThemedIcon
+											Width="28"
+											Height="28"
+											Style="{StaticResource App.ThemedIcons.IconLayout.MindMap.28}" />
+
+										<TextBlock
+											HorizontalAlignment="Center"
+											FontSize="12"
+											Text="{x:Bind Commands.LayoutMindMap.Label}"
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="NoWrap" />
+									</StackPanel>
+								</RadioButton>
 							</StackPanel>
 
 							<!--  (Divider)  -->
@@ -438,7 +724,11 @@
 								BorderThickness=".5" />
 
 							<!--  Sizes  -->
-							<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=Size}" />
+							<TextBlock
+								x:Name="LayoutSizeHeader"
+								FontWeight="Medium"
+								Text="{helpers:ResourceString Name=Size}"
+								Visibility="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay, Converter={StaticResource NegatedBoolToVisibilityConverter}}" />
 							<Grid>
 
 								<!--  Details  -->
@@ -771,6 +1061,23 @@
 									</Grid>
 								</StackPanel>
 
+								<!--  Mind Map  -->
+								<StackPanel
+									x:Name="MindMapLevels"
+									Spacing="4"
+									Visibility="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}">
+									<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapDepth}" />
+									<Slider
+										x:Name="MindMapDepthSlider"
+										Padding="4,0,4,0"
+										Maximum="16"
+										Minimum="1"
+										SnapsTo="Ticks"
+										TickFrequency="1"
+										TickPlacement="BottomRight"
+										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapInitialDepth, Mode=TwoWay}" />
+								</StackPanel>
+
 							</Grid>
 
 							<!--  (Divider)  -->
@@ -787,6 +1094,7 @@
 									<ColumnDefinition Width="Auto" />
 								</Grid.ColumnDefinitions>
 								<Grid.RowDefinitions>
+									<RowDefinition Height="Auto" />
 									<RowDefinition Height="Auto" />
 									<RowDefinition Height="Auto" />
 									<RowDefinition Height="Auto" />
@@ -848,6 +1156,23 @@
 									IsOn="{x:Bind Commands.LayoutAdaptive.IsOn, Mode=TwoWay}"
 									Rotation="1"
 									ToolTipService.ToolTip="{x:Bind Commands.LayoutAdaptive.LabelWithHotKey, Mode=OneWay}" />
+
+								<!--  Mind Map Branch Colors  -->
+								<TextBlock
+									Grid.Row="3"
+									Grid.Column="0"
+									VerticalAlignment="Center"
+									Text="{helpers:ResourceString Name=MindMapBranchColors}"
+									Visibility="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}" />
+
+								<ToggleSwitch
+									Grid.Row="3"
+									Grid.Column="1"
+									MinWidth="68"
+									HorizontalAlignment="Right"
+									AutomationProperties.Name="{helpers:ResourceString Name=MindMapBranchColors}"
+									IsOn="{x:Bind UserSettingsService.LayoutSettingsService.MindMapBranchColors, Mode=TwoWay}"
+									Visibility="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}" />
 							</Grid>
 
 						</StackPanel>

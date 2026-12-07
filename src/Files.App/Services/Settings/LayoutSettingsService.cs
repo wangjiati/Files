@@ -355,6 +355,60 @@ namespace Files.App.Services.Settings
 			set => Set(value);
 		}
 
+		public int MindMapInitialDepth
+		{
+			get => Math.Clamp(Get(MindMapTree.DefaultInitialDepth), 1, MindMapTree.MaxLevel);
+			set => Set(Math.Clamp(value, 1, MindMapTree.MaxLevel));
+		}
+
+		public double MindMapZoomPercent
+		{
+			get => Math.Clamp(Get(MindMapZoomMetrics.DefaultPercent), MindMapZoomMetrics.MinPercent, MindMapZoomMetrics.MaxPercent);
+			set => Set(Math.Clamp(value, MindMapZoomMetrics.MinPercent, MindMapZoomMetrics.MaxPercent));
+		}
+
+		public bool MindMapBranchColors
+		{
+			get => Get(true);
+			set => Set(value);
+		}
+
+		public MindMapStructure MindMapStructure
+		{
+			get => (MindMapStructure)Get((long)MindMapStructure.MindMap);
+			set => Set((long)value);
+		}
+
+		public MindMapThemePreset MindMapThemePreset
+		{
+			get => (MindMapThemePreset)Get((long)MindMapThemePreset.System);
+			set => Set((long)value);
+		}
+
+		public int MindMapMaxNodeWidth
+		{
+			get => Math.Clamp(Get(MindMapStyle.DefaultMaxNodeWidth), MindMapStyle.MinMaxNodeWidth, MindMapStyle.MaxMaxNodeWidth);
+			set => Set(Math.Clamp(value, MindMapStyle.MinMaxNodeWidth, MindMapStyle.MaxMaxNodeWidth));
+		}
+
+		public int MindMapCornerRadius
+		{
+			get => Math.Clamp(Get(MindMapStyle.DefaultCornerRadius), MindMapStyle.MinCornerRadius, MindMapStyle.MaxCornerRadius);
+			set => Set(Math.Clamp(value, MindMapStyle.MinCornerRadius, MindMapStyle.MaxCornerRadius));
+		}
+
+		public double MindMapConnectorWidth
+		{
+			get => Math.Clamp(Get(MindMapStyle.DefaultConnectorWidth), MindMapStyle.MinConnectorWidth, MindMapStyle.MaxConnectorWidth);
+			set => Set(Math.Clamp(value, MindMapStyle.MinConnectorWidth, MindMapStyle.MaxConnectorWidth));
+		}
+
+		public double MindMapBorderWidth
+		{
+			get => Math.Clamp(Get(MindMapStyle.DefaultBorderWidth), MindMapStyle.MinBorderWidth, MindMapStyle.MaxBorderWidth);
+			set => Set(Math.Clamp(value, MindMapStyle.MinBorderWidth, MindMapStyle.MaxBorderWidth));
+		}
+
 		protected override void RaiseOnSettingChangedEvent(object sender, SettingChangedEventArgs e)
 		{
 			base.RaiseOnSettingChangedEvent(sender, e);

@@ -1,0 +1,64 @@
+<!--  Copyright (c) Files Community. Licensed under the MIT License.  -->
+<local:WebViewLayoutPage
+	x:Class="Files.App.Views.Layouts.MindMapLayoutPage"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:helpers="using:Files.App.Helpers"
+	xmlns:local="using:Files.App.Views.Layouts"
+	x:Name="PageRoot">
+
+	<local:WebViewLayoutPage.Resources>
+		<ResourceDictionary>
+			<!--  The page sends these to its scripts as colours; they follow the theme  -->
+			<SolidColorBrush x:Key="MindMapRootBackgroundBrush" Color="{ThemeResource SystemAccentColor}" />
+			<SolidColorBrush x:Key="MindMapRootForegroundBrush" Color="{ThemeResource TextOnAccentFillColorPrimary}" />
+			<SolidColorBrush x:Key="MindMapTextBrush" Color="{ThemeResource TextFillColorPrimary}" />
+			<SolidColorBrush x:Key="MindMapFolderBackgroundBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
+			<SolidColorBrush x:Key="MindMapFolderBorderBrush" Color="{ThemeResource CardStrokeColorDefault}" />
+			<SolidColorBrush x:Key="MindMapConnectorBrush" Color="{ThemeResource DividerStrokeColorDefault}" />
+			<SolidColorBrush x:Key="MindMapBackgroundBrush" Color="{ThemeResource SolidBackgroundFillColorBase}" />
+			<SolidColorBrush x:Key="MindMapChipBackgroundBrush" Color="{ThemeResource ControlFillColorDefault}" />
+			<SolidColorBrush x:Key="MindMapChipBorderBrush" Color="{ThemeResource ControlStrongStrokeColorDefault}" />
+			<SolidColorBrush x:Key="MindMapChipTextBrush" Color="{ThemeResource TextFillColorSecondary}" />
+			<SolidColorBrush x:Key="MindMapHandleBackgroundBrush" Color="{ThemeResource ControlFillColorDefault}" />
+			<SolidColorBrush x:Key="MindMapHandleBorderBrush" Color="{ThemeResource ControlStrongStrokeColorDefault}" />
+		</ResourceDictionary>
+	</local:WebViewLayoutPage.Resources>
+
+	<!--  Mind Map  -->
+	<Grid x:Name="RootGrid">
+
+		<!--  The map is drawn by the scripts of the page  -->
+		<WebView2 x:Name="MapView" />
+
+		<!--  Every layout page tells its base class which control its items live in; the map draws its own  -->
+		<ItemsControl x:Name="ItemsHost" Visibility="Collapsed" IsHitTestVisible="False" />
+
+		<!--  Shown when the web view cannot be created  -->
+		<StackPanel
+			x:Name="MissingPanel"
+			HorizontalAlignment="Center"
+			VerticalAlignment="Center"
+			Spacing="12"
+			Visibility="Collapsed">
+			<TextBlock
+				x:Name="MissingText"
+				MaxWidth="420"
+				HorizontalAlignment="Center"
+				TextAlignment="Center"
+				TextWrapping="Wrap" />
+			<HyperlinkButton
+				x:Name="MissingLink"
+				HorizontalAlignment="Center"
+				Click="MissingLink_Click" />
+		</StackPanel>
+
+		<!--  Invalid Item Name Tip  -->
+		<TeachingTip
+			x:Name="FileNameTeachingTip"
+			CloseButtonContent="{helpers:ResourceString Name=OK}"
+			PreferredPlacement="Auto"
+			Subtitle="{helpers:ResourceString Name=FileNameTeachingTip/Subtitle}"
+			Visibility="Collapsed" />
+	</Grid>
+</local:WebViewLayoutPage>

@@ -443,7 +443,8 @@ namespace Files.App.Views.Shells
 				CurrentPageType == typeof(DetailsLayoutPage) ||
 				CurrentPageType == typeof(GridLayoutPage) ||
 				CurrentPageType == typeof(ColumnsLayoutPage) ||
-				CurrentPageType == typeof(ColumnLayoutPage);
+				CurrentPageType == typeof(ColumnLayoutPage) ||
+				CurrentPageType == typeof(MindMapLayoutPage);
 
 			switch (c: ctrl, s: shift, a: alt, t: tabInstance, k: args.Key)
 			{
@@ -626,8 +627,17 @@ namespace Files.App.Views.Shells
 		public async Task RefreshIfNoWatcherExistsAsync()
 		{
 			var shellViewModel = this.GetRequiredShellViewModel();
+
 			if (shellViewModel.HasNoWatcher)
+			{
 				await Refresh_Click();
+			}
+
+			// The watcher covers the open folder only: the mind map lists the levels below it itself
+			else if (SlimContentPage is MindMapLayoutPage mindMap)
+			{
+				await mindMap.RefreshSelectionAsync();
+			}
 		}
 
 		public async Task Refresh_Click()

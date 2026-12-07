@@ -34,9 +34,11 @@ namespace Files.App.Services
 				var buffer = await Server.IconService.GetGenericIconAsync(extension ?? string.Empty, isFolder, pixels);
 				icon = buffer.Length == 0 ? null : buffer.ToArray();
 			}
-			catch (COMException ex)
+			catch (Exception ex) when (ex is not OperationCanceledException)
 			{
-				App.Logger.LogInformation(ex, "Could not load a generic icon from the server.");
+				// The server can answer with a fault of its own, which arrives as something else than a
+				// COMException: an icon that cannot be loaded must not reach the caller
+				App.Logger.LogInformation("Could not load a generic icon from the server.{NewLine}{Error}", Environment.NewLine, ex);
 				return null;
 			}
 

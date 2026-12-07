@@ -4,6 +4,7 @@
 using CommunityToolkit.WinUI;
 using Files.App.Helpers.ContextFlyouts;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -11,6 +12,8 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System.IO;
+using Windows.System;
+using Windows.UI.Core;
 using Windows.Win32.UI.WindowsAndMessaging;
 using WinRT;
 using DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue;
@@ -32,6 +35,9 @@ namespace Files.App.UserControls
 		private int openWithFlyoutRequestId;
 		private readonly List<Action> toggleButtonDetachActions = new();
 		private SqlQueryWorkbenchWindow? sqlQueryWorkbenchWindow;
+
+		// The shell page whose content page changes reach the search box: always the active one
+		private IShellPage? watchedShellPage;
 
 		[GeneratedDependencyProperty]
 		public partial NavigationToolbarViewModel? ViewModel { get; set; }
@@ -88,6 +94,8 @@ namespace Files.App.UserControls
 			foreach (var cmd in Commands) cmd.PropertyChanged += Command_PropertyChanged;
 			RequestToolbarRefresh(true);
 			UserSettingsService.AppearanceSettingsService.PropertyChanged += AppearanceSettings_PropertyChanged;
+			PageContext.PropertyChanged += PageContext_PropertyChanged;
+			WatchShellPage(PageContext.ShellPage);
 		}
 
 		private void Toolbar_Unloaded(object sender, RoutedEventArgs e)
@@ -100,6 +108,8 @@ namespace Files.App.UserControls
 			if (editTagsMenu is not null)
 				editTagsMenu.TagsChanged -= EditTagsMenu_TagsChanged;
 			openWithMenu?.Dispose();
+			PageContext.PropertyChanged -= PageContext_PropertyChanged;
+			WatchShellPage(null);
 		}
 
 		private void AppModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -710,5 +720,120 @@ namespace Files.App.UserControls
 
 		private void CustomizeToolbar_Click(object sender, RoutedEventArgs e)
 			=> Commands.CustomizeToolbar.Execute(null);
+
+		private static MindMapLayoutPage? MindMapPage
+			=> Ioc.Default.GetRequiredService<IContentPageContext>().ShellPage?.SlimContentPage as MindMapLayoutPage;
+
+		// The search belongs to one map, so the box always shows the search of the mind map page that is active.
+		// The tool group is built again whenever the mind map is returned to, which is why the box syncs on load.
+		private void MindMapSearchBox_Loaded(object sender, RoutedEventArgs e)
+			=> SyncMindMapSearchBox();
+
+		// Only what the user types counts: the box's text is also set from code
+		private void MindMapSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+		{
+			if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+				MindMapPage?.SetSearch(sender.Text);
+		}
+
+		// Enter goes to the next hit, Shift+Enter to the one before, and Escape empties the box and ends the search.
+		// The preview event is the one that gets the Enter key: the box handles it itself before KeyDown is raised
+		[DynamicWindowsRuntimeCast(typeof(AutoSuggestBox))]
+		private void MindMapSearchBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+		{
+			if (e.Key == VirtualKey.Enter)
+			{
+				e.Handled = true;
+
+				var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+				MindMapPage?.NextSearchHit(shift);
+			}
+			else if (e.Key == VirtualKey.Escape && sender is AutoSuggestBox box)
+			{
+				e.Handled = true;
+				box.Text = string.Empty;
+
+				// Setting the text raises TextChanged as a programmatic change, which its handler leaves alone
+				MindMapPage?.SetSearch(string.Empty);
+			}
+		}
+
+		// Another tab or pane became active: the changes of its shell page are the ones to watch from now on
+		private void PageContext_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName != nameof(IContentPageContext.ShellPage))
+				return;
+
+			WatchShellPage(PageContext.ShellPage);
+			SyncMindMapSearchBox();
+		}
+
+		// The active shell page shows another page, such as the map of another folder, whose search the box shows from now on
+		private void ShellPage_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == nameof(IShellPage.SlimContentPage))
+				SyncMindMapSearchBox();
+		}
+
+		// Starts or stops taking the content page changes of a shell page
+		private void WatchShellPage(IShellPage? shellPage)
+		{
+			if (ReferenceEquals(watchedShellPage, shellPage))
+				return;
+
+			if (watchedShellPage is not null)
+				watchedShellPage.PropertyChanged -= ShellPage_PropertyChanged;
+
+			watchedShellPage = shellPage;
+
+			if (watchedShellPage is not null)
+				watchedShellPage.PropertyChanged += ShellPage_PropertyChanged;
+		}
+
+		// Brings the box in line with the search of the active mind map page. Setting the text raises TextChanged as
+		// a programmatic change, which its handler leaves alone.
+		private void SyncMindMapSearchBox()
+		{
+			if (MindMapSearchBox is not { } box)
+				return;
+
+			var query = MindMapPage?.SearchQuery ?? string.Empty;
+
+			if (box.Text != query)
+				box.Text = query;
+		}
+
+		// The structure and the theme of the mind map. The items carry the name of the value they set,
+		// and the menu that opens shows the value the settings hold.
+		private void MindMapStructureMenu_Opening(object sender, object e)
+			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapStructure.ToString());
+
+		private void MindMapThemeMenu_Opening(object sender, object e)
+			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapThemePreset.ToString());
+
+		private void MindMapStructureItem_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapStructure>(tag, out var structure))
+				UserSettingsService.LayoutSettingsService.MindMapStructure = structure;
+		}
+
+		private void MindMapThemeItem_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapThemePreset>(tag, out var preset))
+				UserSettingsService.LayoutSettingsService.MindMapThemePreset = preset;
+		}
+
+		// Checks the item of a menu whose tag is the value the settings hold
+		private static void CheckMenuItems(object sender, string value)
+		{
+			if (sender is not MenuFlyout menu)
+				return;
+
+			foreach (var item in menu.Items)
+			{
+				if (item is RadioMenuFlyoutItem radio)
+					radio.IsChecked = radio.Tag is string tag && tag == value;
+			}
+		}
 	}
 }

@@ -1,0 +1,211 @@
+// Copyright (c) Files Community
+// Licensed under the MIT License.
+
+using Files.App.Views.Layouts;
+using System.Globalization;
+using System.Text;
+
+namespace Files.App.Helpers
+{
+	/// <summary>
+	/// Writes the map a page was sent as an SVG picture, the way the page draws it: the lines of the
+	/// map, the cards of the nodes with their icon, name, chip and handle, in the colors of the theme.
+	/// What the user did to the map, such as selecting or searching, is left out.
+	/// </summary>
+	internal static class MindMapSvgExporter
+	{
+		// How far the ends of a brace reach toward the children, as the page draws them
+		private const double BraceHook = 8;
+
+		/// <summary>
+		/// The SVG of a map. <paramref name="iconUrls"/> holds the icons by the key the nodes name
+		/// them with, and <paramref name="fitName"/> gives the name of a node as it is drawn.
+		/// </summary>
+		public static string Export(
+			MapMessage map,
+			IReadOnlyDictionary<string, string> iconUrls,
+			Func<MapNode, string> fitName)
+		{
+			var theme = map.Theme;
+			var style = map.Style;
+			var metrics = map.Metrics;
+			var builder = new StringBuilder();
+
+			builder.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+			builder.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{Number(map.Width)}\" height=\"{Number(map.Height)}\" viewBox=\"0 0 {Number(map.Width)} {Number(map.Height)}\">\n");
+			builder.Append($"<rect width=\"100%\" height=\"100%\" fill=\"{theme.Background}\" />\n");
+
+			builder.Append($"<g fill=\"none\" stroke-width=\"{Number(style.ConnectorWidth)}\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n");
+
+			foreach (var edge in map.Edges)
+				builder.Append($"<path stroke=\"{edge.Color}\" d=\"{PathOf(edge)}\" />\n");
+
+			builder.Append("</g>\n");
+
+			foreach (var node in map.Nodes)
+			{
+				var middle = node.Y + node.H / 2;
+
+				if (node.Fill is not null || node.Stroke is not null)
+				{
+					builder.Append("<rect")
+						.Append($" x=\"{Number(node.X + 0.5)}\" y=\"{Number(node.Y + 0.5)}\"")
+						.Append($" width=\"{Number(node.W - 1)}\" height=\"{Number(node.H - 1)}\"")
+						.Append($" rx=\"{Number(style.CornerRadius)}\"")
+						.Append($" fill=\"{node.Fill ?? "none"}\"")
+						.Append($" stroke=\"{node.Stroke ?? "none"}\"")
+						.Append($" stroke-width=\"{Number(style.BorderWidth)}\" />\n");
+				}
+
+				if (iconUrls.TryGetValue(node.Icon, out var icon))
+				{
+					builder.Append("<image")
+						.Append($" x=\"{Number(node.IconX)}\" y=\"{Number(node.IconY)}\"")
+						.Append($" width=\"{Number(metrics.IconSize)}\" height=\"{Number(metrics.IconSize)}\"")
+						.Append($" href=\"{icon}\" />\n");
+				}
+
+				var size = metrics.FontSize + (node.Level == 1 ? 1 : 0);
+				var weight = node.Level == 1 ? 700 : node.Folder ? 600 : 400;
+
+				if (node.Upright)
+				{
+					// One character below the other, the way the page writes a name on an upright card
+					var lineHeight = metrics.FontSize + 4;
+					var lines = Math.Max(1, (int)Math.Floor(node.NameH / lineHeight));
+					var characters = node.Name.ToCharArray();
+					var text = characters.Length > lines ? new string(characters, 0, lines - 1) + "…" : node.Name;
+					var y = node.NameY + lineHeight / 2;
+
+					foreach (var character in text)
+					{
+						builder.Append("<text")
+							.Append($" x=\"{Number(node.NameX + node.NameW / 2)}\" y=\"{Number(y)}\"")
+							.Append($" font-family=\"{Escape(map.Font)}\" font-size=\"{Number(size)}\" font-weight=\"{weight}\"")
+							.Append($" fill=\"{node.TextColor}\" text-anchor=\"middle\" dominant-baseline=\"middle\">")
+							.Append(Escape(character.ToString()))
+							.Append("</text>\n");
+
+						y += lineHeight;
+					}
+				}
+				else
+				{
+					builder.Append("<text")
+						.Append($" x=\"{Number(node.NameX)}\" y=\"{Number(middle + 1)}\"")
+						.Append($" font-family=\"{Escape(map.Font)}\" font-size=\"{Number(size)}\" font-weight=\"{weight}\"")
+						.Append($" fill=\"{node.TextColor}\" dominant-baseline=\"middle\">")
+						.Append(Escape(fitName(node)))
+						.Append("</text>\n");
+				}
+
+				if (node.Chip is { } chip)
+				{
+					builder.Append("<rect")
+						.Append($" x=\"{Number(node.ChipX + 0.5)}\" y=\"{Number(node.ChipY + 0.5)}\"")
+						.Append($" width=\"{Number(node.ChipW - 1)}\" height=\"17\" rx=\"9\"")
+						.Append($" fill=\"{theme.Chip}\" stroke=\"{theme.ChipStroke}\" stroke-width=\"1\" />\n");
+
+					builder.Append("<text")
+						.Append($" x=\"{Number(node.ChipX + 7)}\" y=\"{Number(node.ChipY + 9)}\"")
+						.Append($" font-family=\"{Escape(map.Font)}\" font-size=\"11\" font-weight=\"600\"")
+						.Append($" fill=\"{theme.ChipText}\" dominant-baseline=\"middle\">")
+						.Append(Escape(chip))
+						.Append("</text>\n");
+				}
+
+				if (node.Handle)
+				{
+					var center = node.HandleX + 11;
+					var handleMiddle = node.HandleY + 11;
+
+					builder.Append("<rect")
+						.Append($" x=\"{Number(node.HandleX + 0.5)}\" y=\"{Number(node.HandleY + 0.5)}\"")
+						.Append(" width=\"21\" height=\"21\" rx=\"11\"")
+						.Append($" fill=\"{theme.Handle}\" stroke=\"{theme.HandleStroke}\" stroke-width=\"1\" />\n");
+
+					if (node.Loading)
+					{
+						builder.Append($"<circle cx=\"{Number(center)}\" cy=\"{Number(handleMiddle)}\" r=\"5\" fill=\"none\" stroke=\"{theme.Text}\" stroke-width=\"1.5\" />\n");
+					}
+					else
+					{
+						// The chevron of the handle, which points down at an expanded folder and right at a folded one
+						var points = node.Expanded
+							? $"M {Number(center - 4)} {Number(handleMiddle - 2)} L {Number(center)} {Number(handleMiddle + 2.5)} L {Number(center + 4)} {Number(handleMiddle - 2)}"
+							: $"M {Number(center - 2)} {Number(handleMiddle - 4)} L {Number(center + 2.5)} {Number(handleMiddle)} L {Number(center - 2)} {Number(handleMiddle + 4)}";
+
+						builder.Append($"<path d=\"{points}\" fill=\"none\" stroke=\"{theme.Text}\" stroke-width=\"1.5\" />\n");
+					}
+				}
+			}
+
+			builder.Append("</svg>\n");
+
+			return builder.ToString();
+		}
+
+		// The way the page draws a line: a curve between two points, a polyline through its points, or
+		// a brace that spans a group of children
+		private static string PathOf(MapEdge edge)
+		{
+			var points = edge.Points;
+
+			if (edge.Kind == "curve")
+			{
+				var x1 = points[0];
+				var y1 = points[1];
+				var x2 = points[2];
+				var y2 = points[3];
+				var middle = (x1 + x2) / 2;
+
+				return $"M {Number(x1)} {Number(y1)} C {Number(middle)} {Number(y1)} {Number(middle)} {Number(y2)} {Number(x2)} {Number(y2)}";
+			}
+
+			if (edge.Kind == "brace")
+			{
+				var x = points[0];
+				var top = points[1];
+				var bottom = points[2];
+				var tipX = points[3];
+				var span = bottom - top;
+
+				// A group of one child has no height to span
+				if (span < 12)
+					return $"M {Number(tipX)} {Number(top)} L {Number(x + BraceHook)} {Number(top)}";
+
+				var middle = (top + bottom) / 2;
+				var corner = Math.Min(8, span / 4);
+				var tip = Math.Min(5, span / 8);
+				var arm = Math.Max(tip + 1, Math.Min(16, span / 4));
+
+				// The ends reach toward the children, the middle points at the parent, and every turn is rounded
+				return $"M {Number(x + BraceHook)} {Number(top)}"
+					+ $" Q {Number(x)} {Number(top)} {Number(x)} {Number(top + corner)}"
+					+ $" L {Number(x)} {Number(middle - arm)}"
+					+ $" Q {Number(x)} {Number(middle - tip)} {Number(tipX + tip)} {Number(middle - tip)}"
+					+ $" C {Number(tipX - tip / 3)} {Number(middle - tip)} {Number(tipX - tip / 3)} {Number(middle + tip)} {Number(tipX + tip)} {Number(middle + tip)}"
+					+ $" Q {Number(x)} {Number(middle + tip)} {Number(x)} {Number(middle + arm)}"
+					+ $" L {Number(x)} {Number(bottom - corner)}"
+					+ $" Q {Number(x)} {Number(bottom)} {Number(x + BraceHook)} {Number(bottom)}";
+			}
+
+			var builder = new StringBuilder();
+
+			for (var i = 0; i + 1 < points.Length; i += 2)
+				builder.Append(i == 0 ? "M " : " L ").Append(Number(points[i])).Append(' ').Append(Number(points[i + 1]));
+
+			return builder.ToString();
+		}
+
+		private static string Number(double value)
+			=> value.ToString("0.##", CultureInfo.InvariantCulture);
+
+		private static string Escape(string text)
+			=> text
+				.Replace("&", "&amp;", StringComparison.Ordinal)
+				.Replace("<", "&lt;", StringComparison.Ordinal)
+				.Replace(">", "&gt;", StringComparison.Ordinal)
+				.Replace("\"", "&quot;", StringComparison.Ordinal);
+	}
+}

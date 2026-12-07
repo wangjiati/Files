@@ -129,6 +129,10 @@ namespace Files.App.Data.Contexts
 				case nameof(ShellPage.CurrentPageType):
 					OnPropertyChanged(nameof(PageLayoutType));
 					break;
+				case nameof(ShellPage.SlimContentPage):
+					// The shell page does not announce its page type: the content page it now shows is what changed
+					OnPropertyChanged(nameof(PageLayoutType));
+					break;
 				case nameof(ShellPage.PaneHolder):
 					OnPropertyChanged(nameof(IsMultiPaneAvailable));
 					OnPropertyChanged(nameof(IsMultiPaneActive));

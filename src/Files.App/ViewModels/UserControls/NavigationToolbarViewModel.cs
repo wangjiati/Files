@@ -117,7 +117,8 @@ namespace Files.App.ViewModels.UserControls
 		public bool IsGridLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.GridView;
 		public bool IsDetailsLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.DetailsView;
 		public bool IsListLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.ListView;
-
+		public bool IsMindMapLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.MindMapView;
+		public string MindMapZoomPercent => $"{Math.Round(UserSettingsService.LayoutSettingsService.MindMapZoomPercent)}%";
 		public bool IsLayoutSizeCompact =>
 			(IsDetailsLayout && UserSettingsService.LayoutSettingsService.DetailsViewSize == DetailsViewSizeKind.Compact) ||
 			(IsListLayout && UserSettingsService.LayoutSettingsService.ListViewSize == ListViewSizeKind.Compact) ||
@@ -450,11 +451,13 @@ namespace Files.App.ViewModels.UserControls
 				case nameof(UserSettingsService.LayoutSettingsService.ColumnsViewSize):
 				case nameof(UserSettingsService.LayoutSettingsService.CardsViewSize):
 				case nameof(UserSettingsService.LayoutSettingsService.GridViewSize):
+				case nameof(UserSettingsService.LayoutSettingsService.MindMapZoomPercent):
 					OnPropertyChanged(nameof(IsLayoutSizeCompact));
 					OnPropertyChanged(nameof(IsLayoutSizeSmall));
 					OnPropertyChanged(nameof(IsLayoutSizeMedium));
 					OnPropertyChanged(nameof(IsLayoutSizeLarge));
 					OnPropertyChanged(nameof(IsLayoutSizeExtraLarge));
+					OnPropertyChanged(nameof(MindMapZoomPercent));
 					break;
 			}
 		}
@@ -1581,10 +1584,12 @@ namespace Files.App.ViewModels.UserControls
 						FolderLayoutModes.CardsView => Commands.LayoutCards.ThemedIconStyle!,
 						FolderLayoutModes.ColumnView => Commands.LayoutColumns.ThemedIconStyle!,
 						FolderLayoutModes.GridView => Commands.LayoutGrid.ThemedIconStyle!,
+						FolderLayoutModes.MindMapView => Commands.LayoutMindMap.ThemedIconStyle!,
 						_ => Commands.LayoutDetails.ThemedIconStyle!
 					};
 					OnPropertyChanged(nameof(IsCardsLayout));
 					OnPropertyChanged(nameof(IsListLayout));
+					OnPropertyChanged(nameof(IsMindMapLayout));
 					OnPropertyChanged(nameof(IsColumnLayout));
 					OnPropertyChanged(nameof(IsGridLayout));
 					OnPropertyChanged(nameof(IsDetailsLayout));

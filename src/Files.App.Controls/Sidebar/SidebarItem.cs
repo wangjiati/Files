@@ -111,10 +111,10 @@ namespace Files.App.Controls
 
 			if (Owner is null)
 				return;
-			VisualStateManager.GoToState(this, Owner.SupportsExpansion ? "OwnerSupportsExpansion" : "OwnerDoesNotSupportExpansion", false);
+			GoToState(Owner.SupportsExpansion ? "OwnerSupportsExpansion" : "OwnerDoesNotSupportExpansion", false);
 			// Flyout items inherit DisplayMode=Compact from the parent SidebarView but render full-size inside the overlay; they must NOT enter the Compact visual state or their text gets hidden. This matches the !IsInFlyout guard in SidebarDisplayModeChanged.
 			if (!IsInFlyout)
-				VisualStateManager.GoToState(this, DisplayMode == SidebarDisplayMode.Compact ? "Compact" : "NonCompact", false);
+				GoToState(DisplayMode == SidebarDisplayMode.Compact ? "Compact" : "NonCompact", false);
 			UpdateExpansionState();
 		}
 
@@ -206,7 +206,7 @@ namespace Files.App.Controls
 			DisplayMode = Owner.DisplayMode;
 			// Setting the DP above only fires SidebarDisplayModeChanged (which calls GoToState) when the value actually changes from the default — sub-rows realized after Compact→Expanded never trigger it because both default and new value are Expanded. Force the state transition. Flyout items are skipped (same as in SidebarDisplayModeChanged) so they don't enter Compact and hide their text.
 			if (!IsInFlyout)
-				VisualStateManager.GoToState(this, DisplayMode == SidebarDisplayMode.Compact ? "Compact" : "NonCompact", false);
+				GoToState(DisplayMode == SidebarDisplayMode.Compact ? "Compact" : "NonCompact", false);
 
 			// Static SidebarItems (MainPage's SettingsButton inside SidebarView.Footer) sit outside MenuItemsHost, so SidebarView.OnSelectedItemChanged's broadcast can't reach them. The per-row callback fills that gap.
 			Owner.RegisterPropertyChangedCallback(SidebarView.SelectedItemProperty, (sender, args) =>
@@ -363,7 +363,8 @@ namespace Files.App.Controls
 				}
 			}
 			// ArgumentException when GetAttachedFlyout/ShowAttachedFlyout runs before the template is applied (e.g. DisplayMode toggled via ToggleSidebarAction at startup, before all containers have realized).
-			catch (ArgumentException) { }
+			// COMException when the flyout belongs to a container that is being recycled.
+			catch (Exception ex) when (ex is ArgumentException or COMException) { }
 		}
 
 		private void ChildItems_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
@@ -380,6 +381,20 @@ namespace Files.App.Controls
 		internal void ReevaluateSelectionFromOwner() => ReevaluateSelection();
 
 		private void ReevaluateSelection()
+		{
+			try
+			{
+				ReevaluateSelectionCore();
+			}
+			catch (COMException ex)
+			{
+				// A container that is being recycled cannot be told what is selected: the native call
+				// fails, and from a property or collection callback nothing is there to catch it
+				System.Diagnostics.Debug.WriteLine($"SidebarItem could not reevaluate its selection: {ex.Message}");
+			}
+		}
+
+		private void ReevaluateSelectionCore()
 		{
 			// Leaves-with-children (tree-view folder rows) can be selected themselves as well as host a selected descendant.
 			var isLeafWithChildren = Item?.IsLeafWithChildren == true;
@@ -488,7 +503,7 @@ namespace Files.App.Controls
 			}
 			if (!IsInFlyout)
 			{
-				VisualStateManager.GoToState(this, DisplayMode == SidebarDisplayMode.Compact ? "Compact" : "NonCompact", false);
+				GoToState(DisplayMode == SidebarDisplayMode.Compact ? "Compact" : "NonCompact", false);
 				ReapplyOwnerExpansionState();
 			}
 
@@ -499,14 +514,29 @@ namespace Files.App.Controls
 		{
 			if (Owner is null || Owner.SupportsExpansion)
 				return;
-			VisualStateManager.GoToState(this, "OwnerSupportsExpansion", false);
-			VisualStateManager.GoToState(this, "OwnerDoesNotSupportExpansion", false);
+			GoToState("OwnerSupportsExpansion", false);
+			GoToState("OwnerDoesNotSupportExpansion", false);
+		}
+
+		// A container that is being recycled, or one whose template is not applied yet, cannot change its
+		// visual state: the native call fails with E_FAIL and, from a property or collection callback,
+		// nothing is there to catch it. The row then keeps the state it has.
+		private void GoToState(string stateName, bool useTransitions)
+		{
+			try
+			{
+				VisualStateManager.GoToState(this, stateName, useTransitions);
+			}
+			catch (COMException ex)
+			{
+				System.Diagnostics.Debug.WriteLine($"SidebarItem could not go to the state {stateName}: {ex.Message}");
+			}
 		}
 
 		private void UpdateSelectionState()
 		{
 			// Containers re-bind constantly during fast scroll; play state changes without transitions so no implicit animations fire on each ItemsRepeater realization.
-			VisualStateManager.GoToState(this, ShouldShowSelectionIndicator() ? "Selected" : "Unselected", false);
+			GoToState(ShouldShowSelectionIndicator() ? "Selected" : "Unselected", false);
 			UpdatePointerState();
 		}
 
@@ -527,8 +557,8 @@ namespace Files.App.Controls
 			if (isInDragVisualState)
 				return;
 
-			VisualStateManager.GoToState(this, "DragInsertNone", false);
-			VisualStateManager.GoToState(this, GetPointerStateName(isPointerDown), false);
+			GoToState("DragInsertNone", false);
+			GoToState(GetPointerStateName(isPointerDown), false);
 		}
 
 		private string GetPointerStateName(bool isPointerDown = false)
@@ -547,24 +577,24 @@ namespace Files.App.Controls
 		{
 			if (Owner?.SupportsExpansion == false)
 			{
-				VisualStateManager.GoToState(this, "NoExpansion", false);
+				GoToState("NoExpansion", false);
 				UpdateSelectionState();
 				return;
 			}
 
 			if (Item?.Children is null || !CollapseEnabled)
 			{
-				VisualStateManager.GoToState(this, "NoExpansion", false);
+				GoToState("NoExpansion", false);
 			}
 			else if (!HasChildren)
 			{
 				// Empty folder leaves render like normal leaves; empty group headers keep the section-heading style.
-				VisualStateManager.GoToState(this, Item?.IsLeafWithChildren == true ? "NoExpansion" : "NoChildren", false);
+				GoToState(Item?.IsLeafWithChildren == true ? "NoExpansion" : "NoChildren", false);
 			}
 			else
 			{
-				VisualStateManager.GoToState(this, Item?.IsLeafWithChildren == true ? "LeafWithChildren" : (IsExpanded ? "Expanded" : "Collapsed"), false);
-				VisualStateManager.GoToState(this, IsExpanded ? "ExpandedIconNormal" : "CollapsedIconNormal", false);
+				GoToState(Item?.IsLeafWithChildren == true ? "LeafWithChildren" : (IsExpanded ? "Expanded" : "Collapsed"), false);
+				GoToState(IsExpanded ? "ExpandedIconNormal" : "CollapsedIconNormal", false);
 			}
 			UpdateSelectionState();
 		}
@@ -593,7 +623,7 @@ namespace Files.App.Controls
 		{
 			isClicking = true;
 			UpdatePointerState(true);
-			VisualStateManager.GoToState(this, IsExpanded ? "ExpandedIconPressed" : "CollapsedIconPressed", true);
+			GoToState(IsExpanded ? "ExpandedIconPressed" : "CollapsedIconPressed", true);
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(UIElement))]
@@ -606,7 +636,7 @@ namespace Files.App.Controls
 			e.Handled = true;
 			UpdatePointerState();
 
-			VisualStateManager.GoToState(this, IsExpanded ? "ExpandedIconNormal" : "CollapsedIconNormal", true);
+			GoToState(IsExpanded ? "ExpandedIconNormal" : "CollapsedIconNormal", true);
 			var pointerUpdateKind = e.GetCurrentPoint(null).Properties.PointerUpdateKind;
 			if (pointerUpdateKind == PointerUpdateKind.LeftButtonReleased ||
 				pointerUpdateKind == PointerUpdateKind.MiddleButtonReleased)
@@ -735,13 +765,13 @@ namespace Files.App.Controls
 			isInDragVisualState = true;
 			if (dropPosition == SidebarItemDropPosition.Center)
 			{
-				VisualStateManager.GoToState(this, "DragInsertNone", true);
-				VisualStateManager.GoToState(this, "DragOnTop", true);
+				GoToState("DragInsertNone", true);
+				GoToState("DragOnTop", true);
 			}
 			else
 			{
-				VisualStateManager.GoToState(this, GetPointerStateName(), false);
-				VisualStateManager.GoToState(this, dropPosition == SidebarItemDropPosition.Top ? "DragInsertAbove" : "DragInsertBelow", true);
+				GoToState(GetPointerStateName(), false);
+				GoToState(dropPosition == SidebarItemDropPosition.Top ? "DragInsertAbove" : "DragInsertBelow", true);
 			}
 		}
 

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mind map</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+  #map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+  #mirror { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; pointer-events: none; transform-origin: 0 0; }
+  #mirror > div { position: absolute; opacity: 0; }
+  #editor {
+    position: absolute; display: none; box-sizing: border-box; margin: 0; padding: 0 8px;
+    border: 1px solid #0067c0; border-radius: 4px; outline: none; background: #ffffff; color: #1b1b1b;
+  }
+  #missing {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; color: #1b1b1b; font-size: 14px; line-height: 1.6;
+  }
+  #missing a { color: #0067c0; }
+  #tip {
+    position: absolute; display: none; box-sizing: border-box; width: max-content; max-width: min(480px, 60vw);
+    padding: 4px 8px; border: 1px solid #d0d0d0; border-radius: 4px; background: #ffffff; color: #1b1b1b;
+    font-size: 12px; line-height: 1.4; pointer-events: none; word-break: break-word; z-index: 2;
+  }
+</style>
+</head>
+<body>
+<canvas id="map" tabindex="0"></canvas>
+<div id="mirror" role="list" aria-hidden="false"></div>
+<input id="editor" type="text" autocomplete="off" spellcheck="false" />
+<div id="tip" role="tooltip"></div>
+<div id="missing"></div>
+<script src="map.js"></script>
+</body>
+</html>

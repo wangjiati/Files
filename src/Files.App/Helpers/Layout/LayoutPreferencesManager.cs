@@ -26,8 +26,10 @@ namespace Files.App.Helpers
 		private DirectoryViewOverrides transientOverrides = DirectoryViewOverrides.Empty;
 
 		// Properties
+		// A layout that is pinned for the view: the one of a special page, or one that came with the
+		// address. The adaptive layout must not switch away from either.
 		public bool IsLayoutModeFixed
-			=> _rootLayoutMode is not null;
+			=> _rootLayoutMode is not null || transientOverrides.LayoutMode is not null;
 
 		public bool IsAdaptiveLayoutEnabled
 		{
@@ -323,6 +325,7 @@ namespace Files.App.Helpers
 				FolderLayoutModes.CardsView => typeof(GridLayoutPage),
 				FolderLayoutModes.GridView => typeof(GridLayoutPage),
 				FolderLayoutModes.ColumnView => typeof(ColumnsLayoutPage),
+				FolderLayoutModes.MindMapView => typeof(MindMapLayoutPage),
 				_ => typeof(DetailsLayoutPage)
 			};
 		}
@@ -378,6 +381,16 @@ namespace Files.App.Helpers
 			LayoutMode = FolderLayoutModes.GridView;
 
 			LayoutModeChangeRequested?.Invoke(this, new LayoutModeEventArgs(FolderLayoutModes.GridView));
+		}
+
+		public void ToggleLayoutModeMindMap(bool manuallySet)
+		{
+			IsAdaptiveLayoutEnabled &= !manuallySet;
+
+			// Mind Map View
+			LayoutMode = FolderLayoutModes.MindMapView;
+
+			LayoutModeChangeRequested?.Invoke(this, new LayoutModeEventArgs(FolderLayoutModes.MindMapView));
 		}
 
 		public void ToggleLayoutModeCards(bool manuallySet)
