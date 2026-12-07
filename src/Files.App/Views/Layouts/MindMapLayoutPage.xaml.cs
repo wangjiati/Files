@@ -1594,6 +1594,9 @@ namespace Files.App.Views.Layouts
 			sentMessage = message;
 			Send(message, WebViewMessageContext.Default.MapMessage);
 
+			// What the page was told to draw, for a session that cannot be watched
+			App.Logger.LogInformation("The mind map drew {Nodes} nodes and {Edges} lines in the structure {Structure}.", nodes.Length, edges.Length, structure);
+
 			UpdateItemCount();
 			EnqueueIconLoads();
 		}
