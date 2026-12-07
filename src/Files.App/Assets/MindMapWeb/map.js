@@ -1,6 +1,7 @@
 // The mind map of a folder, drawn on one canvas. The host owns the tree and the layout: it sends
-// the rectangles of the nodes that are drawn, and this page draws them, finds the node under the
-// pointer and reports what the user did. Nothing here measures or lays out a node.
+// the rectangles of the nodes that are drawn and the lines that join them, and this page draws them,
+// finds the node under the pointer and reports what the user did. Nothing here measures or lays out
+// a node.
 
 (() => {
   'use strict';
@@ -9,17 +10,22 @@
   const ctx = canvas.getContext('2d', { alpha: false });
   const mirror = document.getElementById('mirror');
   const editor = document.getElementById('editor');
+  const tip = document.getElementById('tip');
   const missing = document.getElementById('missing');
 
   const GRID = 256;                 // the size of a cell of the hit index
   const GUARD_MS = 500;             // a click right behind one on a handle or a chip lands on what moved
   const RESTRICTED = /[\\/:*?"<>|]/g;
+  const MAX_EXPORT_SIDE = 16384;    // the longest side a canvas can be given
+  const BRACE_HOOK = 8;             // how far the ends of a brace reach toward the children
 
   const state = {
     nodes: [],
+    edges: [],
     byId: new Map(),
     grid: new Map(),
     metrics: { fontSize: 14, iconSize: 16, nodeHeight: 28, rowHeight: 32 },
+    style: { cornerRadius: 4, connectorWidth: 1.5, borderWidth: 1 },
     theme: null,
     font: '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif',
     mapWidth: 0,
@@ -59,17 +65,17 @@
     return `${weight} ${size}px ${state.font}`;
   }
 
-  function trim(text, room, font) {
+  function trim(target, text, room, font) {
     const key = font + '|' + room + '|' + text;
     let value = trimmed.get(key);
     if (value !== undefined) return value;
 
-    ctx.font = font;
-    if (ctx.measureText(text).width <= room) {
+    target.font = font;
+    if (target.measureText(text).width <= room) {
       value = text;
     } else {
       value = text;
-      while (value.length > 1 && ctx.measureText(value + '…').width > room)
+      while (value.length > 1 && target.measureText(value + '…').width > room)
         value = value.slice(0, -1);
       value += '…';
     }
@@ -78,14 +84,14 @@
     return value;
   }
 
-  function roundRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
+  function roundRect(target, x, y, w, h, r) {
+    target.beginPath();
+    target.moveTo(x + r, y);
+    target.arcTo(x + w, y, x + w, y + h, r);
+    target.arcTo(x + w, y + h, x, y + h, r);
+    target.arcTo(x, y + h, x, y, r);
+    target.arcTo(x, y, x + w, y, r);
+    target.closePath();
   }
 
   // ------------------------------------------------------------------ the hit index
@@ -118,10 +124,18 @@
         continue;
 
       let part = 'row';
-      if (node.handle && mapX >= node.handleX) part = 'handle';
-      else if (node.chip && mapX >= node.chipX && mapX < node.handleX) part = 'chip';
-      else if (mapX >= node.nameX && mapX < node.nameX + node.nameW) part = 'name';
-      else if (mapX < node.nameX) part = 'icon';
+      if (node.upright) {
+        // The parts of a card that writes its name upright lie one below the other
+        if (node.handle && mapY >= node.handleY) part = 'handle';
+        else if (node.chip && mapY >= node.chipY && (!node.handle || mapY < node.handleY)) part = 'chip';
+        else if (mapY >= node.nameY && mapY < node.nameY + node.nameH) part = 'name';
+        else if (mapY < node.nameY) part = 'icon';
+      } else {
+        if (node.handle && mapX >= node.handleX) part = 'handle';
+        else if (node.chip && mapX >= node.chipX && mapX < node.handleX) part = 'chip';
+        else if (mapX >= node.nameX && mapX < node.nameX + node.nameW) part = 'name';
+        else if (mapX < node.nameX) part = 'icon';
+      }
 
       return { node, part };
     }
@@ -142,89 +156,143 @@
   }
 
   function draw() {
-    const theme = state.theme;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = theme ? theme.background : '#ffffff';
-    ctx.fillRect(0, 0, state.size.w, state.size.h);
+    paint(ctx, {
+      width: state.size.w,
+      height: state.size.h,
+      scale: state.scale,
+      viewX: state.view.x,
+      viewY: state.view.y,
+      cull: true,
+    });
+  }
+
+  // Everything the map shows, at a scale and from a place of it. The picture of the whole map is
+  // painted the same way, without the parts the view leaves out.
+  function paint(target, options) {
+    const theme = state.theme;
+    target.fillStyle = theme ? theme.background : '#ffffff';
+    target.fillRect(0, 0, options.width, options.height);
     if (!theme || state.nodes.length === 0) return;
 
-    const scale = state.scale;
-    ctx.translate(-state.view.x * scale, -state.view.y * scale);
-    ctx.scale(scale, scale);
+    const scale = options.scale;
+    target.save();
+    target.translate(-options.viewX * scale, -options.viewY * scale);
+    target.scale(scale, scale);
 
     // What the view shows of the map, with a margin in the pixels of the view
     const margin = 240 / scale;
-    const left = state.view.x - margin, top = state.view.y - margin;
-    const right = state.view.x + state.size.w / scale + margin, bottom = state.view.y + state.size.h / scale + margin;
-    const visible = (node) => node.x <= right && node.x + node.w >= left && node.y <= bottom && node.y + node.h >= top;
-
-    // One path per colour: the connectors of a branch are one stroke
-    const paths = new Map();
-    for (const node of state.nodes) {
-      if (node.parent < 0 || !node.edge) continue;
-      const parent = state.byId.get(node.parent);
-      if (!parent) continue;
-      if (Math.max(parent.cy, node.cy) < top || Math.min(parent.cy, node.cy) > bottom) continue;
-      if (node.x < left || parent.x + parent.w > right) continue;
-
-      let path = paths.get(node.edge);
-      if (!path) paths.set(node.edge, path = new Path2D());
-
-      const x1 = parent.x + parent.w, y1 = parent.cy, x2 = node.x, y2 = node.cy;
-      const middle = (x1 + x2) / 2;
-      path.moveTo(x1, y1);
-      path.bezierCurveTo(middle, y1, middle, y2, x2, y2);
-    }
+    const left = options.viewX - margin, top = options.viewY - margin;
+    const right = options.viewX + options.width / scale + margin, bottom = options.viewY + options.height / scale + margin;
+    const shown = (x0, y0, x1, y1) => !options.cull || (x0 <= right && x1 >= left && y0 <= bottom && y1 >= top);
 
     // A stroke keeps its width in the view until the map is small
     const hair = 1 / Math.max(scale, 0.4);
 
-    ctx.lineWidth = 1.5 * hair;
+    // One path per colour: the lines of a branch are one stroke
+    const paths = new Map();
+    for (const edge of state.edges) {
+      if (!shown(edge.x0, edge.y0, edge.x1, edge.y1)) continue;
+
+      let path = paths.get(edge.color);
+      if (!path) paths.set(edge.color, path = new Path2D());
+      trace(path, edge);
+    }
+
+    target.lineWidth = state.style.connectorWidth * hair;
     for (const [color, path] of paths) {
-      ctx.strokeStyle = color;
-      ctx.stroke(path);
+      target.strokeStyle = color;
+      target.stroke(path);
     }
 
     // 2 draws every part, 1 leaves out the icons, 0 only the card
     const height = state.metrics.nodeHeight * scale;
     const detail = height >= 22 ? 2 : height >= 7 ? 1 : 0;
     for (const node of state.nodes) {
-      if (!visible(node)) continue;
-      drawCard(node, detail, hair);
+      if (!shown(node.x, node.y, node.x + node.w, node.y + node.h)) continue;
+      drawCard(target, node, detail, hair);
     }
+
+    target.restore();
   }
 
-  function drawCard(node, detail, hair) {
+  // A line of the map: a curve between two points, a polyline through its points, or a brace that
+  // spans a group of children
+  function trace(path, edge) {
+    const points = edge.points;
+
+    if (edge.kind === 'curve') {
+      const x1 = points[0], y1 = points[1], x2 = points[2], y2 = points[3];
+      const middle = (x1 + x2) / 2;
+      path.moveTo(x1, y1);
+      path.bezierCurveTo(middle, y1, middle, y2, x2, y2);
+      return;
+    }
+
+    if (edge.kind === 'brace') {
+      const x = points[0], top = points[1], bottom = points[2], tipX = points[3];
+      const span = bottom - top;
+
+      // A group of one child has no height to span
+      if (span < 12) {
+        path.moveTo(tipX, top);
+        path.lineTo(x + BRACE_HOOK, top);
+        return;
+      }
+
+      const middle = (top + bottom) / 2;
+      const corner = Math.min(8, span / 4);
+      const tip = Math.min(5, span / 8);
+      const arm = Math.max(tip + 1, Math.min(16, span / 4));
+
+      // The ends reach toward the children, the middle points at the parent, and every turn is rounded
+      path.moveTo(x + BRACE_HOOK, top);
+      path.quadraticCurveTo(x, top, x, top + corner);
+      path.lineTo(x, middle - arm);
+      path.quadraticCurveTo(x, middle - tip, tipX + tip, middle - tip);
+      path.bezierCurveTo(tipX - tip / 3, middle - tip, tipX - tip / 3, middle + tip, tipX + tip, middle + tip);
+      path.quadraticCurveTo(x, middle + tip, x, middle + arm);
+      path.lineTo(x, bottom - corner);
+      path.quadraticCurveTo(x, bottom, x + BRACE_HOOK, bottom);
+      return;
+    }
+
+    path.moveTo(points[0], points[1]);
+    for (let i = 2; i + 1 < points.length; i += 2)
+      path.lineTo(points[i], points[i + 1]);
+  }
+
+  function drawCard(target, node, detail, hair) {
     const theme = state.theme;
     const m = state.metrics;
+    const style = state.style;
     const middle = node.y + node.h / 2;
 
-    ctx.globalAlpha = node.dimmed ? 0.4 : 1;
+    target.globalAlpha = node.dimmed ? 0.4 : 1;
 
     if (node.fill || node.stroke) {
-      roundRect(node.x + 0.5, node.y + 0.5, node.w - 1, node.h - 1, 4);
+      roundRect(target, node.x + 0.5, node.y + 0.5, node.w - 1, node.h - 1, style.cornerRadius);
       if (node.fill) {
-        ctx.fillStyle = node.fill;
-        ctx.fill();
+        target.fillStyle = node.fill;
+        target.fill();
       }
-      if (node.stroke) {
-        ctx.strokeStyle = node.stroke;
-        ctx.lineWidth = hair;
-        ctx.stroke();
+      if (node.stroke && style.borderWidth > 0) {
+        target.strokeStyle = node.stroke;
+        target.lineWidth = style.borderWidth * hair;
+        target.stroke();
       }
     }
 
     if (node.selected) {
-      roundRect(node.x - hair, node.y - hair, node.w + 2 * hair, node.h + 2 * hair, 5);
-      ctx.strokeStyle = theme.selection;
-      ctx.lineWidth = 2 * hair;
-      ctx.stroke();
-      ctx.lineWidth = hair;
+      roundRect(target, node.x - hair, node.y - hair, node.w + 2 * hair, node.h + 2 * hair, style.cornerRadius + 1);
+      target.strokeStyle = theme.selection;
+      target.lineWidth = 2 * hair;
+      target.stroke();
     }
 
     // A node this small shows where it is and nothing else
     if (detail === 0) {
-      ctx.globalAlpha = 1;
+      target.globalAlpha = 1;
       return;
     }
 
@@ -232,73 +300,182 @@
       const image = state.icons.get(node.icon);
       const size = m.iconSize;
       if (image && image.complete && image.naturalWidth > 0)
-        ctx.drawImage(image, node.x + 10, middle - size / 2, size, size);
+        target.drawImage(image, node.iconX, node.iconY, size, size);
       else {
         // The icon has not arrived yet: a shape of the right size keeps the row from jumping
-        ctx.fillStyle = node.level === 1 ? theme.rootText : node.folder ? '#f2b01e' : '#8a8a8a';
+        target.fillStyle = node.level === 1 ? theme.rootText : node.folder ? '#f2b01e' : '#8a8a8a';
         if (node.folder) {
-          ctx.fillRect(node.x + 10, middle - size / 2 + 2, size, size - 2);
-          ctx.fillRect(node.x + 10, middle - size / 2, size * 0.45, 3);
+          target.fillRect(node.iconX, node.iconY + 2, size, size - 2);
+          target.fillRect(node.iconX, node.iconY, size * 0.45, 3);
         } else {
-          ctx.fillRect(node.x + 12, middle - size / 2, size - 4, size);
+          target.fillRect(node.iconX + 2, node.iconY, size - 4, size);
         }
       }
     }
 
     if (node.renaming) {
-      ctx.globalAlpha = 1;
+      target.globalAlpha = 1;
       return;
     }
 
     const font = fontOf(node);
-    ctx.font = font;
-    ctx.fillStyle = node.textColor || theme.text;
-    ctx.textBaseline = 'middle';
-    ctx.fillText(trim(node.name, node.nameW, font), node.nameX, middle + 1);
+    target.font = font;
+    target.fillStyle = node.textColor || theme.text;
+    target.textBaseline = 'middle';
+
+    if (node.upright) {
+      // One character below the other, the way a slip of bamboo is written
+      const lineHeight = m.fontSize + 4;
+      const lines = Math.max(1, Math.floor(node.nameH / lineHeight));
+      const characters = Array.from(node.name);
+      const text = characters.length > lines ? characters.slice(0, lines - 1).join('') + '…' : node.name;
+
+      target.textAlign = 'center';
+      let y = node.nameY + lineHeight / 2;
+      for (const character of Array.from(text)) {
+        target.fillText(character, node.nameX + node.nameW / 2, y);
+        y += lineHeight;
+      }
+      target.textAlign = 'start';
+    } else {
+      target.fillText(trim(target, node.name, node.nameW, font), node.nameX, middle + 1);
+    }
 
     if (node.chip) {
-      const chipWidth = node.handleX - node.chipX - 7;
-      const chipTop = middle - 9;
-      roundRect(node.chipX + 0.5, chipTop + 0.5, chipWidth - 1, 17, 9);
-      ctx.fillStyle = theme.chip;
-      ctx.fill();
-      ctx.strokeStyle = theme.chipStroke;
-      ctx.stroke();
-      ctx.font = `600 11px ${state.font}`;
-      ctx.fillStyle = theme.chipText;
-      ctx.fillText(node.chip, node.chipX + 7, middle + 1);
+      target.font = `600 11px ${state.font}`;
+      roundRect(target, node.chipX + 0.5, node.chipY + 0.5, node.chipW - 1, 17, 9);
+      target.fillStyle = theme.chip;
+      target.fill();
+      target.strokeStyle = theme.chipStroke;
+      target.lineWidth = hair;
+      target.stroke();
+      target.fillStyle = theme.chipText;
+      target.fillText(node.chip, node.chipX + 7, node.chipY + 9);
     }
 
     if (node.handle) {
       const size = 22;
-      const top = middle - size / 2;
-      roundRect(node.handleX + 0.5, top + 0.5, size - 1, size - 1, 11);
-      ctx.fillStyle = theme.handle;
-      ctx.fill();
-      ctx.strokeStyle = theme.handleStroke;
-      ctx.stroke();
+      const top = node.handleY;
+      roundRect(target, node.handleX + 0.5, top + 0.5, size - 1, size - 1, 11);
+      target.fillStyle = theme.handle;
+      target.fill();
+      target.strokeStyle = theme.handleStroke;
+      target.lineWidth = hair;
+      target.stroke();
 
-      ctx.strokeStyle = theme.text;
-      ctx.lineWidth = 1.5 * hair;
-      ctx.beginPath();
-      const cx = node.handleX + size / 2, cy = middle;
+      target.strokeStyle = theme.text;
+      target.lineWidth = 1.5 * hair;
+      target.beginPath();
+      const cx = node.handleX + size / 2, cy = top + size / 2;
       if (node.loading) {
         // A ring that does not move: the host shows the progress of the folder
-        ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+        target.arc(cx, cy, 5, 0, Math.PI * 2);
       } else if (node.expanded) {
-        ctx.moveTo(cx - 4, cy - 2);
-        ctx.lineTo(cx, cy + 2.5);
-        ctx.lineTo(cx + 4, cy - 2);
+        target.moveTo(cx - 4, cy - 2);
+        target.lineTo(cx, cy + 2.5);
+        target.lineTo(cx + 4, cy - 2);
       } else {
-        ctx.moveTo(cx - 2, cy - 4);
-        ctx.lineTo(cx + 2.5, cy);
-        ctx.lineTo(cx - 2, cy + 4);
+        target.moveTo(cx - 2, cy - 4);
+        target.lineTo(cx + 2.5, cy);
+        target.lineTo(cx - 2, cy + 4);
       }
-      ctx.stroke();
-      ctx.lineWidth = hair;
+      target.stroke();
     }
 
-    ctx.globalAlpha = 1;
+    target.globalAlpha = 1;
+  }
+
+  // ------------------------------------------------------------------ the whole map as a picture
+
+  function exportImage(message) {
+    const theme = state.theme;
+    if (!theme || state.nodes.length === 0) {
+      post({ type: 'exported', id: message.id, data: null });
+      return;
+    }
+
+    // A map that is wider than a canvas can be is drawn smaller, so that it still comes out whole
+    const scale = Math.min(1, MAX_EXPORT_SIDE / Math.max(state.mapWidth, state.mapHeight, 1));
+    const width = Math.max(1, Math.ceil(state.mapWidth * scale));
+    const height = Math.max(1, Math.ceil(state.mapHeight * scale));
+
+    const picture = document.createElement('canvas');
+    picture.width = width;
+    picture.height = height;
+
+    const target = picture.getContext('2d', { alpha: false });
+    if (!target) {
+      post({ type: 'exported', id: message.id, data: null });
+      return;
+    }
+
+    paint(target, { width, height, scale, viewX: 0, viewY: 0, cull: false });
+
+    const url = picture.toDataURL('image/png');
+    post({ type: 'exported', id: message.id, data: url.slice(url.indexOf(',') + 1) });
+  }
+
+  // ------------------------------------------------------------------ the name of a node that is cut off
+
+  function hideTip() {
+    tip.style.display = 'none';
+  }
+
+  function applyTipTheme() {
+    if (!state.theme) return;
+    tip.style.background = state.theme.card;
+    tip.style.color = state.theme.text;
+    tip.style.borderColor = state.theme.cardStroke;
+  }
+
+  // The whole name of the node under the pointer, while its card shows only the beginning of it
+  function updateTip(clientX, clientY) {
+    const map = toMap(clientX, clientY);
+    const found = hit(map.x, map.y);
+    if (!found || found.node.renaming) {
+      hideTip();
+      return;
+    }
+
+    const node = found.node;
+
+    // Whether the card shows the whole name: a card that writes it upright has a line per character
+    if (node.upright) {
+      const lines = Math.max(1, Math.floor(node.nameH / (state.metrics.fontSize + 4)));
+      if (Array.from(node.name).length <= lines) {
+        hideTip();
+        return;
+      }
+    } else {
+      ctx.font = fontOf(node);
+      if (ctx.measureText(node.name).width <= node.nameW) {
+        hideTip();
+        return;
+      }
+    }
+
+    const bounds = canvas.getBoundingClientRect();
+    tip.textContent = node.name;
+
+    // The size is taken from a place where nothing narrows the box, so that a name is never squeezed into a column
+    tip.style.left = '0px';
+    tip.style.top = '0px';
+    tip.style.display = 'block';
+
+    const width = tip.offsetWidth, height = tip.offsetHeight;
+    const pointerX = clientX - bounds.left, pointerY = clientY - bounds.top;
+
+    // Beside the pointer, on the side that keeps the whole name in the view
+    let x = pointerX + 12;
+    if (x + width > bounds.width - 4)
+      x = Math.max(0, pointerX - width - 12);
+
+    let y = pointerY + 18;
+    if (y + height > bounds.height - 4)
+      y = Math.max(0, pointerY - height - 12);
+
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
   }
 
   // ------------------------------------------------------------------ the hidden tree for automation
@@ -393,6 +570,7 @@
     state.view.y = mapY - anchor.y / state.scale;
 
     clampView();
+    hideTip();
     draw();
     buildMirror(true);
 
@@ -406,6 +584,7 @@
 
   function applyMap(message) {
     state.metrics = message.metrics || state.metrics;
+    state.style = message.style || state.style;
     state.font = message.font || state.font;
     if (message.theme) state.theme = message.theme;
     if (message.zoom) setZoom(message.zoom);
@@ -413,8 +592,11 @@
     state.mapHeight = message.height;
     state.nodes = message.nodes;
     state.byId = new Map(message.nodes.map((node) => [node.id, node]));
+    state.edges = (message.edges || []).map(bounds);
     buildGrid();
     clampView();
+    hideTip();
+    applyTipTheme();
     draw();
     buildMirror(true);
 
@@ -425,10 +607,23 @@
     }
   }
 
+  // The place a line takes, so that the view can leave out what it does not show
+  function bounds(edge) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i + 1 < edge.points.length; i += 2) {
+      x0 = Math.min(x0, edge.points[i]);
+      x1 = Math.max(x1, edge.points[i]);
+      y0 = Math.min(y0, edge.points[i + 1]);
+      y1 = Math.max(y1, edge.points[i + 1]);
+    }
+    return { kind: edge.kind, color: edge.color, points: edge.points, x0, y0, x1, y1 };
+  }
+
   function scrollTo(x, y) {
     state.view.x = x;
     state.view.y = y;
     clampView();
+    hideTip();
     draw();
     buildMirror();
     reportScroll();
@@ -471,10 +666,20 @@
   function placeEditor(node) {
     const scale = state.scale;
     editor.style.display = 'block';
-    editor.style.left = ((node.nameX - state.view.x) * scale - 8) + 'px';
-    editor.style.top = ((node.y - state.view.y) * scale) + 'px';
-    editor.style.width = Math.max(120, (node.w - 20) * scale) + 'px';
-    editor.style.height = Math.max(22, node.h * scale) + 'px';
+
+    if (node.upright) {
+      // The box takes the room of the name, which is written upright in the card
+      editor.style.left = ((node.x - state.view.x) * scale - 8) + 'px';
+      editor.style.top = ((node.nameY - state.view.y) * scale) + 'px';
+      editor.style.width = Math.max(120, node.w * scale) + 'px';
+      editor.style.height = Math.max(22, node.nameH * scale) + 'px';
+    } else {
+      editor.style.left = ((node.nameX - state.view.x) * scale - 8) + 'px';
+      editor.style.top = ((node.y - state.view.y) * scale) + 'px';
+      editor.style.width = Math.max(120, (node.w - 20) * scale) + 'px';
+      editor.style.height = Math.max(22, node.h * scale) + 'px';
+    }
+
     editor.style.font = fontOf(node, Math.max(scale, 0.8));
   }
 
@@ -485,6 +690,7 @@
     state.renaming = message.id;
     editor.value = message.text;
     placeEditor(node);
+    hideTip();
     draw();
     buildMirror(true);
     editor.focus();
@@ -549,14 +755,19 @@
     drag = { x: event.clientX, y: event.clientY, viewX: state.view.x, viewY: state.view.y, moved: false, node: found ? found.node : null };
     canvas.setPointerCapture(event.pointerId);
     canvas.focus({ preventScroll: true });
+    hideTip();
   });
 
   canvas.addEventListener('pointermove', (event) => {
-    if (!drag) return;
+    if (!drag) {
+      updateTip(event.clientX, event.clientY);
+      return;
+    }
 
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 4) {
       drag.moved = true;
+      hideTip();
       // A drag that starts on a node is a drag of the items: the host starts it
       if (drag.node && drag.node.selected && !event.ctrlKey) {
         post({ type: 'drag', ids: state.nodes.filter((node) => node.selected).map((node) => node.id), x: event.clientX, y: event.clientY });
@@ -572,6 +783,10 @@
     draw();
     buildMirror();
     reportScroll();
+  });
+
+  canvas.addEventListener('pointerleave', () => {
+    if (!drag) hideTip();
   });
 
   canvas.addEventListener('pointerup', (event) => {
@@ -615,6 +830,7 @@
 
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
+    hideTip();
     if (event.ctrlKey) {
       // The host owns the zoom. It is told where the pointer is, so that the map stays under it.
       const bounds = canvas.getBoundingClientRect();
@@ -684,7 +900,11 @@
         break;
       case 'theme':
         state.theme = message.theme;
+        applyTipTheme();
         draw();
+        break;
+      case 'exportImage':
+        exportImage(message);
         break;
       case 'missing':
         missing.style.display = 'flex';

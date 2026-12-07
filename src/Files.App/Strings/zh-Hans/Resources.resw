@@ -5928,4 +5928,76 @@
   <data name="MindMapWebViewInstall" xml:space="preserve">
     <value>获取 WebView2 运行时</value>
   </data>
+  <data name="MindMapStructure" xml:space="preserve">
+    <value>结构</value>
+  </data>
+  <data name="MindMapStructureMindMap" xml:space="preserve">
+    <value>思维导图</value>
+  </data>
+  <data name="MindMapStructureOrgChart" xml:space="preserve">
+    <value>组织架构图</value>
+  </data>
+  <data name="MindMapStructureTree" xml:space="preserve">
+    <value>树状图</value>
+  </data>
+  <data name="MindMapStructureFishbone" xml:space="preserve">
+    <value>鱼骨图</value>
+  </data>
+  <data name="MindMapStructureBracket" xml:space="preserve">
+    <value>括号图</value>
+  </data>
+  <data name="MindMapTheme" xml:space="preserve">
+    <value>主题</value>
+  </data>
+  <data name="MindMapThemeSystem" xml:space="preserve">
+    <value>跟随应用</value>
+  </data>
+  <data name="MindMapThemeClassic" xml:space="preserve">
+    <value>经典蓝</value>
+  </data>
+  <data name="MindMapThemeForest" xml:space="preserve">
+    <value>森林绿</value>
+  </data>
+  <data name="MindMapThemeAmber" xml:space="preserve">
+    <value>暖阳橙</value>
+  </data>
+  <data name="MindMapThemeGraphite" xml:space="preserve">
+    <value>石墨灰</value>
+  </data>
+  <data name="MindMapThemeViolet" xml:space="preserve">
+    <value>紫罗兰</value>
+  </data>
+  <data name="MindMapStyle" xml:space="preserve">
+    <value>样式</value>
+  </data>
+  <data name="MindMapMaxNodeWidth" xml:space="preserve">
+    <value>节点最大宽度</value>
+  </data>
+  <data name="MindMapCornerRadius" xml:space="preserve">
+    <value>圆角大小</value>
+  </data>
+  <data name="MindMapConnectorWidth" xml:space="preserve">
+    <value>连接线宽</value>
+  </data>
+  <data name="MindMapBorderWidth" xml:space="preserve">
+    <value>边框线宽</value>
+  </data>
+  <data name="MindMapExportMarkdown" xml:space="preserve">
+    <value>Markdown</value>
+  </data>
+  <data name="MindMapExportMarkdownDescription" xml:space="preserve">
+    <value>把思维导图当前显示的内容导出为 Markdown</value>
+  </data>
+  <data name="MindMapExportPng" xml:space="preserve">
+    <value>PNG</value>
+  </data>
+  <data name="MindMapExportPngDescription" xml:space="preserve">
+    <value>把整张思维导图导出为 PNG 图片</value>
+  </data>
+  <data name="MindMapExportSvg" xml:space="preserve">
+    <value>SVG</value>
+  </data>
+  <data name="MindMapExportSvgDescription" xml:space="preserve">
+    <value>把整张思维导图导出为 SVG 图片</value>
+  </data>
 </root>

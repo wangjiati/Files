@@ -135,10 +135,10 @@ namespace Files.App.Actions
 		private readonly IContentPageContext context;
 
 		public string Label
-			=> Strings.MindMapExport.GetLocalizedResource();
+			=> Strings.MindMapExportMarkdown.GetLocalizedResource();
 
 		public string Description
-			=> Strings.MindMapExportDescription.GetLocalizedResource();
+			=> Strings.MindMapExportMarkdownDescription.GetLocalizedResource();
 
 		public RichGlyph Glyph
 			=> new(baseGlyph: "\uE8E5");
@@ -164,7 +164,7 @@ namespace Files.App.Actions
 
 			try
 			{
-				var file = await PickDestinationFileAsync(tree.Root.Name);
+				var file = await MindMapExportFile.PickAsync(tree.Root.Name, "Markdown", ".md");
 
 				// The picker answers with null when the save is cancelled
 				if (file is null)
@@ -178,7 +178,134 @@ namespace Files.App.Actions
 			}
 		}
 
-		private static async Task<StorageFile?> PickDestinationFileAsync(string folderName)
+		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName is nameof(IContentPageContext.ShellPage) or nameof(IContentPageContext.PageLayoutType))
+				OnPropertyChanged(nameof(IsExecutable));
+		}
+	}
+
+	[GeneratedRichCommand]
+	internal sealed partial class MindMapExportSvgAction : ObservableObject, IAction
+	{
+		private readonly IContentPageContext context;
+
+		public string Label
+			=> Strings.MindMapExportSvg.GetLocalizedResource();
+
+		public string Description
+			=> Strings.MindMapExportSvgDescription.GetLocalizedResource();
+
+		public RichGlyph Glyph
+			=> new(baseGlyph: "\uE8E5");
+
+		public ActionCategory Category
+			=> ActionCategory.Layout;
+
+		public bool IsExecutable
+			=> context.ShellPage?.SlimContentPage is MindMapLayoutPage;
+
+		public MindMapExportSvgAction()
+		{
+			context = Ioc.Default.GetRequiredService<IContentPageContext>();
+			context.PropertyChanged += Context_PropertyChanged;
+		}
+
+		public async Task ExecuteAsync(object? parameter = null)
+		{
+			if (context.ShellPage?.SlimContentPage is not MindMapLayoutPage page)
+				return;
+
+			var text = page.ExportSvg();
+
+			if (text is null)
+				return;
+
+			try
+			{
+				var file = await MindMapExportFile.PickAsync(page.Tree?.Root.Name ?? string.Empty, "SVG", ".svg");
+
+				if (file is null)
+					return;
+
+				await FileIO.WriteTextAsync(file, text, UnicodeEncoding.Utf8);
+			}
+			catch (Exception ex) when (ex is SystemIO.IOException or UnauthorizedAccessException or InvalidOperationException)
+			{
+				App.Logger.LogWarning(ex, "Mind map export failed");
+			}
+		}
+
+		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName is nameof(IContentPageContext.ShellPage) or nameof(IContentPageContext.PageLayoutType))
+				OnPropertyChanged(nameof(IsExecutable));
+		}
+	}
+
+	[GeneratedRichCommand]
+	internal sealed partial class MindMapExportPngAction : ObservableObject, IAction
+	{
+		private readonly IContentPageContext context;
+
+		public string Label
+			=> Strings.MindMapExportPng.GetLocalizedResource();
+
+		public string Description
+			=> Strings.MindMapExportPngDescription.GetLocalizedResource();
+
+		public RichGlyph Glyph
+			=> new(baseGlyph: "\uE8E5");
+
+		public ActionCategory Category
+			=> ActionCategory.Layout;
+
+		public bool IsExecutable
+			=> context.ShellPage?.SlimContentPage is MindMapLayoutPage;
+
+		public MindMapExportPngAction()
+		{
+			context = Ioc.Default.GetRequiredService<IContentPageContext>();
+			context.PropertyChanged += Context_PropertyChanged;
+		}
+
+		public async Task ExecuteAsync(object? parameter = null)
+		{
+			if (context.ShellPage?.SlimContentPage is not MindMapLayoutPage page)
+				return;
+
+			var bytes = await page.ExportPngAsync();
+
+			// The page draws nothing when the web view could not answer
+			if (bytes is null)
+				return;
+
+			try
+			{
+				var file = await MindMapExportFile.PickAsync(page.Tree?.Root.Name ?? string.Empty, "PNG", ".png");
+
+				if (file is null)
+					return;
+
+				await FileIO.WriteBytesAsync(file, bytes);
+			}
+			catch (Exception ex) when (ex is SystemIO.IOException or UnauthorizedAccessException or InvalidOperationException)
+			{
+				App.Logger.LogWarning(ex, "Mind map export failed");
+			}
+		}
+
+		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName is nameof(IContentPageContext.ShellPage) or nameof(IContentPageContext.PageLayoutType))
+				OnPropertyChanged(nameof(IsExecutable));
+		}
+	}
+
+	// The file an export of a mind map is saved to
+	internal static class MindMapExportFile
+	{
+		public static async Task<StorageFile?> PickAsync(string folderName, string kind, string extension)
 		{
 			var picker = new FileSavePicker();
 			WinRT.Interop.InitializeWithWindow.Initialize(picker, MainWindow.Instance.WindowHandle);
@@ -186,15 +313,9 @@ namespace Files.App.Actions
 			// A name may hold characters a file name cannot, such as the colon of a drive's "C:"
 			var invalidChars = SystemIO.Path.GetInvalidFileNameChars();
 			picker.SuggestedFileName = $"{string.Concat(folderName.Select(c => Array.IndexOf(invalidChars, c) >= 0 ? '_' : c))}_{Strings.MindMapExportFileSuffix.GetLocalizedResource()}_{DateTime.Now:yyyyMMdd}";
-			picker.FileTypeChoices.Add("Markdown", [".md"]);
+			picker.FileTypeChoices.Add(kind, [extension]);
 
 			return await picker.PickSaveFileAsync();
-		}
-
-		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
-		{
-			if (e.PropertyName is nameof(IContentPageContext.ShellPage) or nameof(IContentPageContext.PageLayoutType))
-				OnPropertyChanged(nameof(IsExecutable));
 		}
 	}
 }

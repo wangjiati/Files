@@ -6065,4 +6065,76 @@
   <data name="MindMapWebViewInstall" xml:space="preserve">
     <value>Get the WebView2 runtime</value>
   </data>
+  <data name="MindMapStructure" xml:space="preserve">
+    <value>Structure</value>
+  </data>
+  <data name="MindMapStructureMindMap" xml:space="preserve">
+    <value>Mind map</value>
+  </data>
+  <data name="MindMapStructureOrgChart" xml:space="preserve">
+    <value>Organization chart</value>
+  </data>
+  <data name="MindMapStructureTree" xml:space="preserve">
+    <value>Tree</value>
+  </data>
+  <data name="MindMapStructureFishbone" xml:space="preserve">
+    <value>Fishbone</value>
+  </data>
+  <data name="MindMapStructureBracket" xml:space="preserve">
+    <value>Bracket</value>
+  </data>
+  <data name="MindMapTheme" xml:space="preserve">
+    <value>Theme</value>
+  </data>
+  <data name="MindMapThemeSystem" xml:space="preserve">
+    <value>Follow the app</value>
+  </data>
+  <data name="MindMapThemeClassic" xml:space="preserve">
+    <value>Classic blue</value>
+  </data>
+  <data name="MindMapThemeForest" xml:space="preserve">
+    <value>Forest green</value>
+  </data>
+  <data name="MindMapThemeAmber" xml:space="preserve">
+    <value>Warm amber</value>
+  </data>
+  <data name="MindMapThemeGraphite" xml:space="preserve">
+    <value>Graphite</value>
+  </data>
+  <data name="MindMapThemeViolet" xml:space="preserve">
+    <value>Violet</value>
+  </data>
+  <data name="MindMapStyle" xml:space="preserve">
+    <value>Style</value>
+  </data>
+  <data name="MindMapMaxNodeWidth" xml:space="preserve">
+    <value>Widest node</value>
+  </data>
+  <data name="MindMapCornerRadius" xml:space="preserve">
+    <value>Corner radius</value>
+  </data>
+  <data name="MindMapConnectorWidth" xml:space="preserve">
+    <value>Line width</value>
+  </data>
+  <data name="MindMapBorderWidth" xml:space="preserve">
+    <value>Border width</value>
+  </data>
+  <data name="MindMapExportMarkdown" xml:space="preserve">
+    <value>Markdown</value>
+  </data>
+  <data name="MindMapExportMarkdownDescription" xml:space="preserve">
+    <value>Export what the mind map shows as Markdown</value>
+  </data>
+  <data name="MindMapExportPng" xml:space="preserve">
+    <value>PNG</value>
+  </data>
+  <data name="MindMapExportPngDescription" xml:space="preserve">
+    <value>Export the whole mind map as a PNG picture</value>
+  </data>
+  <data name="MindMapExportSvg" xml:space="preserve">
+    <value>SVG</value>
+  </data>
+  <data name="MindMapExportSvgDescription" xml:space="preserve">
+    <value>Export the whole mind map as an SVG picture</value>
+  </data>
 </root>

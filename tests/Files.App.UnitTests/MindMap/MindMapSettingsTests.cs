@@ -79,6 +79,77 @@ namespace Files.App.UnitTests.MindMap
 			var settings = LoadSettings();
 			Assert.AreEqual(100d, settings.MindMapZoomPercent);
 			Assert.IsTrue(settings.MindMapBranchColors);
+			Assert.AreEqual(MindMapStructure.MindMap, settings.MindMapStructure);
+			Assert.AreEqual(MindMapThemePreset.System, settings.MindMapThemePreset);
+			Assert.AreEqual(MindMapStyle.DefaultMaxNodeWidth, settings.MindMapMaxNodeWidth);
+			Assert.AreEqual(MindMapStyle.DefaultCornerRadius, settings.MindMapCornerRadius);
+			Assert.AreEqual(MindMapStyle.DefaultConnectorWidth, settings.MindMapConnectorWidth);
+			Assert.AreEqual(MindMapStyle.DefaultBorderWidth, settings.MindMapBorderWidth);
+		}
+
+		[TestMethod]
+		public void MindMapStructure_AndTheme_AreKept()
+		{
+			var settings = LoadSettings();
+
+			settings.MindMapStructure = MindMapStructure.Fishbone;
+			settings.MindMapThemePreset = MindMapThemePreset.Forest;
+
+			Assert.AreEqual(MindMapStructure.Fishbone, LoadSettings().MindMapStructure);
+			Assert.AreEqual(MindMapThemePreset.Forest, LoadSettings().MindMapThemePreset);
+		}
+
+		[TestMethod]
+		public void MindMapMaxNodeWidth_IsClampedToItsLimits()
+		{
+			var settings = LoadSettings();
+
+			settings.MindMapMaxNodeWidth = 5000;
+			Assert.AreEqual(MindMapStyle.MaxMaxNodeWidth, settings.MindMapMaxNodeWidth);
+
+			settings.MindMapMaxNodeWidth = 1;
+			Assert.AreEqual(MindMapStyle.MinMaxNodeWidth, settings.MindMapMaxNodeWidth);
+
+			settings.MindMapMaxNodeWidth = 480;
+			Assert.AreEqual(480, LoadSettings().MindMapMaxNodeWidth);
+		}
+
+		[TestMethod]
+		public void MindMapCornerRadius_IsClampedToItsLimits()
+		{
+			var settings = LoadSettings();
+
+			settings.MindMapCornerRadius = 99;
+			Assert.AreEqual(MindMapStyle.MaxCornerRadius, settings.MindMapCornerRadius);
+
+			settings.MindMapCornerRadius = -5;
+			Assert.AreEqual(MindMapStyle.MinCornerRadius, settings.MindMapCornerRadius);
+
+			settings.MindMapCornerRadius = 10;
+			Assert.AreEqual(10, LoadSettings().MindMapCornerRadius);
+		}
+
+		[TestMethod]
+		public void MindMapLineWidths_AreClampedToTheirLimits()
+		{
+			var settings = LoadSettings();
+
+			settings.MindMapConnectorWidth = 50;
+			Assert.AreEqual(MindMapStyle.MaxConnectorWidth, settings.MindMapConnectorWidth);
+
+			settings.MindMapConnectorWidth = 0;
+			Assert.AreEqual(MindMapStyle.MinConnectorWidth, settings.MindMapConnectorWidth);
+
+			settings.MindMapBorderWidth = 50;
+			Assert.AreEqual(MindMapStyle.MaxBorderWidth, settings.MindMapBorderWidth);
+
+			settings.MindMapBorderWidth = -1;
+			Assert.AreEqual(MindMapStyle.MinBorderWidth, settings.MindMapBorderWidth);
+
+			settings.MindMapConnectorWidth = 2.5;
+			settings.MindMapBorderWidth = 2;
+			Assert.AreEqual(2.5d, LoadSettings().MindMapConnectorWidth);
+			Assert.AreEqual(2d, LoadSettings().MindMapBorderWidth);
 		}
 
 		private sealed class TemporaryDirectory : IDisposable

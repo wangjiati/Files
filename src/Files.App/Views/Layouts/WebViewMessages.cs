@@ -9,7 +9,7 @@ namespace Files.App.Views.Layouts
 	// app can be generated for them: a portable build has no reflection to serialize with.
 
 	/// <summary>
-	/// The map of a page: where every node that is drawn lies, and what it looks like.
+	/// The map of a page: where every node that is drawn lies, what it looks like and what joins it.
 	/// </summary>
 	internal sealed record MapMessage(
 		string Type,
@@ -17,9 +17,11 @@ namespace Files.App.Views.Layouts
 		double Height,
 		double Zoom,
 		MapMetrics Metrics,
+		MapStyle Style,
 		string Font,
-		MapTheme Theme,
-		MapNode[] Nodes);
+		MindMapPalette Theme,
+		MapNode[] Nodes,
+		MapEdge[] Edges);
 
 	/// <summary>
 	/// The sizes of the zoom step the map is drawn at.
@@ -27,26 +29,20 @@ namespace Files.App.Views.Layouts
 	internal sealed record MapMetrics(double FontSize, double IconSize, double NodeHeight, double RowHeight);
 
 	/// <summary>
-	/// The colours of the theme the map is drawn in.
+	/// The shapes of the map: the radius of the corners of a card, the width of the lines that join
+	/// the cards and the width of the border of a card.
 	/// </summary>
-	internal sealed record MapTheme(
-		string Background,
-		string Card,
-		string CardStroke,
-		string Text,
-		string Root,
-		string RootText,
-		string Connector,
-		string Chip,
-		string ChipStroke,
-		string ChipText,
-		string Handle,
-		string HandleStroke,
-		string Selection,
-		string[] Branches);
+	internal sealed record MapStyle(double CornerRadius, double ConnectorWidth, double BorderWidth);
 
 	/// <summary>
-	/// One node of the map: its place, its name and the parts it shows.
+	/// One line of the map. <see cref="Kind"/> is the way it is drawn: a curve through two points,
+	/// a polyline through its points, or a brace that spans a group.
+	/// </summary>
+	internal sealed record MapEdge(string Kind, string Color, double[] Points);
+
+	/// <summary>
+	/// One node of the map: its place, its name and the parts it shows. A node that writes its name
+	/// upright puts its parts one below the other, and the page reads them by their y.
 	/// </summary>
 	internal sealed record MapNode(
 		int Id,
@@ -69,12 +65,19 @@ namespace Files.App.Views.Layouts
 		string? Fill,
 		string? Stroke,
 		string TextColor,
-		string? Edge,
 		string Icon,
+		bool Upright,
+		double IconX,
+		double IconY,
 		double NameX,
+		double NameY,
 		double NameW,
+		double NameH,
 		double ChipX,
-		double HandleX);
+		double ChipY,
+		double ChipW,
+		double HandleX,
+		double HandleY);
 
 	/// <summary>
 	/// The items that are selected, by the numbers of the map they were sent with.
@@ -102,14 +105,19 @@ namespace Files.App.Views.Layouts
 	internal sealed record RenameMessage(string Type, int Id, string? Text, int Select);
 
 	/// <summary>
-	/// The colours the map is drawn in from now on.
+	/// The colors the map is drawn in from now on.
 	/// </summary>
-	internal sealed record ThemeMessage(string Type, MapTheme Theme);
+	internal sealed record ThemeMessage(string Type, MindMapPalette Theme);
 
 	/// <summary>
 	/// The zoom the map is drawn at from now on, in percent.
 	/// </summary>
 	internal sealed record ZoomMessage(string Type, double Percent);
+
+	/// <summary>
+	/// Asks the page for a picture of the whole map, which it sends back under the same number.
+	/// </summary>
+	internal sealed record ExportImageMessage(string Type, int Id);
 
 	[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 	[JsonSerializable(typeof(MapMessage))]
@@ -120,6 +128,7 @@ namespace Files.App.Views.Layouts
 	[JsonSerializable(typeof(RenameMessage))]
 	[JsonSerializable(typeof(ThemeMessage))]
 	[JsonSerializable(typeof(ZoomMessage))]
+	[JsonSerializable(typeof(ExportImageMessage))]
 	internal partial class WebViewMessageContext : JsonSerializerContext
 	{
 	}

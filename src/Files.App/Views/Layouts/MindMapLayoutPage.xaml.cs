@@ -51,6 +51,13 @@ namespace Files.App.Views.Layouts
 		private IReadOnlyList<MindMapNode> sentNodes = [];
 		private MindMapLayoutResult? sentLayout;
 
+		// The whole message that was sent last, which the exports draw from
+		private MapMessage? sentMessage;
+
+		// The pictures of the map the page was asked for, by the number they were asked with
+		private int exportId;
+		private readonly Dictionary<int, TaskCompletionSource<string?>> pendingExports = [];
+
 		// Where the map is scrolled to and how large the view is, which the page reports
 		private Point viewOffset;
 		private Size viewSize;
@@ -168,6 +175,9 @@ namespace Files.App.Views.Layouts
 			shellViewModel.DirectoryInfoUpdated += ShellViewModel_DirectoryInfoUpdated;
 			LayoutSettingsService.PropertyChanged += LayoutSettingsService_PropertyChanged;
 
+			// A preset has a palette of its own for a light and for a dark app
+			ActualThemeChanged += Page_ActualThemeChanged;
+
 			// Switching layouts in place keeps the list that is already loaded
 			if (eventArgs.Parameter is NavigationArguments { IsLayoutSwitch: true })
 				StartSession();
@@ -178,6 +188,7 @@ namespace Files.App.Views.Layouts
 			generation++;
 			loadCts.Cancel();
 			redrawPending = false;
+			CancelExports();
 			Unsubscribe();
 
 			base.OnNavigatingFrom(e);
@@ -189,6 +200,7 @@ namespace Files.App.Views.Layouts
 			generation++;
 			loadCts.Cancel();
 			redrawPending = false;
+			CancelExports();
 
 			Unsubscribe();
 			base.Dispose();
@@ -204,7 +216,11 @@ namespace Files.App.Views.Layouts
 			}
 
 			LayoutSettingsService.PropertyChanged -= LayoutSettingsService_PropertyChanged;
+			ActualThemeChanged -= Page_ActualThemeChanged;
 		}
+
+		private void Page_ActualThemeChanged(FrameworkElement sender, object args)
+			=> RenderMap();
 
 		protected override void OnViewReady()
 		{
@@ -297,6 +313,18 @@ namespace Files.App.Views.Layouts
 
 		protected override void OnWebMessage(JsonElement message)
 		{
+			try
+			{
+				OnWebMessageCore(message);
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not answer a message of its page.", ex);
+			}
+		}
+
+		private void OnWebMessageCore(JsonElement message)
+		{
 			if (message.ValueKind is not JsonValueKind.Object || !message.TryGetProperty("type", out var type))
 				return;
 
@@ -316,7 +344,7 @@ namespace Files.App.Views.Layouts
 
 				case "handle":
 					if (GetNodeById(message) is { } handleNode)
-						_ = ToggleNodeAsync(handleNode);
+						_ = LogFailureAsync(ToggleNodeAsync(handleNode));
 					break;
 
 				case "chip":
@@ -351,6 +379,10 @@ namespace Files.App.Views.Layouts
 					FileNameTeachingTip.IsOpen = true;
 					break;
 
+				case "exported":
+					OnExported(message);
+					break;
+
 				default:
 					base.OnWebMessage(message);
 					break;
@@ -363,6 +395,18 @@ namespace Files.App.Views.Layouts
 				: null;
 
 		private async void OnClick(JsonElement message)
+		{
+			try
+			{
+				await OnClickCore(message);
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not answer a click.", ex);
+			}
+		}
+
+		private async Task OnClickCore(JsonElement message)
 		{
 			var ctrl = message.TryGetProperty("ctrl", out var ctrlElement) && ctrlElement.GetBoolean();
 			var shift = message.TryGetProperty("shift", out var shiftElement) && shiftElement.GetBoolean();
@@ -438,6 +482,18 @@ namespace Files.App.Views.Layouts
 
 		private async void OnDoubleClick(JsonElement message)
 		{
+			try
+			{
+				await OnDoubleClickCore(message);
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not answer a double click.", ex);
+			}
+		}
+
+		private async Task OnDoubleClickCore(JsonElement message)
+		{
 			if (GetNodeById(message) is not { } node || node == Tree?.Root)
 				return;
 
@@ -473,6 +529,18 @@ namespace Files.App.Views.Layouts
 		}
 
 		private async void OnKey(JsonElement message)
+		{
+			try
+			{
+				await OnKeyCore(message);
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not answer a key.", ex);
+			}
+		}
+
+		private async Task OnKeyCore(JsonElement message)
 		{
 			if (ParentShellPageInstance is null || IsRenamingItem)
 				return;
@@ -651,6 +719,10 @@ namespace Files.App.Views.Layouts
 				if (direction != MindMapDirection.Home)
 					return;
 
+				// A map that shows nothing but its root has no first node to go to
+				if (tree.Visible.Count < 2)
+					return;
+
 				next = tree.Visible[1];
 			}
 
@@ -660,7 +732,19 @@ namespace Files.App.Views.Layouts
 
 		private void LayoutSettingsService_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName == nameof(ILayoutSettingsService.MindMapInitialDepth))
+			try
+			{
+				LayoutSettingsChanged(e.PropertyName);
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not follow a change of its settings.", ex);
+			}
+		}
+
+		private void LayoutSettingsChanged(string? propertyName)
+		{
+			if (propertyName == nameof(ILayoutSettingsService.MindMapInitialDepth))
 			{
 				// Collapsing first closes what a smaller depth takes away; expanding from the root then
 				// opens again what a smaller depth had closed before
@@ -670,7 +754,7 @@ namespace Files.App.Views.Layouts
 					_ = LogFailureAsync(ExpandAllAsync());
 				}
 			}
-			else if (e.PropertyName == nameof(ILayoutSettingsService.MindMapZoomPercent))
+			else if (propertyName == nameof(ILayoutSettingsService.MindMapZoomPercent))
 			{
 				// The layout does not change with the zoom: the page scales what it draws
 				Send(new ZoomMessage("zoom", LayoutSettingsService.MindMapZoomPercent), WebViewMessageContext.Default.ZoomMessage);
@@ -679,7 +763,13 @@ namespace Files.App.Views.Layouts
 				if (Selection.FirstOrDefault() is { } first)
 					ScrollItemIntoView(first);
 			}
-			else if (e.PropertyName == nameof(ILayoutSettingsService.MindMapBranchColors))
+			else if (propertyName is nameof(ILayoutSettingsService.MindMapBranchColors)
+				or nameof(ILayoutSettingsService.MindMapStructure)
+				or nameof(ILayoutSettingsService.MindMapThemePreset)
+				or nameof(ILayoutSettingsService.MindMapMaxNodeWidth)
+				or nameof(ILayoutSettingsService.MindMapCornerRadius)
+				or nameof(ILayoutSettingsService.MindMapConnectorWidth)
+				or nameof(ILayoutSettingsService.MindMapBorderWidth))
 			{
 				RenderMap();
 			}
@@ -703,15 +793,37 @@ namespace Files.App.Views.Layouts
 			if (shellViewModel is null || shellViewModel.IsLoadingItems)
 				return;
 
-			// The end of a load and folder size updates raise it without a change. Keeping the tree keeps
-			// what the user expanded; the map is reloaded only when the nodes under the root really differ.
-			if (Tree is not null && !HasRootContentChanged(shellViewModel))
-				return;
+			bool changed;
 
-			StartSession();
+			try
+			{
+				// The end of a load and folder size updates raise it without a change. Keeping the tree keeps
+				// what the user expanded; the map is reloaded only when the nodes under the root really differ.
+				changed = Tree is null || HasRootContentChanged(shellViewModel);
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not tell whether the folder changed.", ex);
+				changed = true;
+			}
+
+			if (changed)
+				StartSession();
 		}
 
 		private void StartSession()
+		{
+			try
+			{
+				StartSessionCore();
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not be loaded.", ex);
+			}
+		}
+
+		private void StartSessionCore()
 		{
 			var shellViewModel = (ParentShellPageInstance
 				?? throw new InvalidOperationException("The mind map layout must be associated with a shell page."))
@@ -729,7 +841,9 @@ namespace Files.App.Views.Layouts
 
 			var tree = new MindMapTree(rootItem);
 			Tree = tree;
-			tree.SetChildren(tree.Root, OrderChildren(shellViewModel.FilesAndFolders.ToList()));
+
+			var items = OrderChildren(Snapshot(shellViewModel));
+			tree.SetChildren(tree.Root, items);
 
 			// The rows of the map before this one are gone with the tree
 			requestedIcons.Clear();
@@ -739,7 +853,34 @@ namespace Files.App.Views.Layouts
 			tree.CollapseDeeperThan(LayoutSettingsService.MindMapInitialDepth);
 
 			RenderMap();
-			_ = LogFailureAsync(LoadLevelsAsync(LayoutSettingsService.MindMapInitialDepth));
+
+			// A listing that already holds what lies below the folder would be listed again at every
+			// level: the levels are loaded by hand then, one folder at a time
+			if (!ListsItemsBelowTheFolder(shellViewModel, items))
+				_ = LogFailureAsync(LoadLevelsAsync(LayoutSettingsService.MindMapInitialDepth));
+		}
+
+		// Whether the listing holds items that do not lie in the folder itself. A recursive filter lists
+		// them all at once, and so does a listing of search results.
+		private static bool ListsItemsBelowTheFolder(ShellViewModel shellViewModel, IReadOnlyList<ListedItem> items)
+		{
+			if (shellViewModel.IsRecursiveFilterActive)
+				return true;
+
+			var root = (shellViewModel.WorkingDirectory ?? string.Empty).TrimEnd('\\');
+
+			foreach (var item in items)
+			{
+				if (string.IsNullOrEmpty(item.ItemPath))
+					continue;
+
+				var parent = SystemIO.Path.GetDirectoryName(item.ItemPath)?.TrimEnd('\\') ?? string.Empty;
+
+				if (!string.Equals(parent, root, StringComparison.OrdinalIgnoreCase))
+					return true;
+			}
+
+			return false;
 		}
 
 		private static ListedItem CreateRootItem(ShellViewModel shellViewModel)
@@ -779,9 +920,22 @@ namespace Files.App.Views.Layouts
 			if (shownPaths is null)
 				return true;
 
-			return !OrderChildren(shellViewModel.FilesAndFolders.ToList())
+			return !OrderChildren(Snapshot(shellViewModel))
 				.Select(item => item.ItemPath)
 				.SequenceEqual(shownPaths);
+		}
+
+		// The items the shell shows, read one by one. Taking them all at once reads how many there are
+		// and copies them in two steps, and a listing that grows in between, as a recursive filter makes
+		// it, throws.
+		private static List<ListedItem> Snapshot(ShellViewModel shellViewModel)
+		{
+			var items = new List<ListedItem>();
+
+			foreach (var item in shellViewModel.FilesAndFolders)
+				items.Add(item);
+
+			return items;
 		}
 
 		internal async Task LoadLevelsAsync(int depth)
@@ -936,6 +1090,18 @@ namespace Files.App.Views.Layouts
 
 		internal async Task ExpandAllAsync()
 		{
+			try
+			{
+				await ExpandAllCoreAsync();
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not be expanded.", ex);
+			}
+		}
+
+		private async Task ExpandAllCoreAsync()
+		{
 			var tree = Tree;
 
 			if (tree is null)
@@ -949,6 +1115,12 @@ namespace Files.App.Views.Layouts
 				tree.ExpandLoadedFolders(level);
 
 			RenderMap();
+
+			// A listing that already holds what lies below the folder would be listed again
+			if (ParentShellPageInstance?.ShellViewModel is { } shellViewModel
+				&& ListsItemsBelowTheFolder(shellViewModel, tree.Root.Children?.Select(node => node.Item).ToList() ?? []))
+				return;
+
 			await LoadLevelsAsync(depth);
 		}
 
@@ -970,18 +1142,37 @@ namespace Files.App.Views.Layouts
 		// A hit below a collapsed folder is revealed for the new query; the folders fold freely afterwards.
 		internal void SetSearch(string? query)
 		{
-			searchQuery = query?.Trim() ?? string.Empty;
+			try
+			{
+				searchQuery = query?.Trim() ?? string.Empty;
 
-			if (Tree is { } tree)
-				tree.Reveal(tree.FindAll(searchQuery));
+				if (Tree is { } tree)
+					tree.Reveal(tree.FindAll(searchQuery));
 
-			RenderMap();
+				RenderMap();
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not be searched.", ex);
+			}
 		}
 
 		// Selects the hit after or before the selected one, going round at the ends, and scrolls it
 		// into view. The focus stays where it is, so the search box keeps receiving the keys.
 		// A hit below a folder folded since the query came is revealed first.
 		internal void NextSearchHit(bool backward)
+		{
+			try
+			{
+				NextSearchHitCore(backward);
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not go to a hit of its search.", ex);
+			}
+		}
+
+		private void NextSearchHitCore(bool backward)
 		{
 			var tree = Tree;
 
@@ -1123,6 +1314,12 @@ namespace Files.App.Views.Layouts
 				// A newer session or leaving the page cancelled the listing
 				return;
 			}
+			catch (Exception ex)
+			{
+				// A folder that cannot be listed again keeps what it shows
+				LogFailure("The mind map could not list a folder again.", ex);
+				return;
+			}
 
 			if (changed)
 				RenderMap();
@@ -1250,6 +1447,18 @@ namespace Files.App.Views.Layouts
 
 		private async void OnRenameCommitted(JsonElement message)
 		{
+			try
+			{
+				await OnRenameCommittedCore(message);
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not finish a rename.", ex);
+			}
+		}
+
+		private async Task OnRenameCommittedCore(JsonElement message)
+		{
 			if (RenamingItem is not { } item || !message.TryGetProperty("text", out var text))
 				return;
 
@@ -1288,11 +1497,29 @@ namespace Files.App.Views.Layouts
 
 		// The drawing
 
+		// What a failure of the page is written to. The file logger writes an exception in place of the
+		// message, so the exception is put into the message here to keep both.
+		private static void LogFailure(string what, Exception error)
+			=> App.Logger.LogError("{What}{NewLine}{Error}", what, Environment.NewLine, error);
+
 		/// <summary>
 		/// Lays the tree out and sends it to the page. A drawing waits until a rename has ended, which
-		/// the page holds its box in.
+		/// the page holds its box in. A drawing that fails is written to the log: it must not take the
+		/// window down with it.
 		/// </summary>
 		internal void RenderMap()
+		{
+			try
+			{
+				RenderMapCore();
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not be drawn.", ex);
+			}
+		}
+
+		private void RenderMapCore()
 		{
 			if (Tree is not { } tree)
 				return;
@@ -1315,19 +1542,55 @@ namespace Files.App.Views.Layouts
 				dimmed = tree.Visible.Where(node => !hits.Contains(node)).ToHashSet();
 			}
 
-			var layout = MindMapLayout.Arrange(tree, NaturalWidth, zoomMetrics, rootAtTop: true);
+			var metrics = zoomMetrics with { MaxColumnWidth = LayoutSettingsService.MindMapMaxNodeWidth };
+			var structure = LayoutSettingsService.MindMapStructure;
+
+			// The organization chart writes its names upright, which gives its cards a size of their own
+			var upright = structure is MindMapStructure.OrgChart;
+			var layout = MindMapLayout.Arrange(tree, NaturalWidth, metrics, structure, rootAtTop: true, upright ? UprightCardSize : null);
 			sentNodes = tree.Visible;
 			sentLayout = layout;
 
+			var palette = ResolvePalette();
 			var selected = Selection.ToHashSet();
 			var nodes = new MapNode[layout.Nodes.Count];
 
 			for (var i = 0; i < layout.Nodes.Count; i++)
-				nodes[i] = BuildNode(layout.Nodes[i], selected);
+				nodes[i] = BuildNode(layout.Nodes[i], selected, palette, upright);
 
-			var metrics = new MapMetrics(zoomMetrics.FontSize, zoomMetrics.IconSize, zoomMetrics.NodeHeight, zoomMetrics.RowHeight);
-			var zoom = LayoutSettingsService.MindMapZoomPercent;
-			Send(new MapMessage("map", layout.Width, layout.Height, zoom, metrics, FontFamily, ThemePayload(), nodes), WebViewMessageContext.Default.MapMessage);
+			var edges = new MapEdge[layout.Edges.Count];
+
+			for (var i = 0; i < edges.Length; i++)
+			{
+				var edge = layout.Edges[i];
+				edges[i] = new MapEdge(
+					edge.Kind switch
+					{
+						MindMapEdgeKind.Polyline => "polyline",
+						MindMapEdgeKind.Brace => "brace",
+						_ => "curve",
+					},
+					ConnectorColor(tree, edge.Child, palette),
+					edge.Points ?? [edge.X1, edge.Y1, edge.X2, edge.Y2]);
+			}
+
+			var message = new MapMessage(
+				"map",
+				layout.Width,
+				layout.Height,
+				LayoutSettingsService.MindMapZoomPercent,
+				new MapMetrics(zoomMetrics.FontSize, zoomMetrics.IconSize, zoomMetrics.NodeHeight, zoomMetrics.RowHeight),
+				new MapStyle(
+					LayoutSettingsService.MindMapCornerRadius,
+					LayoutSettingsService.MindMapConnectorWidth,
+					LayoutSettingsService.MindMapBorderWidth),
+				FontFamily,
+				palette,
+				nodes,
+				edges);
+
+			sentMessage = message;
+			Send(message, WebViewMessageContext.Default.MapMessage);
 
 			UpdateItemCount();
 			EnqueueIconLoads();
@@ -1346,21 +1609,18 @@ namespace Files.App.Views.Layouts
 		}
 
 		private double NameWidth(MindMapNode node)
+			=> MeasureName(node.Name, FontWeightOf(node.Level, node.IsFolder), zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0));
+
+		private static Windows.UI.Text.FontWeight FontWeightOf(int level, bool isFolder)
+			=> level == 1 ? FontWeights.Bold : isFolder ? FontWeights.SemiBold : FontWeights.Normal;
+
+		private double MeasureName(string text, Windows.UI.Text.FontWeight weight, double size)
 		{
-			var isRoot = node == Tree?.Root;
-			var size = zoomMetrics.FontSize + (isRoot ? 1 : 0);
-			var weight = isRoot ? 0 : node.IsFolder ? 1 : 2;
-			var key = (node.Name, weight, size);
+			var key = (text, weight.Weight, size);
 
 			if (!nameWidths.TryGetValue(key, out var width))
 			{
-				width = UIHelpers.MeasureTextWidth(node.Name, weight switch
-				{
-					0 => FontWeights.Bold,
-					1 => FontWeights.SemiBold,
-					_ => FontWeights.Normal,
-				}, size);
-
+				width = UIHelpers.MeasureTextWidth(text, weight, size);
 				nameWidths[key] = width;
 			}
 
@@ -1370,7 +1630,36 @@ namespace Files.App.Views.Layouts
 		private static double ChipWidth(int hidden)
 			=> 14 + UIHelpers.MeasureTextWidth($"+{hidden}", FontWeights.SemiBold, 11);
 
-		private MapNode BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected)
+		// The card of a node that writes its name upright, as the organization chart does: the icon on
+		// top, the name in a column of its characters below it, and the chip and the handle at the bottom
+		private const double UprightPadding = 8;
+		private const double UprightGap = 6;
+		private const double UprightWidth = 52;
+		private const double UprightChipHeight = 20;
+		private const double UprightHandleSize = 22;
+		private const int UprightMaxCharacters = 12;
+
+		private static double UprightLineHeight => zoomMetrics.FontSize + 4;
+
+		private static int UprightCharacters(MindMapNode node)
+			=> Math.Min(node.Name.Length, UprightMaxCharacters);
+
+		private (double Width, double Height) UprightCardSize(MindMapNode node)
+		{
+			var showChip = node.HiddenFileCount > 0 && !node.IsExpanded;
+			var hasHandle = node.IsExpandable;
+			var chipWidth = showChip ? ChipWidth(node.HiddenFileCount) : 0;
+
+			var height = UprightPadding + zoomMetrics.IconSize + UprightGap
+				+ UprightCharacters(node) * UprightLineHeight + UprightGap
+				+ (showChip ? UprightChipHeight : 0)
+				+ (hasHandle ? UprightHandleSize : 0)
+				+ UprightPadding;
+
+			return (Math.Max(UprightWidth, chipWidth + 2 * UprightPadding), height);
+		}
+
+		private MapNode BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected, MindMapPalette palette, bool upright)
 		{
 			var node = place.Node;
 			var tree = Tree!;
@@ -1379,11 +1668,40 @@ namespace Files.App.Views.Layouts
 			var hasHandle = node.IsExpandable;
 			var chipWidth = showChip ? ChipWidth(node.HiddenFileCount) : 0;
 			var handleWidth = hasHandle ? 22 : 0;
-			var nameX = place.X + 10 + zoomMetrics.IconSize + 7;
-			var nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - chipWidth - handleWidth);
-			var chipX = nameX + nameW + 7;
-			var handleX = place.X + place.Width - 10 - handleWidth;
 			var branchColors = LayoutSettingsService.MindMapBranchColors;
+
+			// Where the parts of the card lie: beside each other, or one below the other for a name
+			// that is written upright
+			double iconX, iconY, nameX, nameY, nameW, nameH, chipX, chipY, handleX, handleY;
+
+			if (upright)
+			{
+				iconX = place.X + (place.Width - zoomMetrics.IconSize) / 2;
+				iconY = place.Y + UprightPadding;
+				nameX = place.X + 4;
+				nameW = Math.Max(0, place.Width - 8);
+				nameY = iconY + zoomMetrics.IconSize + UprightGap;
+				nameH = UprightCharacters(node) * UprightLineHeight;
+				handleY = hasHandle ? place.Y + place.Height - UprightPadding - UprightHandleSize : 0;
+				handleX = place.X + (place.Width - UprightHandleSize) / 2;
+				chipY = showChip
+					? hasHandle ? handleY - UprightChipHeight : place.Y + place.Height - UprightPadding - UprightChipHeight
+					: 0;
+				chipX = place.X + (place.Width - chipWidth) / 2;
+			}
+			else
+			{
+				iconX = place.X + 10;
+				iconY = place.Y + place.Height / 2 - zoomMetrics.IconSize / 2;
+				nameX = place.X + 10 + zoomMetrics.IconSize + 7;
+				nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - chipWidth - handleWidth);
+				nameY = place.Y;
+				nameH = place.Height;
+				chipX = nameX + nameW + 7;
+				chipY = place.Y + place.Height / 2 - 9;
+				handleX = place.X + place.Width - 10 - handleWidth;
+				handleY = place.Y + place.Height / 2 - 11;
+			}
 
 			return new MapNode(
 				node.Index,
@@ -1403,32 +1721,43 @@ namespace Files.App.Views.Layouts
 				dimmed.Contains(node),
 				selected.Contains(node.Item),
 				RenamingItem == node.Item,
-				isRoot ? ToCss(rootBackgroundBrush) : node.IsFolder ? ToCss(folderBackgroundBrush) : null,
-				node.IsFolder ? ToCss(branchColors && !isRoot ? BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length] : folderBorderBrush) : null,
-				ToCss(isRoot ? rootForegroundBrush : textBrush),
-				ToCss(ConnectorBrushOf(tree, node)),
+				isRoot ? palette.Root : node.IsFolder ? palette.Card : null,
+				node.IsFolder
+					? branchColors && !isRoot
+						? palette.Branches[tree.GetBranchIndex(node) % palette.Branches.Length]
+						: palette.CardStroke
+					: null,
+				isRoot ? palette.RootText : palette.Text,
 				IconKeyOf(node),
+				upright,
+				iconX,
+				iconY,
 				nameX,
+				nameY,
 				nameW,
+				nameH,
 				chipX,
-				handleX);
+				chipY,
+				chipWidth,
+				handleX,
+				handleY);
 		}
 
-		// The brush of the edge that leads to the node
-		private Brush ConnectorBrushOf(MindMapTree tree, MindMapNode node)
+		// The color of the lines that belong to a node
+		private string ConnectorColor(MindMapTree tree, MindMapNode node, MindMapPalette palette)
 		{
 			// The line from the root down to the selected node takes the root's color, with or
 			// without the colors of the branches
 			if (IsOnPathToSelected(tree, node))
-				return rootBackgroundBrush;
+				return palette.Root;
 
 			if (!LayoutSettingsService.MindMapBranchColors)
-				return connectorBrush;
+				return palette.Connector;
 
 			// The edge from the root keeps the root's color as well
 			return node.Parent == tree.Root
-				? rootBackgroundBrush
-				: BranchBrushes[tree.GetBranchIndex(node) % BranchBrushes.Length];
+				? palette.Root
+				: palette.Branches[tree.GetBranchIndex(node) % palette.Branches.Length];
 		}
 
 		// Whether the node lies on the way down from the root to the selected node, the selected node included
@@ -1445,7 +1774,11 @@ namespace Files.App.Views.Layouts
 			return false;
 		}
 
-		private MapTheme ThemePayload() => new(
+		// The colors the map is drawn in: those of the preset, or the ones of the app
+		private MindMapPalette ResolvePalette()
+			=> MindMapThemes.Resolve(LayoutSettingsService.MindMapThemePreset, IsDarkTheme()) ?? AppPalette();
+
+		private MindMapPalette AppPalette() => new(
 			ToCss(backgroundBrush),
 			ToCss(folderBackgroundBrush),
 			ToCss(folderBorderBrush),
@@ -1461,6 +1794,20 @@ namespace Files.App.Views.Layouts
 			ToCss(rootBackgroundBrush),
 			BranchBrushes.Select(brush => ToCss(brush)).ToArray());
 
+		// Whether the app is dark right now, the way the actions that switch the theme decide it
+		private static bool IsDarkTheme()
+		{
+			var mode = Ioc.Default.GetRequiredService<IAppThemeModeService>().AppThemeMode;
+
+			if (mode is ElementTheme.Light or ElementTheme.Dark)
+				return mode is ElementTheme.Dark;
+
+			if (MainWindow.Instance?.Content is FrameworkElement root && root.ActualTheme is ElementTheme.Light or ElementTheme.Dark)
+				return root.ActualTheme is ElementTheme.Dark;
+
+			return Application.Current.RequestedTheme is ApplicationTheme.Dark;
+		}
+
 		private string FontFamily
 			=> (Application.Current.Resources["ContentControlThemeFontFamily"] as FontFamily)?.Source ?? "Segoe UI";
 
@@ -1473,6 +1820,80 @@ namespace Files.App.Views.Layouts
 			return color.A == 255
 				? $"#{color.R:x2}{color.G:x2}{color.B:x2}"
 				: string.Create(CultureInfo.InvariantCulture, $"rgba({color.R},{color.G},{color.B},{(color.A / 255d):0.###})");
+		}
+
+		// The exports
+
+		/// <summary>
+		/// The SVG of the map that was drawn last, or null before the first drawing.
+		/// </summary>
+		internal string? ExportSvg()
+			=> sentMessage is { } message ? MindMapSvgExporter.Export(message, iconUrls, FitName) : null;
+
+		/// <summary>
+		/// Asks the page for a picture of the whole map and returns its bytes, or null when the page
+		/// does not answer.
+		/// </summary>
+		internal async Task<byte[]?> ExportPngAsync()
+		{
+			if (sentMessage is null || !IsViewReady)
+				return null;
+
+			var id = ++exportId;
+			var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+			pendingExports[id] = completion;
+
+			try
+			{
+				Send(new ExportImageMessage("exportImage", id), WebViewMessageContext.Default.ExportImageMessage);
+
+				// A page that is busy or gone must not hold the command up for ever
+				using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+				var data = await completion.Task.WaitAsync(timeout.Token);
+
+				return data is null ? null : Convert.FromBase64String(data);
+			}
+			catch (Exception ex) when (ex is OperationCanceledException or FormatException)
+			{
+				return null;
+			}
+			finally
+			{
+				pendingExports.Remove(id);
+			}
+		}
+
+		private void OnExported(JsonElement message)
+		{
+			if (!message.TryGetProperty("id", out var id) || !pendingExports.TryGetValue(id.GetInt32(), out var completion))
+				return;
+
+			completion.TrySetResult(message.TryGetProperty("data", out var data) ? data.GetString() : null);
+		}
+
+		// The page is going away: nothing waits for a picture any more
+		private void CancelExports()
+		{
+			foreach (var completion in pendingExports.Values)
+				completion.TrySetResult(null);
+
+			pendingExports.Clear();
+		}
+
+		// The name of a node as it is drawn: the whole name when it fits the room it has, cut off otherwise
+		private string FitName(MapNode node)
+		{
+			var weight = FontWeightOf(node.Level, node.Folder);
+			var size = zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0);
+
+			if (MeasureName(node.Name, weight, size) <= node.NameW)
+				return node.Name;
+
+			var text = node.Name;
+			while (text.Length > 1 && MeasureName(text + "…", weight, size) > node.NameW)
+				text = text[..^1];
+
+			return text + "…";
 		}
 
 		// The icons

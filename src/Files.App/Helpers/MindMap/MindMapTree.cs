@@ -339,7 +339,8 @@ namespace Files.App.Helpers
 				// Walk up to the root: an ancestor of an expanded folder may still be collapsed
 				for (var parent = node.Parent; parent is not null; parent = parent.Parent)
 				{
-					if (parent.IsExpanded)
+					// A folder at the level limit stays as it is: opening it would draw a level that is never asked for
+					if (parent.IsExpanded || !parent.CanExpand)
 						continue;
 
 					parent.IsExpanded = true;

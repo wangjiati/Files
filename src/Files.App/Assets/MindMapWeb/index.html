@@ -19,12 +19,18 @@
     text-align: center; padding: 24px; color: #1b1b1b; font-size: 14px; line-height: 1.6;
   }
   #missing a { color: #0067c0; }
+  #tip {
+    position: absolute; display: none; box-sizing: border-box; width: max-content; max-width: min(480px, 60vw);
+    padding: 4px 8px; border: 1px solid #d0d0d0; border-radius: 4px; background: #ffffff; color: #1b1b1b;
+    font-size: 12px; line-height: 1.4; pointer-events: none; word-break: break-word; z-index: 2;
+  }
 </style>
 </head>
 <body>
 <canvas id="map" tabindex="0"></canvas>
 <div id="mirror" aria-hidden="false"></div>
 <input id="editor" type="text" autocomplete="off" spellcheck="false" />
+<div id="tip" role="tooltip"></div>
 <div id="missing"></div>
 <script src="map.js"></script>
 </body>

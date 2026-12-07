@@ -20,6 +20,6 @@ namespace Files.App.Actions
 
 		// Ctrl+Shift+1 through 6 are taken by the other layout commands
 		public override HotKey HotKey
-			=> HotKey.None;
+			=> new(Keys.Number7, KeyModifiers.CtrlShift);
 	}
 }

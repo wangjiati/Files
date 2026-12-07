@@ -802,5 +802,38 @@ namespace Files.App.UserControls
 			if (box.Text != query)
 				box.Text = query;
 		}
+
+		// The structure and the theme of the mind map. The items carry the name of the value they set,
+		// and the menu that opens shows the value the settings hold.
+		private void MindMapStructureMenu_Opening(object sender, object e)
+			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapStructure.ToString());
+
+		private void MindMapThemeMenu_Opening(object sender, object e)
+			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapThemePreset.ToString());
+
+		private void MindMapStructureItem_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapStructure>(tag, out var structure))
+				UserSettingsService.LayoutSettingsService.MindMapStructure = structure;
+		}
+
+		private void MindMapThemeItem_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapThemePreset>(tag, out var preset))
+				UserSettingsService.LayoutSettingsService.MindMapThemePreset = preset;
+		}
+
+		// Checks the item of a menu whose tag is the value the settings hold
+		private static void CheckMenuItems(object sender, string value)
+		{
+			if (sender is not MenuFlyout menu)
+				return;
+
+			foreach (var item in menu.Items)
+			{
+				if (item is RadioMenuFlyoutItem radio)
+					radio.IsChecked = radio.Tag is string tag && tag == value;
+			}
+		}
 	}
 }
