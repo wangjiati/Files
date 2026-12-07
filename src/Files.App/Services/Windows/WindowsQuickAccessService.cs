@@ -243,7 +243,19 @@ namespace Files.App.Services
 				return;
 
 #if DISTRIBUTION_MSIX
-			var server = await App.ServerSession;
+			Server.AppService server;
+			try
+			{
+				server = await App.ServerSession;
+			}
+			catch (Exception ex)
+			{
+				// The pinned folders stay as they are while the server cannot be reached
+				Helpers.CrashBreadcrumbs.Mark($"the server session failed for the pinned folders: 0x{ex.HResult:X8}");
+				App.Logger.LogError("The pinned folders could not be saved.{NewLine}{Error}", Environment.NewLine, ex);
+				return;
+			}
+
 			server.PinnedFolders.BeginUpdate();
 #else
 			Server.InProcessServer.BeginUpdate();

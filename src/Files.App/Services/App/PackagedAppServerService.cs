@@ -3,6 +3,8 @@
 
 #if DISTRIBUTION_MSIX
 using Files.App.Server.Core;
+using Microsoft.Extensions.Logging;
+using System.Runtime.InteropServices;
 
 namespace Files.App.Services;
 
@@ -16,12 +18,38 @@ internal sealed class PackagedAppServerService : IAppServerService
 		serverSession = App.ServerSession;
 	}
 
-	public int CloudProviderGroupCount => Server.DriveService.CloudProviderGroupCount;
+	// A synchronous call into the server, which the sidebar reads while the server may be starting or
+	// gone: a fault here reaches the caller from a UI callback and takes the window down
+	public int CloudProviderGroupCount
+	{
+		get
+		{
+			try
+			{
+				return Server.DriveService.CloudProviderGroupCount;
+			}
+			catch (Exception ex) when (ex is COMException or InvalidOperationException)
+			{
+				Helpers.CrashBreadcrumbs.Mark($"the cloud provider count failed: 0x{ex.HResult:X8}");
+				App.Logger.LogInformation("The cloud provider count could not be read.{NewLine}{Error}", Environment.NewLine, ex);
+				return 0;
+			}
+		}
+	}
 
 	public async Task InitializeAsync()
 	{
-		await serverSession;
-		await Server.AppService.InitializeAsync();
+		try
+		{
+			await serverSession;
+			await Server.AppService.InitializeAsync();
+		}
+		catch (Exception ex)
+		{
+			// The app starts without the services of the server until it answers again
+			Helpers.CrashBreadcrumbs.Mark($"the server could not be initialized: 0x{ex.HResult:X8}");
+			App.Logger.LogError("The server could not be initialized.{NewLine}{Error}", Environment.NewLine, ex);
+		}
 	}
 
 	public Task SetWindowHandleAsync(long handle) => App.SetServerWindowHandleAsync(handle);

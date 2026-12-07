@@ -1524,6 +1524,8 @@ namespace Files.App.Views.Layouts
 			if (Tree is not { } tree)
 				return;
 
+			CrashBreadcrumbs.Mark($"render the map: {tree.Visible.Count} nodes");
+
 			if (IsRenamingItem)
 			{
 				redrawPending = true;

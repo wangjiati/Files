@@ -91,7 +91,8 @@ namespace Files.App
 		{
 			UiDispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
 #if DISTRIBUTION_MSIX
-			_ = ServerSession;
+			// A session that cannot be opened must not leave a fault behind on a task nobody watches
+			_ = SafetyExtensions.IgnoreExceptions(async () => await ServerSession, App.Logger);
 #endif
 
 			// Constructed on the UI thread: the ctor subscribes the UI-thread-only Clipboard.ContentChanged

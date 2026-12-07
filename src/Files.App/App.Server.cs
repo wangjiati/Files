@@ -76,7 +76,11 @@ public partial class App
 				if (session is not null)
 					SafetyExtensions.IgnoreExceptions(session.Dispose, Logger);
 				if (!IsServerDisconnected(ex) || Environment.TickCount64 >= deadline)
+				{
+					Helpers.CrashBreadcrumbs.Mark($"the server session failed: 0x{ex.HResult:X8}");
 					throw;
+				}
+				Helpers.CrashBreadcrumbs.Mark($"the server session retries: 0x{ex.HResult:X8}");
 				ServerFactoryCache.Clear();
 				await Task.Delay(100, serverSessionStopping.Token).ConfigureAwait(false);
 			}

@@ -229,6 +229,8 @@ namespace Files.App.Views.Layouts
 			if (!isViewReady || View.CoreWebView2 is not { } core)
 				return;
 
+			CrashBreadcrumbs.Mark($"web view message: {typeof(T).Name}");
+
 			try
 			{
 				core.PostWebMessageAsJson(JsonSerializer.Serialize(message, typeInfo));
