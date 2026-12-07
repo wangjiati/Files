@@ -886,6 +886,8 @@ namespace Files.App.ViewModels
 
 		private async void FolderSizeProvider_SizeChanged(object? sender, Services.SizeProvider.SizeChangedEventArgs e)
 		{
+			CrashBreadcrumbs.Mark($"size changed: {e.Path}");
+
 			try
 			{
 				await enumFolderSemaphore.WaitAsync(semaphoreCTS.Token);
@@ -924,6 +926,11 @@ namespace Files.App.ViewModels
 					},
 					Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
 				}
+			}
+			catch (Exception ex)
+			{
+				// Nothing is above this handler: a fault here would take the window down with it
+				App.Logger.LogError("A folder size update failed.{NewLine}{Error}", Environment.NewLine, ex);
 			}
 			finally
 			{
@@ -1502,6 +1509,7 @@ namespace Files.App.ViewModels
 		private async Task<IReadOnlyList<ListedItem>> CollectRecursiveItemsAsync(List<ListedItem> rootItems, string directoryKey, int depth, CancellationToken token)
 		{
 			var clampedDepth = Math.Clamp(depth, 1, DirectoryRecursion.MaxDepth);
+			CrashBreadcrumbs.Mark($"recursive collect begins: depth {clampedDepth}");
 			var roots = new List<RecursiveFolderNode>();
 
 			foreach (var item in rootItems)
@@ -1552,6 +1560,8 @@ namespace Files.App.ViewModels
 				recursiveItemsCacheRootFolderCount = roots.Count;
 				recursiveItemsCacheRevision = revision;
 			}
+
+			CrashBreadcrumbs.Mark($"recursive collect ends: {results.Count} items");
 
 			return results;
 		}

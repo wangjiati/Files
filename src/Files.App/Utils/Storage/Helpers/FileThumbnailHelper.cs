@@ -66,14 +66,18 @@ namespace Files.App.Utils.Storage
 
 		private static async Task<byte[]?> GetServerIconAsync(string? path, int size, bool isFolder, uint options, bool overlay)
 		{
+			CrashBreadcrumbs.Mark($"server icon: {path}");
+
 			try
 			{
 				var buffer = await Server.IconService.GetIconAsync(path ?? string.Empty, size, isFolder, options, overlay);
 				return buffer.Length == 0 ? null : buffer.ToArray();
 			}
-			catch (COMException ex)
+			catch (Exception ex) when (ex is not OperationCanceledException)
 			{
-				App.Logger.LogInformation(ex, "Could not load an icon from the server.");
+				// The server can answer with a fault of its own, which arrives as something else than a
+				// COMException: an icon that cannot be loaded must not reach the caller
+				App.Logger.LogInformation("Could not load an icon from the server.{NewLine}{Error}", Environment.NewLine, ex);
 				return null;
 			}
 		}

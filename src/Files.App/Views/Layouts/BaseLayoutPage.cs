@@ -1371,13 +1371,23 @@ namespace Files.App.Views.Layouts
 
 		protected void FileList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
 		{
-			HookScrollDeferTracking();
-			RefreshContainer(args.ItemContainer, args.InRecycleQueue);
-			RefreshItem(args.ItemContainer, args.Item, args.InRecycleQueue, args);
+			// XAML calls this from native code: a fault that leaves it takes the window down
+			CrashBreadcrumbs.Mark("container content changing");
 
-			// Set can window to front (#13255)
-			itemDragging = false;
-			MainWindow.Instance.SetCanWindowToFront(true);
+			try
+			{
+				HookScrollDeferTracking();
+				RefreshContainer(args.ItemContainer, args.InRecycleQueue);
+				RefreshItem(args.ItemContainer, args.Item, args.InRecycleQueue, args);
+
+				// Set can window to front (#13255)
+				itemDragging = false;
+				MainWindow.Instance.SetCanWindowToFront(true);
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogError("A container of the list could not be prepared.{NewLine}{Error}", Environment.NewLine, ex);
+			}
 		}
 
 		private ScrollViewer? deferScrollViewer;

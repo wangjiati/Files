@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Web.WebView2.Core;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Windows.Foundation;
@@ -220,14 +221,23 @@ namespace Files.App.Views.Layouts
 		}
 
 		/// <summary>
-		/// Sends a message to the scripts of the page.
+		/// Sends a message to the scripts of the page. A web view that is going away, or one whose
+		/// process is gone, fails the call: that is written to the log instead of taking the window down.
 		/// </summary>
 		protected void Send<T>(T message, JsonTypeInfo<T> typeInfo)
 		{
 			if (!isViewReady || View.CoreWebView2 is not { } core)
 				return;
 
-			core.PostWebMessageAsJson(JsonSerializer.Serialize(message, typeInfo));
+			try
+			{
+				core.PostWebMessageAsJson(JsonSerializer.Serialize(message, typeInfo));
+			}
+			catch (Exception ex) when (ex is COMException or InvalidOperationException or ObjectDisposedException)
+			{
+				// The file logger writes an exception in place of the message, so the exception is part of it here
+				App.Logger.LogWarning("The web view of the layout page could not be told something.{NewLine}{Error}", Environment.NewLine, ex);
+			}
 		}
 
 		private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)

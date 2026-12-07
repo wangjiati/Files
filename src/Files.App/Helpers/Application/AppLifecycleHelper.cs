@@ -608,7 +608,23 @@ namespace Files.App.Helpers
 
 				// Save the current tab list in case it was overwriten by another instance
 				SafetyExtensions.IgnoreExceptions(SaveSessionTabs);
-				SafetyExtensions.IgnoreExceptions(() => App.Logger?.LogError(ex, ex?.Message ?? "An unhandled error occurred."));
+
+				// The log keeps the whole report, and with it the exceptions that were thrown before this
+				// one together with the stack they were thrown with: a COM fault arrives here without one.
+				// The exception itself is not passed on: the file logger writes an exception in place of
+				// the message, and the report already holds it.
+				var report = formattedException.ToString();
+				if (ex is not null && string.IsNullOrEmpty(ex.StackTrace))
+					report += Environment.NewLine + SafetyExtensions.IgnoreExceptions(FormatRecentExceptions);
+
+				// A fault that comes from native code arrives without a stack of its own, and it is not
+				// among the exceptions that were thrown before it either: the stack of the moment is all there is
+				report += Environment.NewLine + "-- stack at the handler --" + Environment.NewLine + Environment.StackTrace;
+
+				// The places the app was at, which tell what was running when a fault escaped a callback
+				report += Environment.NewLine + "-- breadcrumbs --" + Environment.NewLine + SafetyExtensions.IgnoreExceptions(CrashBreadcrumbs.Dump);
+
+				SafetyExtensions.IgnoreExceptions(() => App.Logger?.LogError("{Report}", report));
 
 				if (!showToastNotification)
 					return;
