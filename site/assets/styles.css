@@ -427,6 +427,76 @@ pre code {
   color: var(--text-muted);
 }
 
+/* -------------------------------------------------------------- spotlight */
+
+.hero__inner--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 48px;
+  align-items: center;
+  padding-top: 48px;
+  padding-bottom: 44px;
+}
+
+.spotlight {
+  padding: 16px 18px 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.spotlight .eyebrow {
+  margin-bottom: 6px;
+}
+
+.spotlight h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.spotlight .shot figcaption {
+  padding: 9px 14px;
+}
+
+.spotlight__lead {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+
+.spotlight__points {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.spotlight__points li {
+  position: relative;
+  padding-left: 14px;
+}
+
+.spotlight__points li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.spotlight__meta {
+  margin: 10px 0 0;
+  color: var(--text-faint);
+  font-size: 0.76rem;
+}
+
 /* ---------------------------------------------------------------- layout */
 
 main {
@@ -1055,6 +1125,19 @@ details .details__body li + li {
 }
 
 /* ---------------------------------------------------------- responsive */
+
+@media (max-width: 1100px) {
+  .hero__inner--split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+
+@media (max-width: 560px) {
+  .spotlight {
+    padding: 16px 14px 14px;
+  }
+}
 
 @media (max-width: 860px) {
   .site-header__inner {

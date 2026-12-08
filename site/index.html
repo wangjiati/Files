@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Files 内部分支 · 功能差异说明</title>
-  <meta name="description" content="Files 内部分支相对上游 files-community/Files 的完整功能差异：便携分发、按目录时间格式、顶部常规/高级筛选栏、列头筛选与 LINQ 地址表达式、只读 SQL 工作台、导出文件列表、批量重命名、链接可视化。">
+  <meta name="description" content="Files 内部分支相对上游 files-community/Files 的完整功能差异：思维导图视图、便携分发、按目录时间格式、顶部常规/高级筛选栏、列头筛选与 LINQ 地址表达式、只读 SQL 工作台、导出文件列表、批量重命名、链接可视化。">
   <meta name="theme-color" content="#f9b81f">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Files 内部分支 · 功能差异说明">
-  <meta property="og:description" content="逐项对照上游原版：分发形态、时间格式、筛选、SQL、导出、批量重命名与链接可视化。">
+  <meta property="og:description" content="逐项对照上游原版：思维导图视图、分发形态、时间格式、筛选、SQL、导出、批量重命名与链接可视化。">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/styles.css">
   <script>
@@ -38,6 +38,7 @@
 
       <nav class="site-nav" aria-label="页面导航">
         <ul>
+          <li><a href="#mindmap">思维导图</a></li>
           <li><a href="#overview">概览</a></li>
           <li><a href="#matrix">差异表</a></li>
           <li><a href="#details-start">功能详解</a></li>
@@ -59,40 +60,67 @@
 
   <main id="main">
     <section class="hero" id="top">
-      <div class="hero__inner">
-        <p class="eyebrow">基于 files-community/Files 的独立分支</p>
-        <h1>
-          功能差异说明
-          <span class="thin">和上游原版放在一起，逐项看清楚</span>
-        </h1>
-        <p class="hero__lead">
-          这个分支保留了 Files 原有的多标签、双栏、预览、标签与压缩包能力，重点补上重度文件管理用户长期缺少的几件事：
-          可随身携带的分发形态、按目录生效的时间格式、顶部、列头与地址栏共用一套模型的组合筛选、只读 SQL 查询、可导出的目录清单，
-          以及一个能处理上千个对象的批量重命名器。
-        </p>
+      <div class="hero__inner hero__inner--split">
+        <div class="hero__text">
+          <p class="eyebrow">基于 files-community/Files 的独立分支</p>
+          <h1>
+            功能差异说明
+            <span class="thin">和上游原版放在一起，逐项看清楚</span>
+          </h1>
+          <p class="hero__lead">
+            这个分支保留了 Files 原有的多标签、双栏、预览、标签与压缩包能力，重点补上重度文件管理用户长期缺少的几件事：
+            把整棵目录树画在一张图上的思维导图视图、可随身携带的分发形态、按目录生效的时间格式、顶部、列头与地址栏共用一套模型的组合筛选、只读 SQL 查询、可导出的目录清单，
+            以及一个能处理上千个对象的批量重命名器。
+          </p>
 
-        <ul class="badges">
-          <li class="badge badge--accent">Windows 10 2004+ / x64</li>
-          <li class="badge">版本 <strong>4.3.3.4</strong></li>
-          <li class="badge">便携版 + MSIX</li>
-          <li class="badge">上游基线 <strong>0f452528</strong></li>
-        </ul>
+          <ul class="badges">
+            <li class="badge badge--accent">Windows 10 2004+ / x64</li>
+            <li class="badge">版本 <strong>4.3.5.3</strong></li>
+            <li class="badge">便携版 + MSIX</li>
+            <li class="badge">上游基线 <strong>0f452528</strong></li>
+          </ul>
 
-        <div class="hero__actions">
-          <a class="button button--primary" href="https://github.com/wangjiati/Files/releases">
-            下载最新版本
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-              <path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path>
-            </svg>
-          </a>
-          <a class="button button--ghost" href="#matrix">查看差异速览</a>
+          <div class="hero__actions">
+            <a class="button button--primary" href="https://github.com/wangjiati/Files/releases">
+              下载最新版本
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path>
+              </svg>
+            </a>
+            <a class="button button--ghost" href="#matrix">查看差异速览</a>
+          </div>
+
+          <ul class="hero__meta">
+            <li>文档整理于 2026-12-08</li>
+            <li>依据仓库 README、设计文档与源码常量</li>
+            <li>数值以当前版本为准，升级后请以 <a href="https://github.com/wangjiati/Files/releases">Releases</a> 为准</li>
+          </ul>
         </div>
 
-        <ul class="hero__meta">
-          <li>文档整理于 2026-11-18</li>
-          <li>依据仓库 README、设计文档与源码常量</li>
-          <li>数值以当前版本为准，升级后请以 <a href="https://github.com/wangjiati/Files/releases">Releases</a> 为准</li>
-        </ul>
+        <aside class="spotlight" id="mindmap" aria-labelledby="mindmap-title">
+          <p class="eyebrow">特色功能 · 4.3.5.2 起</p>
+          <h2 id="mindmap-title">思维导图视图</h2>
+          <p class="spotlight__lead">
+            把当前文件夹的目录树画成一张图，陌生目录的结构一屏看清。
+          </p>
+
+          <figure class="shot">
+            <img src="assets/fork/mind-map-view.png" alt="Files 4.3.5.3 的思维导图布局：打开 C 盘，根节点在左，文件夹是描边卡片，文件是普通行，各一级分支用不同颜色" width="1426" height="753">
+            <figcaption>4.3.5.3：思维导图布局下的 C:\（虚拟机内实测截图）。</figcaption>
+          </figure>
+
+          <ul class="spotlight__points">
+            <li>五种结构：思维导图、组织架构图、树状图、鱼骨图、括号图</li>
+            <li>五套主题配色，圆角、连接线宽与节点宽度可调</li>
+            <li>导出 Markdown、PNG、SVG</li>
+            <li>显示层级 1–16，缩放 10%–1000%，搜索高亮</li>
+          </ul>
+
+          <p class="spotlight__meta">
+            选中、右键菜单、重命名、拖放与预览沿用现有视图<br>
+            需要 WebView2 运行时 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>7</kbd> 进入
+          </p>
+        </aside>
       </div>
     </section>
 
@@ -162,7 +190,7 @@
 
       <div class="table-wrap">
         <table>
-          <caption>对照基准：上游提交 <code>0f452528</code>；本分支版本 4.3.3.4。</caption>
+          <caption>对照基准：上游提交 <code>0f452528</code>；本分支版本 4.3.5.3。</caption>
           <thead>
             <tr>
               <th scope="col">领域</th>
@@ -171,6 +199,11 @@
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <th scope="row">视图布局</th>
+              <td>详细信息、列表、卡片、网格、列视图</td>
+              <td class="is-new">新增「思维导图」布局：五种结构、五套主题、样式可调，导出 Markdown / PNG / SVG<span class="tag">新增</span></td>
+            </tr>
             <tr>
               <th scope="row">分发方式</th>
               <td>MSIX 与经典安装包</td>
