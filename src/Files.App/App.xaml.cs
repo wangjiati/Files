@@ -276,6 +276,11 @@ namespace Files.App
 			}
 
 			_isWindowClosing = true;
+
+			// Outgoing COM calls fail while a close sent from another thread is being dispatched
+			if (PInvoke.InSendMessage())
+				await Task.Yield();
+
 			AppModel.IsMainWindowClosed = true;
 
 			// Continuations posted from here on run during XAML teardown; WASDK 2.6.5 lets an

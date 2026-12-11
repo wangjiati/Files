@@ -6,10 +6,10 @@
     <PropertyGroup>
         <Distribution Condition="'$(Distribution)' == ''">Msix</Distribution>
         <EnableMsixTooling>true</EnableMsixTooling>
-        <Version>4.3.5.3</Version>
-        <AssemblyVersion>4.3.5.3</AssemblyVersion>
-        <FileVersion>4.3.5.3</FileVersion>
-        <InformationalVersion>4.3.5.3</InformationalVersion>
+        <Version>4.4.0.0</Version>
+        <AssemblyVersion>4.4.0.0</AssemblyVersion>
+        <FileVersion>4.4.0.0</FileVersion>
+        <InformationalVersion>4.4.0.0</InformationalVersion>
         <PublishProfile>Properties\PublishProfiles\win-$(Platform).pubxml</PublishProfile>
         <TargetFramework>$(WindowsTargetFramework)</TargetFramework>
         <OutputType>WinExe</OutputType>

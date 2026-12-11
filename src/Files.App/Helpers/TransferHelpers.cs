@@ -174,7 +174,7 @@ namespace Files.App.Helpers
 				}
 
 				// Reset cut mode
-				context.ShellPage.SlimContentPage.ItemManipulationModel.RefreshItemsOpacity();
+				contentPage.ItemManipulationModel.RefreshItemsOpacity();
 			}
 			finally
 			{

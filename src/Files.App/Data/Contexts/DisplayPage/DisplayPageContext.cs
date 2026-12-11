@@ -252,7 +252,7 @@ namespace Files.App.Data.Contexts
 				FolderLayoutModes.GridView => LayoutTypes.Grid,
 				FolderLayoutModes.ColumnView => LayoutTypes.Columns,
 				FolderLayoutModes.MindMapView => LayoutTypes.MindMap,
-				_ => throw new InvalidEnumArgumentException(),
+				_ => LayoutTypes.Details,
 			};
 		}
 	}
