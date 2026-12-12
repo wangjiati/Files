@@ -40,7 +40,7 @@ namespace Files.App.Actions
 			=> context.ShellPage is { } page && translationService.IsRunning(page);
 
 		public bool IsExecutable
-			=> settingsService.IsConfigured && context.PageType is ContentPageTypes.Folder or ContentPageTypes.Library;
+			=> IsOn || (settingsService.IsConfigured && context.PageType is ContentPageTypes.Folder or ContentPageTypes.Library);
 
 		public TranslateNamesAction()
 		{
