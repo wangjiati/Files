@@ -40,7 +40,10 @@ namespace Files.App.Actions
 			=> context.ShellPage is { } page && translationService.IsRunning(page);
 
 		public bool IsExecutable
-			=> IsOn || (settingsService.IsConfigured && context.PageType is ContentPageTypes.Folder or ContentPageTypes.Library);
+			=> IsOn || (settingsService.IsConfigured
+				&& context.PageType is ContentPageTypes.Folder or ContentPageTypes.Library
+				// The results are only visible in the details view, so no other layout may start a run.
+				&& context.PageLayoutType == typeof(DetailsLayoutPage));
 
 		public TranslateNamesAction()
 		{
@@ -72,7 +75,7 @@ namespace Files.App.Actions
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName is nameof(IContentPageContext.ShellPage) or nameof(IContentPageContext.PageType))
+			if (e.PropertyName is nameof(IContentPageContext.ShellPage) or nameof(IContentPageContext.PageType) or nameof(IContentPageContext.PageLayoutType))
 				RefreshState();
 		}
 

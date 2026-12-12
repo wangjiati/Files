@@ -36,7 +36,8 @@ namespace Files.App.Utils.AI
 
 		private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(500);
 
-		private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromSeconds(60) };
+		// A redirect is not followed, so that the API key header cannot reach another host.
+		private static readonly HttpClient SharedHttpClient = new(CreateSharedHandler()) { Timeout = TimeSpan.FromSeconds(60) };
 
 		private readonly IAiSettingsService _settings;
 		private readonly IAiApiKeyStore _keyStore;
@@ -155,6 +156,9 @@ namespace Files.App.Utils.AI
 		private static bool IsRetryable(HttpStatusCode statusCode)
 			=> (int)statusCode >= 500 || statusCode is HttpStatusCode.TooManyRequests;
 
+		internal static HttpMessageHandler CreateSharedHandler()
+			=> new HttpClientHandler { AllowAutoRedirect = false };
+
 		private string GetLanguageName()
 		{
 			string code = _settings.ResolveTargetLanguage();
@@ -212,6 +216,9 @@ namespace Files.App.Utils.AI
 			{
 				cancellationToken.ThrowIfCancellationRequested();
 
+				// A response that is not sent again must not turn a failure while reading its body into a retry.
+				bool isFinal = false;
+
 				try
 				{
 					using var request = CreateRequest(type, requestUri, body, apiKey);
@@ -226,16 +233,18 @@ namespace Files.App.Utils.AI
 						continue;
 					}
 
+					isFinal = true;
+
 					string errorBody = await ReadErrorBodyAsync(response, cancellationToken);
 
 					throw new AiClientException($"The AI request to {requestUri} failed with status code {(int)response.StatusCode}. Response: {errorBody}");
 				}
-				catch (HttpRequestException) when (attempt < MaxAttempts)
+				catch (HttpRequestException) when (attempt < MaxAttempts && !isFinal)
 				{
 					await Task.Delay(RetryDelay, cancellationToken);
 				}
 				// A cancellation that the caller did not request is an HTTP timeout.
-				catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < MaxAttempts)
+				catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < MaxAttempts && !isFinal)
 				{
 					await Task.Delay(RetryDelay, cancellationToken);
 				}

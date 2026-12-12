@@ -37,7 +37,7 @@ namespace Files.App.ViewModels.Settings
 				if (value is null || !SetProperty(ref selectedApiType, value))
 					return;
 
-				AiSettingsService.ApiType = ApiTypes.First(option => option.Value == value).Key;
+				AiSettingsService.ApiType = ResolveApiType(value);
 			}
 		}
 
@@ -83,6 +83,16 @@ namespace Files.App.ViewModels.Settings
 			private set => SetProperty(ref isKeyPersisted, value);
 		}
 
+		private bool showKeyNotPersistedNotice;
+		/// <summary>
+		/// Gets a value that indicates whether a key is entered but not stored in the credential vault.
+		/// </summary>
+		public bool ShowKeyNotPersistedNotice
+		{
+			get => showKeyNotPersistedNotice;
+			private set => SetProperty(ref showKeyNotPersistedNotice, value);
+		}
+
 		private bool isTesting;
 		public bool IsTesting
 		{
@@ -106,11 +116,11 @@ namespace Files.App.ViewModels.Settings
 			};
 			Languages = new(AppLanguageHelper.SupportedLanguages.Prepend(followAppLanguage));
 
-			selectedApiType = ApiTypes[AiSettingsService.ApiType];
+			selectedApiType = ResolveApiTypeName(AiSettingsService.ApiType);
 			selectedLanguage = ResolveLanguage(AiSettingsService.TargetLanguage);
 			endpointUrl = AiSettingsService.EndpointUrl;
 			modelName = AiSettingsService.ModelName;
-			isKeyPersisted = ApiKeyStore.IsPersisted;
+			RefreshKeyState(ApiKeyStore.GetApiKey());
 
 			TestConnectionCommand = new RelayCommand(DoTestConnectionAsync);
 			ClearCacheCommand = new RelayCommand(DoClearCache);
@@ -128,7 +138,7 @@ namespace Files.App.ViewModels.Settings
 		internal string GetApiKey()
 		{
 			string key = ApiKeyStore.GetApiKey();
-			IsKeyPersisted = ApiKeyStore.IsPersisted;
+			RefreshKeyState(key);
 
 			return key;
 		}
@@ -140,7 +150,7 @@ namespace Files.App.ViewModels.Settings
 				return;
 
 			ApiKeyStore.SetApiKey(key);
-			IsKeyPersisted = ApiKeyStore.IsPersisted;
+			RefreshKeyState(ApiKeyStore.GetApiKey());
 		}
 
 		private void OnSharedSettingChanged(object? sender, PropertyChangedEventArgs e) => RefreshSettings(e.PropertyName);
@@ -149,13 +159,37 @@ namespace Files.App.ViewModels.Settings
 		private void RefreshSettings(string? name = null)
 		{
 			if (name is null or nameof(IAiSettingsService.ApiType))
-				SetProperty(ref selectedApiType, ApiTypes[AiSettingsService.ApiType], nameof(SelectedApiType));
+				SetProperty(ref selectedApiType, ResolveApiTypeName(AiSettingsService.ApiType), nameof(SelectedApiType));
 			if (name is null or nameof(IAiSettingsService.EndpointUrl))
 				SetProperty(ref endpointUrl, AiSettingsService.EndpointUrl, nameof(EndpointUrl));
 			if (name is null or nameof(IAiSettingsService.ModelName))
 				SetProperty(ref modelName, AiSettingsService.ModelName, nameof(ModelName));
 			if (name is null or nameof(IAiSettingsService.TargetLanguage))
 				SetProperty(ref selectedLanguage, ResolveLanguage(AiSettingsService.TargetLanguage), nameof(SelectedLanguage));
+			if (name is null)
+				RefreshKeyState(ApiKeyStore.GetApiKey());
+		}
+
+		// The notice only applies to a key that exists and could not be stored.
+		private void RefreshKeyState(string key)
+		{
+			IsKeyPersisted = ApiKeyStore.IsPersisted;
+			ShowKeyNotPersistedNotice = !string.IsNullOrEmpty(key) && !ApiKeyStore.IsPersisted;
+		}
+
+		// A setting file from a newer version or an edited one can hold an API type this build does not know.
+		private string ResolveApiTypeName(AiApiType apiType)
+			=> ApiTypes.TryGetValue(apiType, out var name) ? name : ApiTypes[AiApiType.OpenAiCompatible];
+
+		private AiApiType ResolveApiType(string name)
+		{
+			foreach (var option in ApiTypes)
+			{
+				if (option.Value == name)
+					return option.Key;
+			}
+
+			return AiApiType.OpenAiCompatible;
 		}
 
 		private AppLanguageItem ResolveLanguage(string code)

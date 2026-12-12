@@ -277,6 +277,33 @@ namespace Files.App.UnitTests.AI
 			StringAssert.Contains(error.Message, head);
 			Assert.IsFalse(error.Message.Contains("TAIL", StringComparison.Ordinal));
 		}
+
+		[TestMethod]
+		public void CreateSharedHandler_DoesNotFollowRedirects()
+		{
+			// Following a redirect could send the API key header to another host.
+			using var handler = (HttpClientHandler)AiClient.CreateSharedHandler();
+
+			Assert.IsFalse(handler.AllowAutoRedirect);
+		}
+
+		[TestMethod]
+		public async Task CompleteAsync_Redirect_IsReportedAsStatusCode()
+		{
+			var handler = new StubHandler(() =>
+			{
+				var response = new HttpResponseMessage(HttpStatusCode.Found);
+				response.Headers.Location = new Uri("https://example.invalid/chat/completions");
+				return response;
+			});
+
+			var error = await Assert.ThrowsExactlyAsync<AiClientException>(
+				() => CreateClient(handler).CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None));
+
+			Assert.AreEqual(1, handler.Requests);
+			StringAssert.Contains(error.Message, "302");
+		}
+
 		private static AiClient CreateClient(StubHandler handler, FakeSettings? settings = null, FakeKeyStore? keyStore = null)
 			=> new(settings ?? new FakeSettings(), keyStore ?? new FakeKeyStore("k"), new HttpClient(handler));
 

@@ -67,7 +67,7 @@
 					<TextBlock Text="{helpers:ResourceString Name=SettingsAiApiKeyDescription}" TextWrapping="WrapWholeWords" />
 					<TextBlock
 						x:Name="ApiKeyNotPersistedTextBlock"
-						x:Load="{x:Bind ViewModel.IsKeyPersisted, Converter={StaticResource BoolNegationConverter}, Mode=OneWay}"
+						x:Load="{x:Bind ViewModel.ShowKeyNotPersistedNotice, Mode=OneWay}"
 						FontWeight="SemiBold"
 						Text="{helpers:ResourceString Name=SettingsAiApiKeyNotPersisted}"
 						TextWrapping="WrapWholeWords" />

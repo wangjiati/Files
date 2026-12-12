@@ -531,6 +531,8 @@ namespace Files.App.Data.Factories
 				{
 					IsVisible = AiSettings.IsConfigured
 						&& ContentPage.PageType is ContentPageTypes.Folder or ContentPageTypes.Library
+						// The summaries are only visible in the details view.
+						&& ContentPage.PageLayoutType == typeof(DetailsLayoutPage)
 						&& selectedItems.Count > 0
 						&& selectedItems.All(i => i.PrimaryItemAttribute == StorageItemTypes.File),
 				}.Build(),

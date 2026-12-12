@@ -112,6 +112,10 @@ namespace Files.App.Utils.AI
 		/// <param name="cancellationToken">The token to cancel the summaries.</param>
 		public async Task SummarizeFilesAsync(IReadOnlyList<ListedItem> files, CancellationToken cancellationToken = default)
 		{
+			// One request at a time, so a translation run keeps the session until it ends.
+			if (Volatile.Read(ref _translationCts) is not null)
+				return;
+
 			using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
 			// The run that owns the request source keeps it, so a second run returns without starting.
@@ -158,6 +162,12 @@ namespace Files.App.Utils.AI
 				if (cancellationToken.IsCancellationRequested)
 					break;
 
+				if (!_isCurrent())
+				{
+					Stop();
+					break;
+				}
+
 				file.IsAiSummaryPending = true;
 
 				try
@@ -190,6 +200,10 @@ namespace Files.App.Utils.AI
 			try
 			{
 				var replies = await _client.CompleteAsync(AiPromptKind.TranslateAndSummarizeFolders, promptItems, cancellationToken);
+
+				// The list can be replaced while the request is in flight, so a cancelled reply must not be written back.
+				if (cancellationToken.IsCancellationRequested)
+					return false;
 
 				if (replies.Count == batch.Count)
 				{
@@ -237,11 +251,11 @@ namespace Files.App.Utils.AI
 					CacheTranslation(item, translation);
 				}
 
-				// An earlier failed request must not keep its summary error on an item that this batch answered.
-				item.AiSummaryError = null;
-
+				// An earlier failed request must not keep its summary error on a folder that this batch answered.
 				if (!item.IsFolder)
 					continue;
+
+				item.AiSummaryError = null;
 
 				string? summary = reply?.Summary;
 
@@ -279,6 +293,10 @@ namespace Files.App.Utils.AI
 				AiPromptKind.SummarizeFiles,
 				new[] { new AiPromptItem(file.ItemNameRaw ?? string.Empty, file.FileSize, null, head) },
 				cancellationToken);
+
+			// The list can be replaced while the request is in flight, so a cancelled reply must not be written back.
+			if (cancellationToken.IsCancellationRequested)
+				return;
 
 			string? summary = replies[0]?.Summary;
 

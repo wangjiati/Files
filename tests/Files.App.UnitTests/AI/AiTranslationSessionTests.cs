@@ -346,6 +346,47 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
+		public async Task StartAsync_StoppedWhileRequestIsInFlight_DoesNotWriteBackTheReply()
+		{
+			var items = CreateFiles(1);
+			var client = new FakeAiClient();
+			AiTranslationSession? session = null;
+			client.Handler = (_, batch, _) =>
+			{
+				// The list can be replaced while the request is in flight.
+				session!.Stop();
+
+				return Task.FromResult(
+					batch.Select((_, index) => (AiReplyItem?)new AiReplyItem($"t{index}", null)).ToArray());
+			};
+			session = new AiTranslationSession(items, client, new FakeAiTranslationCache(), Language, () => true);
+
+			await session.StartAsync();
+
+			Assert.AreEqual(1, client.Batches.Count);
+			Assert.IsNull(items[0].TranslatedName);
+			Assert.IsNull(items[0].TranslatedNameError);
+			Assert.AreEqual(0, session.Done);
+		}
+
+		[TestMethod]
+		public async Task StartAsync_FileWithOnDemandSummaryError_KeepsTheFailure()
+		{
+			var file = CreateFile(@"C:\items\a.txt", "a.txt");
+			file.AiSummaryError = Strings.AiRequestFailed.GetLocalizedResource();
+			var client = new FakeAiClient();
+			var session = new AiTranslationSession(new[] { file }, client, new FakeAiTranslationCache(), Language, () => true);
+
+			await session.StartAsync();
+
+			Assert.AreEqual(1, client.Batches.Count);
+			Assert.AreEqual("t0", file.TranslatedName);
+			Assert.IsNull(file.TranslatedNameError);
+			// The batch path sends no summary request for files, so it must not clear a failure of the on-demand path.
+			Assert.AreEqual(Strings.AiRequestFailed.GetLocalizedResource(), file.AiSummaryError);
+		}
+
+		[TestMethod]
 		public async Task StartAsync_EmptyItems_SendsNoRequests()
 		{
 			var client = new FakeAiClient();
@@ -445,6 +486,79 @@ namespace Files.App.UnitTests.AI
 
 			Assert.AreEqual(1, client.Batches.Count);
 			Assert.IsFalse(session.IsRunning);
+			Assert.IsNull(file.AiSummaryError);
+			Assert.IsFalse(file.IsAiSummaryPending);
+		}
+
+		[TestMethod]
+		public async Task SummarizeFilesAsync_WhileTranslating_ReturnsWithoutRequest()
+		{
+			var items = CreateFiles(1);
+			var file = CreateFile(@"C:\items\notes.txt", "notes.txt");
+			var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var client = new FakeAiClient();
+			client.Handler = async (_, _, cancellationToken) =>
+			{
+				started.TrySetResult();
+				await Task.Delay(Timeout.Infinite, cancellationToken);
+				return [];
+			};
+			var session = new AiTranslationSession(items, client, new FakeAiTranslationCache(), Language, () => true);
+
+			var run = session.StartAsync();
+			await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.IsTrue(session.IsRunning);
+
+			// The translation run owns the session, so the summaries would be a second request chain.
+			await session.SummarizeFilesAsync(new[] { file });
+
+			Assert.AreEqual(1, client.Batches.Count);
+			Assert.IsNull(file.AiSummary);
+			Assert.IsFalse(file.IsAiSummaryPending);
+
+			session.Stop();
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.AreEqual(1, client.Batches.Count);
+			Assert.IsFalse(session.IsRunning);
+		}
+
+		[TestMethod]
+		public async Task SummarizeFilesAsync_WhenTargetNoLongerCurrent_StopsBeforeTheNextFile()
+		{
+			var files = CreateFiles(2);
+			var isCurrent = true;
+			var client = new FakeAiClient();
+			client.OnCall = () => isCurrent = false;
+			var session = new AiTranslationSession([], client, new FakeAiTranslationCache(), Language, () => isCurrent);
+
+			await session.SummarizeFilesAsync(files);
+
+			Assert.AreEqual(1, client.Batches.Count);
+			Assert.AreEqual("s0", files[0].AiSummary);
+			Assert.IsNull(files[1].AiSummary);
+			Assert.IsFalse(files[1].IsAiSummaryPending);
+		}
+
+		[TestMethod]
+		public async Task SummarizeFilesAsync_StoppedWhileRequestIsInFlight_DoesNotWriteBackTheReply()
+		{
+			var file = CreateFile(@"C:\items\notes.txt", "notes.txt");
+			var client = new FakeAiClient();
+			AiTranslationSession? session = null;
+			client.Handler = (_, _, _) =>
+			{
+				// The list can be replaced while the request is in flight.
+				session!.Stop();
+
+				return Task.FromResult(new AiReplyItem?[] { new AiReplyItem(string.Empty, "摘要") });
+			};
+			session = new AiTranslationSession([], client, new FakeAiTranslationCache(), Language, () => true);
+
+			await session.SummarizeFilesAsync(new[] { file });
+
+			Assert.AreEqual(1, client.Batches.Count);
+			Assert.IsNull(file.AiSummary);
 			Assert.IsNull(file.AiSummaryError);
 			Assert.IsFalse(file.IsAiSummaryPending);
 		}

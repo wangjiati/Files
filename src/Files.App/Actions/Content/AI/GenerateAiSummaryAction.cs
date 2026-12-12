@@ -21,8 +21,12 @@ namespace Files.App.Actions
 		public bool IsExecutable
 			=> settingsService.IsConfigured
 				&& context.PageType is ContentPageTypes.Folder or ContentPageTypes.Library
+				// The results are only visible in the details view, so no other layout may start a run.
+				&& context.PageLayoutType == typeof(DetailsLayoutPage)
 				&& context.SelectedItems.Count > 0
-				&& context.SelectedItems.All(i => i.PrimaryItemAttribute == StorageItemTypes.File);
+				&& context.SelectedItems.All(i => i.PrimaryItemAttribute == StorageItemTypes.File)
+				// One request chain at a time, so a running session would drop this request.
+				&& (context.ShellPage is not { } page || !translationService.IsRunning(page));
 
 		public GenerateAiSummaryAction()
 		{
@@ -32,6 +36,7 @@ namespace Files.App.Actions
 
 			context.PropertyChanged += Context_PropertyChanged;
 			settingsService.PropertyChanged += SettingsService_PropertyChanged;
+			translationService.SessionChanged += TranslationService_SessionChanged;
 		}
 
 		public Task ExecuteAsync(object? parameter = null)
@@ -39,16 +44,27 @@ namespace Files.App.Actions
 			if (!IsExecutable || context.ShellPage is not { } page)
 				return Task.CompletedTask;
 
+			// The summary is written into a column that is hidden until a run shows it.
+			if (context.ShellPage?.SlimContentPage is DetailsLayoutPage detailsPage)
+				detailsPage.SetAiColumnsVisible(true);
+
 			return translationService.GenerateFileSummariesAsync(page, context.SelectedItems);
 		}
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName is nameof(IContentPageContext.PageType) or nameof(IContentPageContext.SelectedItems))
+			if (e.PropertyName is nameof(IContentPageContext.PageType)
+				or nameof(IContentPageContext.PageLayoutType)
+				or nameof(IContentPageContext.SelectedItems))
 				OnPropertyChanged(nameof(IsExecutable));
 		}
 
 		private void SettingsService_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			OnPropertyChanged(nameof(IsExecutable));
+		}
+
+		private void TranslationService_SessionChanged(object? sender, IShellPage page)
 		{
 			OnPropertyChanged(nameof(IsExecutable));
 		}
