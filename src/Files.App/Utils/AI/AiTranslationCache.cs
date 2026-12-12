@@ -71,7 +71,17 @@ namespace Files.App.Utils.AI
 			if (!SystemIO.File.Exists(_filePath))
 				return;
 
-			var json = SystemIO.File.ReadAllText(_filePath);
+			string json;
+			try
+			{
+				json = SystemIO.File.ReadAllText(_filePath);
+			}
+			catch (Exception ex) when (ex is SystemIO.IOException or UnauthorizedAccessException)
+			{
+				// A cache that cannot be read right now must not fail the feature that uses it.
+				return;
+			}
+
 			if (json.Length == 0)
 				return;
 
@@ -90,7 +100,11 @@ namespace Files.App.Utils.AI
 				return;
 
 			foreach (var entry in entries)
-				_cache.Set(entry.Key, entry.Value);
+			{
+				// A null value would read back as a miss and be written back as null.
+				if (entry.Value is not null)
+					_cache.Set(entry.Key, entry.Value);
+			}
 		}
 
 		private void Save()

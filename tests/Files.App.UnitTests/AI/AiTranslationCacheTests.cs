@@ -42,6 +42,60 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
+		public void Constructor_EmptyFile_StartsEmpty()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			File.WriteAllText(path, string.Empty);
+
+			var cache = new AiTranslationCache(path);
+
+			Assert.AreEqual(0, cache.Count);
+			Assert.IsNull(cache.Get("missing"));
+		}
+
+		[TestMethod]
+		public void Constructor_UnreadableFile_StartsEmpty()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			File.WriteAllText(path, """{"a":"1"}""");
+			using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+			var cache = new AiTranslationCache(path);
+
+			Assert.AreEqual(0, cache.Count);
+			Assert.IsNull(cache.Get("a"));
+		}
+
+		[TestMethod]
+		public void Constructor_NullJson_StartsEmptyWithoutBackup()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			File.WriteAllText(path, "null");
+
+			var cache = new AiTranslationCache(path);
+
+			Assert.AreEqual(0, cache.Count);
+			Assert.IsNull(cache.Get("missing"));
+			Assert.AreEqual(0, Directory.GetFiles(directory.Path, $"{FileName}.corrupt-*").Length);
+		}
+
+		[TestMethod]
+		public void Constructor_NullValue_IsNotCached()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			File.WriteAllText(path, """{"k": null}""");
+
+			var cache = new AiTranslationCache(path);
+
+			Assert.AreEqual(0, cache.Count);
+			Assert.IsNull(cache.Get("k"));
+		}
+
+		[TestMethod]
 		public void SetThenGet_ReturnsValueAndTranslationKeyFormat()
 		{
 			using var directory = new TemporaryDirectory();

@@ -17,6 +17,7 @@ namespace Files.App.Data.Contracts
 
 		/// <summary>
 		/// Writes the cached entries to disk.
+		/// The write runs synchronously on the calling thread, so callers must not rely on awaiting it to avoid blocking the UI thread.
 		/// </summary>
 		Task SaveAsync(CancellationToken cancellationToken = default);
 
