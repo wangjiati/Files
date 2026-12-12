@@ -91,7 +91,7 @@ namespace Files.App.Helpers
 		}
 
 		/// <summary>
-		/// Copies the current entries without changing their recency.
+		/// Returns a read-only snapshot of the current entries: the cache and its recency order are not changed.
 		/// </summary>
 		public Dictionary<TKey, TValue> ToDictionary()
 		{

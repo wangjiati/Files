@@ -56,6 +56,17 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
+		public void SummaryKey_UsesPathLanguageAndModifiedTicks()
+		{
+			var modified = new DateTimeOffset(2024, 11, 2, 10, 12, 0, TimeSpan.Zero);
+			var key = AiTranslationCache.SummaryKey(@"C:\a\docs", "zh-CN", modified);
+
+			Assert.AreEqual(@"sum|C:\a\docs|zh-CN|638661391200000000", key);
+			Assert.AreNotEqual(key, AiTranslationCache.SummaryKey(@"C:\a\docs", "en-US", modified));
+			Assert.AreNotEqual(key, AiTranslationCache.SummaryKey(@"C:\a\docs", "zh-CN", modified.AddTicks(1)));
+		}
+
+		[TestMethod]
 		public async Task SaveAsync_NewInstance_LoadsSavedEntries()
 		{
 			using var directory = new TemporaryDirectory();
