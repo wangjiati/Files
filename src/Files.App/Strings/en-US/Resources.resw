@@ -6137,4 +6137,13 @@
   <data name="MindMapExportSvgDescription" xml:space="preserve">
     <value>Export the whole mind map as an SVG picture</value>
   </data>
+  <data name="AiTranslatedNameColumn" xml:space="preserve">
+    <value>Translated name</value>
+  </data>
+  <data name="AiSummaryColumn" xml:space="preserve">
+    <value>AI summary</value>
+  </data>
+  <data name="AiSummaryPending" xml:space="preserve">
+    <value>Generating summary…</value>
+  </data>
 </root>

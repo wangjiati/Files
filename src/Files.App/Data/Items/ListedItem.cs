@@ -492,6 +492,41 @@ namespace Files.App.Utils
 			set => SetProperty(ref contextualProperty, value);
 		}
 
+		private string? translatedName;
+		public string? TranslatedName
+		{
+			get => translatedName;
+			set => SetProperty(ref translatedName, value);
+		}
+
+		private string? translatedNameError;
+		public string? TranslatedNameError
+		{
+			get => translatedNameError;
+			set => SetProperty(ref translatedNameError, value);
+		}
+
+		private string? aiSummary;
+		public string? AiSummary
+		{
+			get => aiSummary;
+			set => SetProperty(ref aiSummary, value);
+		}
+
+		private string? aiSummaryError;
+		public string? AiSummaryError
+		{
+			get => aiSummaryError;
+			set => SetProperty(ref aiSummaryError, value);
+		}
+
+		private bool isAiSummaryPending;
+		public bool IsAiSummaryPending
+		{
+			get => isAiSummaryPending;
+			set => SetProperty(ref isAiSummaryPending, value);
+		}
+
 		/// <summary>
 		/// Initializes a new instance of the <see cref="ListedItem" /> class.
 		/// </summary>

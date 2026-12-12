@@ -1152,6 +1152,12 @@ namespace Files.App.Views.Layouts
 				column.Hide();
 		}
 
+		public void SetAiColumnsVisible(bool visible)
+		{
+			ColumnsViewModel.GetColumn(DetailsLayoutColumnIds.AiTranslatedName).UserCollapsed = !visible;
+			ColumnsViewModel.GetColumn(DetailsLayoutColumnIds.AiSummary).UserCollapsed = !visible;
+		}
+
 		private void ShellViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
 			if (e.PropertyName is not (nameof(ShellViewModel.DirectoryFilter) or nameof(ShellViewModel.IsRecursiveFilterActive)))
