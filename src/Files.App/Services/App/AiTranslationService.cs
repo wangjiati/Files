@@ -73,8 +73,16 @@ namespace Files.App.Services
 		{
 			var weakPage = new WeakReference<IShellPage>(page);
 
-			if (!_sessions.TryGetValue(page, out var pageSession))
+			// A run that is still in progress keeps its session; one that ended still points at the folder it started in.
+			if (!_sessions.TryGetValue(page, out var pageSession) || !pageSession.Session.IsRunning)
 			{
+				if (pageSession is not null)
+				{
+					pageSession.Session.Stop();
+					pageSession.Detach();
+					_sessions.Remove(page);
+				}
+
 				pageSession = CreateSession(page, weakPage);
 				_sessions.AddOrUpdate(page, pageSession);
 			}
