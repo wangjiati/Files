@@ -12,6 +12,7 @@ namespace Files.App.Data.Enums
 		ActionsPage,
 		TagsPage,
 		DevToolsPage,
+		AiPage,
 		AdvancedPage,
 		AboutPage,
 	}

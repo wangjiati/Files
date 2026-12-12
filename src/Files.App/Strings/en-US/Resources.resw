@@ -6152,4 +6152,61 @@
   <data name="AiRequestFailed" xml:space="preserve">
     <value>The AI request failed</value>
   </data>
+  <data name="Ai" xml:space="preserve">
+    <value>AI</value>
+  </data>
+  <data name="SettingsAiApiType" xml:space="preserve">
+    <value>API type</value>
+  </data>
+  <data name="SettingsAiApiTypeDescription" xml:space="preserve">
+    <value>OpenAI-compatible covers cloud services and local model servers such as Ollama, LM Studio and llama.cpp</value>
+  </data>
+  <data name="SettingsAiApiTypeOpenAi" xml:space="preserve">
+    <value>OpenAI compatible</value>
+  </data>
+  <data name="SettingsAiApiTypeAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
+  <data name="SettingsAiEndpointUrl" xml:space="preserve">
+    <value>Endpoint URL</value>
+  </data>
+  <data name="SettingsAiEndpointUrlDescription" xml:space="preserve">
+    <value>Base address; the request path is appended for the selected API type</value>
+  </data>
+  <data name="SettingsAiApiKey" xml:space="preserve">
+    <value>API key</value>
+  </data>
+  <data name="SettingsAiApiKeyDescription" xml:space="preserve">
+    <value>Stored in Windows Credential Manager; never written to the settings file. Leave empty for local model servers.</value>
+  </data>
+  <data name="SettingsAiApiKeyNotPersisted" xml:space="preserve">
+    <value>Portable build: the key is kept in memory for this session only and must be entered again next launch.</value>
+  </data>
+  <data name="SettingsAiModelName" xml:space="preserve">
+    <value>Model name</value>
+  </data>
+  <data name="SettingsAiTargetLanguage" xml:space="preserve">
+    <value>Target language</value>
+  </data>
+  <data name="SettingsAiTargetLanguageFollow" xml:space="preserve">
+    <value>Follow app language</value>
+  </data>
+  <data name="SettingsAiTestConnection" xml:space="preserve">
+    <value>Test connection</value>
+  </data>
+  <data name="SettingsAiTestSucceeded" xml:space="preserve">
+    <value>Connection succeeded</value>
+  </data>
+  <data name="SettingsAiTestFailed" xml:space="preserve">
+    <value>Connection failed</value>
+  </data>
+  <data name="SettingsAiClearCache" xml:space="preserve">
+    <value>Clear translation cache</value>
+  </data>
+  <data name="SettingsAiClearCacheDescription" xml:space="preserve">
+    <value>Cached translations and summaries are keyed by path, name and target language</value>
+  </data>
+  <data name="SettingsAiPrivacyNote" xml:space="preserve">
+    <value>Item names, and the beginning of text files you explicitly summarize, are sent to the endpoint above. Nothing is sent until you start a translation or generate a summary.</value>
+  </data>
 </root>
