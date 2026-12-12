@@ -1,0 +1,220 @@
+// Copyright (c) Files Community
+// Licensed under the MIT License.
+
+using System.Globalization;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+
+namespace Files.App.Utils.AI
+{
+	internal sealed record AiChatRequest(string Model, AiChatMessage[] Messages, double Temperature, int MaxTokens);
+
+	internal sealed record AiAnthropicRequest(string Model, string System, AiChatMessage[] Messages, int MaxTokens, double Temperature);
+
+	[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+	[JsonSerializable(typeof(AiChatRequest))]
+	[JsonSerializable(typeof(AiAnthropicRequest))]
+	[JsonSerializable(typeof(AiChatMessage))]
+	[JsonSerializable(typeof(AiPromptItem[]))]
+	internal sealed partial class AiJsonContext : JsonSerializerContext
+	{
+	}
+
+	internal sealed class AiClientException(string message) : Exception(message)
+	{
+	}
+
+	internal sealed class AiClient : IAiClient
+	{
+		private const int MaxAttempts = 2;
+		private const int MaxTokens = 4096;
+		private const double Temperature = 0;
+		private const string AnthropicVersion = "2023-06-01";
+
+		private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(500);
+
+		private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromSeconds(60) };
+
+		private readonly IAiSettingsService _settings;
+		private readonly IAiApiKeyStore _keyStore;
+		private readonly HttpClient _httpClient;
+
+		public AiClient(IAiSettingsService settings, IAiApiKeyStore keyStore)
+			: this(settings, keyStore, SharedHttpClient)
+		{
+		}
+
+		internal AiClient(IAiSettingsService settings, IAiApiKeyStore keyStore, HttpClient httpClient)
+		{
+			_settings = settings;
+			_keyStore = keyStore;
+			_httpClient = httpClient;
+		}
+
+		/// <inheritdoc/>
+		public async Task<IReadOnlyList<AiReplyItem?>> CompleteAsync(AiPromptKind kind, IReadOnlyList<AiPromptItem> items, CancellationToken cancellationToken)
+		{
+			if (!_settings.IsConfigured)
+				throw new AiClientException("The AI endpoint URL and the model name must be set.");
+
+			AiApiType apiType = _settings.ApiType;
+			string requestUri = BuildRequestUri(apiType, _settings.EndpointUrl);
+			IReadOnlyList<AiChatMessage> messages = AiPrompts.BuildMessages(kind, GetLanguageName(), items);
+			string body = apiType is AiApiType.AnthropicMessages
+				? BuildAnthropicBody(messages)
+				: BuildOpenAiBody(messages);
+
+			string response = await SendAsync(apiType, requestUri, body, _keyStore.GetApiKey(), cancellationToken);
+
+			if (!AiReplyParser.TryParseBatchReply(ExtractReply(apiType, response), items.Count, out var result))
+				throw new AiClientException("The AI reply could not be parsed.");
+
+			return result;
+		}
+
+		private static string BuildRequestUri(AiApiType type, string baseUrl)
+		{
+			if (string.IsNullOrWhiteSpace(baseUrl))
+				throw new AiClientException("The AI endpoint URL is not set.");
+
+			string path = type is AiApiType.AnthropicMessages ? "/v1/messages" : "/chat/completions";
+			string url = baseUrl.TrimEnd('/');
+
+			return url.EndsWith(path, StringComparison.OrdinalIgnoreCase) ? url : url + path;
+		}
+
+		private static string ExtractReply(AiApiType type, string response)
+		{
+			try
+			{
+				using var document = JsonDocument.Parse(response);
+				var root = document.RootElement;
+
+				if (type is AiApiType.AnthropicMessages)
+				{
+					if (root.TryGetProperty("content", out var blocks) && blocks.ValueKind is JsonValueKind.Array)
+					{
+						foreach (var block in blocks.EnumerateArray())
+						{
+							if (block.ValueKind is not JsonValueKind.Object)
+								continue;
+
+							if (block.TryGetProperty("type", out var blockType) && blockType.ValueKind is JsonValueKind.String && blockType.GetString() is "text"
+								&& block.TryGetProperty("text", out var text) && text.ValueKind is JsonValueKind.String)
+							{
+								return text.GetString()!;
+							}
+						}
+					}
+				}
+				else if (root.TryGetProperty("choices", out var choices) && choices.ValueKind is JsonValueKind.Array && choices.GetArrayLength() > 0)
+				{
+					var choice = choices[0];
+
+					if (choice.ValueKind is JsonValueKind.Object
+						&& choice.TryGetProperty("message", out var message) && message.ValueKind is JsonValueKind.Object
+						&& message.TryGetProperty("content", out var content) && content.ValueKind is JsonValueKind.String)
+					{
+						return content.GetString()!;
+					}
+				}
+			}
+			catch (JsonException)
+			{
+				throw new AiClientException("The AI response could not be read.");
+			}
+
+			throw new AiClientException("The AI response did not contain a reply.");
+		}
+
+		private static bool IsRetryable(HttpStatusCode statusCode)
+			=> (int)statusCode >= 500 || statusCode is HttpStatusCode.TooManyRequests;
+
+		private string GetLanguageName()
+		{
+			string code = _settings.ResolveTargetLanguage();
+
+			try
+			{
+				return CultureInfo.GetCultureInfo(code).EnglishName;
+			}
+			catch (CultureNotFoundException)
+			{
+				return code;
+			}
+		}
+
+		private string BuildOpenAiBody(IReadOnlyList<AiChatMessage> messages)
+		{
+			var request = new AiChatRequest(_settings.ModelName, [.. messages], Temperature, MaxTokens);
+
+			return JsonSerializer.Serialize(request, AiJsonContext.Default.AiChatRequest);
+		}
+
+		private string BuildAnthropicBody(IReadOnlyList<AiChatMessage> messages)
+		{
+			string system = messages.FirstOrDefault(message => message.Role is "system")?.Content ?? string.Empty;
+			var request = new AiAnthropicRequest(_settings.ModelName, system, [.. messages.Where(message => message.Role is not "system")], MaxTokens, Temperature);
+
+			return JsonSerializer.Serialize(request, AiJsonContext.Default.AiAnthropicRequest);
+		}
+
+		private HttpRequestMessage CreateRequest(AiApiType type, string requestUri, string body, string apiKey)
+		{
+			var request = new HttpRequestMessage(HttpMethod.Post, requestUri)
+			{
+				Content = new StringContent(body, Encoding.UTF8, "application/json"),
+			};
+
+			if (type is AiApiType.AnthropicMessages)
+			{
+				if (!string.IsNullOrEmpty(apiKey))
+					request.Headers.Add("x-api-key", apiKey);
+
+				request.Headers.Add("anthropic-version", AnthropicVersion);
+			}
+			else if (!string.IsNullOrEmpty(apiKey))
+			{
+				request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+			}
+
+			return request;
+		}
+
+		private async Task<string> SendAsync(AiApiType type, string requestUri, string body, string apiKey, CancellationToken cancellationToken)
+		{
+			for (int attempt = 1; ; attempt++)
+			{
+				cancellationToken.ThrowIfCancellationRequested();
+
+				try
+				{
+					using var request = CreateRequest(type, requestUri, body, apiKey);
+					using var response = await _httpClient.SendAsync(request, cancellationToken);
+
+					if (response.IsSuccessStatusCode)
+						return await response.Content.ReadAsStringAsync(cancellationToken);
+
+					if (attempt < MaxAttempts && IsRetryable(response.StatusCode))
+					{
+						await Task.Delay(RetryDelay, cancellationToken);
+						continue;
+					}
+
+					throw new AiClientException($"The AI request failed with status code {(int)response.StatusCode}.");
+				}
+				catch (HttpRequestException) when (attempt < MaxAttempts)
+				{
+					await Task.Delay(RetryDelay, cancellationToken);
+				}
+				// A cancellation that the caller did not request is an HTTP timeout.
+				catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < MaxAttempts)
+				{
+					await Task.Delay(RetryDelay, cancellationToken);
+				}
+			}
+		}
+	}
+}
