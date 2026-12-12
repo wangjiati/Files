@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Files — AI 名称翻译与摘要 · 1:1 交互原型</title>
+<style>
+/* ============ WinUI 3 / Fluent 2 主题令牌（与 Files 实际视觉对齐） ============ */
+:root{
+  --font:"Segoe UI Variable Text","Segoe UI Variable Display","Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+  --icon-font:"Segoe Fluent Icons","Segoe MDL2 Assets";
+  --layer0:#f3f3f3;--layer1:#ffffff;--flyout:#fcfcfc;
+  --stroke:#e5e5e5;--divider:#ebebeb;
+  --ctrl:#fdfdfd;--ctrl-stroke:#c9c9c9;--ctrl-stroke-outer:#dcdcdc;
+  --hover:#f0f0f0;--pressed:#e9e9e9;--subtle:#eeeeee;--toggle-checked:#ececec;
+  --chip-bg:#ececec;--chip-hover:#e2e2e2;
+  --text:#1b1b1b;--text-2:#5d5d5d;--text-3:#8a8a8a;
+  --accent:#0067c0;--accent-hover:#1975c5;--accent-pressed:#005ba1;
+  --accent-text:#0067c0;--on-accent:#ffffff;
+  --danger:#c42b1c;
+  --sel-fill:#f0f6fb;--sel-stroke:#cfe4f7;
+  --shadow:0 8px 16px rgba(0,0,0,.14),0 2px 4px rgba(0,0,0,.10);
+  --scrollbar:#c4c4c4;
+  --folder:#d9a021;
+}
+[data-theme=dark]{
+  --layer0:#202020;--layer1:#2b2b2b;--flyout:#2d2d2d;
+  --stroke:#383838;--divider:#2e2e2e;
+  --ctrl:#333333;--ctrl-stroke:#3f3f3f;--ctrl-stroke-outer:#4a4a4a;
+  --hover:#363636;--pressed:#3f3f3f;--subtle:#323232;--toggle-checked:#3a3a3a;
+  --chip-bg:#3a3a3a;--chip-hover:#454545;
+  --text:#ffffff;--text-2:#cfcfcf;--text-3:#9e9e9e;
+  --accent:#0078d4;--accent-hover:#1a86d9;--accent-pressed:#006cbe;
+  --accent-text:#4cc2ff;--on-accent:#ffffff;
+  --danger:#ff99a4;
+  --sel-fill:#2c3a4d;--sel-stroke:#3d5a7a;
+  --shadow:0 8px 16px rgba(0,0,0,.26),0 2px 4px rgba(0,0,0,.20);
+  --scrollbar:#5f5f5f;
+  --folder:#f2c14e;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--font);font-size:14px;color:var(--text);background:var(--layer0);overflow:hidden;user-select:none}
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-thumb{background:var(--scrollbar);border:3.5px solid transparent;background-clip:content-box;border-radius:6px}
+::-webkit-scrollbar-thumb:hover{border:2.5px solid transparent}
+::-webkit-scrollbar-corner{background:transparent}
+.icon{font-family:var(--icon-font);font-weight:400;font-style:normal;line-height:1;display:inline-block}
+kbd{font-family:var(--font);font-size:11px;border:1px solid var(--ctrl-stroke);border-bottom-width:2px;border-radius:4px;
+  padding:1px 5px;background:var(--layer1);color:var(--text-2)}
+
+/* ============ 应用外框 ============ */
+.app{display:flex;flex-direction:column;height:100vh;min-width:1180px;position:relative}
+
+/* 标题栏 / 标签页（Files：标签页位于标题栏） */
+.tabbar{display:flex;align-items:flex-end;height:40px;padding-left:8px;flex:none}
+.tab{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;margin-top:6px;
+  border-radius:7px 7px 0 0;min-width:180px;max-width:220px;color:var(--text-2);cursor:default}
+.tab.active{background:var(--layer1);color:var(--text);box-shadow:0 -1px 0 var(--stroke),1px 0 0 var(--stroke),-1px 0 0 var(--stroke)}
+.tab .t-ic{width:16px;text-align:center;font-size:15px}
+.tab .t-t{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
+.tab .t-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none;display:none}
+.tab.busy .t-dot{display:block}
+.tab .t-x{width:24px;height:24px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--text-2)}
+.tab .t-x:hover{background:var(--hover)}
+.tab-plus{width:32px;height:32px;margin:6px 4px 0;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--text-2);cursor:default;font-size:11px}
+.tabbar .spacer{flex:1}
+.tab-tool{width:36px;height:32px;margin:6px 4px 0;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--text-2);cursor:pointer;font-size:14px}
+.tab-tool:hover{background:var(--hover)}
+.caption-btns{display:flex;height:40px;margin-left:8px}
+.caption-btns span{width:46px;display:flex;align-items:center;justify-content:center;color:var(--text-2);font-size:10px}
+.caption-btns span:hover{background:var(--hover)}
+
+/* 工具栏 */
+.toolbar{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;flex:none;background:var(--layer1)}
+.tbtn{min-width:36px;height:36px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;
+  color:var(--text-2);cursor:default;position:relative;font-size:16px}
+.tbtn:hover{background:var(--hover)}
+.tbtn:active{background:var(--pressed)}
+.tbtn.on{background:var(--toggle-checked);color:var(--text)}
+.tbtn.dim{opacity:.4;pointer-events:none}
+.tsep{width:1px;height:22px;background:var(--divider);margin:0 2px;flex:none}
+.addr{flex:1;display:flex;align-items:center;height:34px;border:1px solid var(--ctrl-stroke-outer);border-bottom-color:var(--ctrl-stroke);
+  border-radius:4px;background:var(--ctrl);padding:0 4px;min-width:180px}
+.addr:hover{background:var(--layer1)}
+.addr .crumb{display:flex;align-items:center;padding:0 8px;height:28px;border-radius:4px;color:var(--text-2);font-size:13px;cursor:default}
+.addr .crumb:hover{background:var(--hover)}
+.addr .crumb.last{color:var(--text);font-weight:600}
+.addr .chev{font-size:8px;color:var(--text-3)}
+.addr .a-sp{flex:1}
+.addr .a-act{width:28px;height:28px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--text-2);font-size:13px;cursor:pointer}
+.addr .a-act:hover{background:var(--hover)}
+.cmds{display:flex;align-items:center;gap:2px;flex:none}
+.searchbox{width:200px;height:34px;border:1px solid var(--ctrl-stroke-outer);border-bottom-color:var(--ctrl-stroke);
+  border-radius:4px;background:var(--ctrl);display:flex;align-items:center;padding:0 4px 0 10px;gap:8px;color:var(--text-3);margin-left:4px}
+.searchbox input{flex:1;border:0;outline:0;background:transparent;color:var(--text);font-family:var(--font);font-size:13px}
+.searchbox input::placeholder{color:var(--text-3)}
+
+/* ============ ① 翻译开关按钮（Toolbar.xaml 的 AppBarToggleButton，LabelPosition=Collapsed） ============ */
+.tbtn.ai{min-width:40px}
+.tr-ic{position:relative;width:18px;height:18px;display:block;flex:none}
+.tr-ic .a{position:absolute;left:0;top:-1px;font-size:12px;font-weight:600;font-family:var(--font);line-height:1}
+.tr-ic .z{position:absolute;right:0;bottom:-2px;font-size:11px;font-family:var(--font);line-height:1}
+.tr-ic .sq{position:absolute;left:4px;top:4px;width:10px;height:10px;border-radius:2px;background:currentColor;display:none}
+.tbtn.ai.running{background:var(--toggle-checked);color:var(--accent-text)}
+.tbtn.ai.running .a,.tbtn.ai.running .z{display:none}
+.tbtn.ai.running .sq{display:block}
+.tbtn.ai .ai-prog{position:absolute;left:6px;right:6px;bottom:3px;height:2px;border-radius:1px;background:var(--divider);overflow:hidden;display:none}
+.tbtn.ai.running .ai-prog{display:block}
+.tbtn.ai .ai-prog i{display:block;height:100%;background:var(--accent);width:0}
+
+/* ============ 内容区 ============ */
+.content{flex:1;overflow:auto;position:relative;background:var(--layer0);min-height:0}
+.pagebar{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12px;color:var(--text-2);
+  border-bottom:1px solid var(--divider);background:var(--layer1);position:sticky;top:0;z-index:6}
+.pagebar .pb-ic{font-size:13px;color:var(--text-3)}
+
+/* 详细信息视图：固定列布局，名称列取剩余宽度，长名省略号生效 */
+.dgrid{width:100%;border-collapse:collapse;table-layout:fixed}
+.dgrid th{position:sticky;top:0;z-index:5;background:var(--layer0);text-align:left;font-weight:400;color:var(--text-2);
+  height:36px;padding:0 10px 0 12px;border-bottom:1px solid var(--divider);white-space:nowrap;font-size:13px}
+.dgrid thead tr.offset th{top:33px}
+.dgrid th.sortable{cursor:default}
+.dgrid th.sortable:hover{background:var(--subtle)}
+.dgrid th .h-in{display:flex;align-items:center;gap:4px}
+.sort-arr{font-size:9px;color:var(--text-3);width:12px;flex:none}
+.dgrid th.ai-col{color:var(--text);animation:colin .9s ease-out}
+@keyframes colin{from{background:var(--sel-fill)}to{background:var(--layer0)}}
+.dgrid td{height:37px;padding:0 10px 0 12px;white-space:nowrap;color:var(--text);font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.dgrid td.sec{color:var(--text-2)}
+.dgrid tr{cursor:default}
+.dgrid tbody tr:hover td{background:var(--subtle)}
+.dgrid tbody tr.sel td{background:var(--sel-fill);border-bottom-color:var(--sel-stroke)}
+.cell-name{display:flex;align-items:center;gap:10px}
+.cell-name .ic{font-size:16px;width:18px;text-align:center;color:var(--text-2);flex:none}
+.cell-name .ic.d{color:var(--folder)}
+.cell-name .nm{overflow:hidden;text-overflow:ellipsis}
+.dgrid td.ai{color:var(--text)}
+.dgrid td.ai.pending{color:var(--text-3)}
+.dgrid td.ai.fresh{animation:fresh 1.3s ease-out}
+@keyframes fresh{from{background:var(--sel-fill)}to{background:transparent}}
+
+/* ============ 状态栏 ============ */
+.statusbar{height:32px;border-top:1px solid var(--divider);display:flex;align-items:center;padding:0 12px;
+  gap:16px;font-size:12px;color:var(--text-2);flex:none;background:var(--layer0)}
+.statusbar .s-sp{flex:1}
+.statusbar .s-stat{color:var(--text-3)}
+.statusbar .s-stat b{color:var(--text-2);font-weight:600}
+.sbtn{height:24px;border-radius:4px;padding:0 8px;display:inline-flex;align-items:center;color:var(--text-2);cursor:default;gap:6px}
+.sbtn:hover{background:var(--hover)}
+
+/* ============ Flyout / 菜单 ============ */
+.flyout{position:fixed;z-index:1000;background:var(--flyout);border:1px solid var(--stroke);border-radius:8px;
+  box-shadow:var(--shadow);animation:flyin .12s ease-out}
+@keyframes flyin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.menu{padding:4px;min-width:200px;max-height:420px;overflow-y:auto}
+.mitem{height:34px;border-radius:5px;padding:0 10px;display:flex;align-items:center;gap:10px;font-size:13px;cursor:default;color:var(--text)}
+.mitem:hover{background:var(--hover)}
+.mitem .mi-ic{width:16px;text-align:center;font-size:14px;color:var(--text-2)}
+.mitem .mi-sp{flex:1}
+.mitem .mi-cnt{font-size:11px;color:var(--text-3)}
+.mitem.dis{opacity:.4;pointer-events:none}
+.msep{height:1px;background:var(--divider);margin:4px 6px}
+
+/* ============ 设置页（AI） ============ */
+.settings{position:absolute;inset:0;background:var(--layer0);display:none;z-index:40}
+.settings.show{display:flex}
+.set-nav{width:228px;flex:none;border-right:1px solid var(--divider);padding:14px 8px;background:var(--layer0)}
+.set-nav .sn-h{font-size:20px;font-weight:600;padding:4px 10px 12px}
+.set-item{height:36px;border-radius:4px;padding:0 10px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-2);cursor:default}
+.set-item:hover{background:var(--hover)}
+.set-item.on{background:var(--subtle);color:var(--text);font-weight:600}
+.set-item .si-ic{width:16px;text-align:center;font-size:14px}
+.set-body{flex:1;padding:26px 34px;overflow:auto;background:var(--layer1)}
+.set-body h2{font-size:26px;font-weight:600;margin-bottom:6px}
+.set-body .sb-sub{color:var(--text-2);font-size:13px;margin-bottom:22px;line-height:1.6}
+.scard{display:flex;align-items:center;gap:14px;padding:14px 16px;background:var(--layer1);border:1px solid var(--stroke);
+  border-radius:6px;margin-bottom:8px}
+.scard .sc-ic{width:22px;text-align:center;font-size:18px;color:var(--text-2);flex:none}
+.scard .sc-tx{flex:1;min-width:0}
+.scard .sc-h{font-size:14px}
+.scard .sc-d{font-size:12px;color:var(--text-2);margin-top:3px;line-height:1.55}
+.scard .sc-c{margin-left:auto;flex:none;display:flex;align-items:center;gap:8px}
+.inp,select.inp{height:32px;border:1px solid var(--ctrl-stroke-outer);border-bottom-color:var(--ctrl-stroke);border-radius:4px;
+  background:var(--ctrl);padding:0 10px;color:var(--text);font-family:var(--font);font-size:13px;outline:0;min-width:320px}
+.inp:focus{border-color:var(--accent)}
+.btn{height:32px;padding:0 14px;border:1px solid var(--ctrl-stroke-outer);border-bottom-color:var(--ctrl-stroke);border-radius:4px;
+  background:var(--ctrl);color:var(--text);font-family:var(--font);font-size:13px;cursor:default}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{background:var(--accent-hover)}
+.note{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border:1px solid var(--stroke);border-radius:6px;
+  background:var(--layer0);font-size:12px;color:var(--text-2);line-height:1.6;margin:6px 0 16px}
+.note .n-ic{font-size:14px;color:var(--accent-text);flex:none;margin-top:1px}
+.note.warn .n-ic{color:var(--danger)}
+.test-out{font-size:12px;color:var(--text-2)}
+.test-out.ok{color:var(--accent-text)}
+.test-out.bad{color:var(--danger)}
+
+/* ============ 设计说明 / 调试面板 ============ */
+.side{position:fixed;top:44px;right:12px;bottom:44px;width:400px;background:var(--flyout);border:1px solid var(--stroke);
+  border-radius:8px;box-shadow:var(--shadow);z-index:900;display:none;flex-direction:column;overflow:hidden}
+.side.show{display:flex}
+.side-head{padding:14px 16px 10px;border-bottom:1px solid var(--divider);flex:none}
+.side-head h2{font-size:15px;font-weight:600}
+.side-head p{font-size:12px;color:var(--text-2);margin-top:4px;line-height:1.55}
+.side-body{flex:1;overflow:auto;padding:12px 16px 18px}
+.side-sec{margin-bottom:18px}
+.side-sec h3{font-size:12px;font-weight:600;color:var(--text);margin-bottom:8px;letter-spacing:.02em}
+.side-sec p{font-size:12px;color:var(--text-2);line-height:1.7;margin-bottom:6px}
+.side-sec p b{color:var(--text);font-weight:600}
+.side-sec .dm{color:var(--text-3)}
+.ctl-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;color:var(--text-2)}
+.ctl-row .cr-l{width:86px;flex:none}
+.seg{display:inline-flex;background:var(--subtle);border-radius:14px;padding:2px;gap:2px}
+.seg .sg{height:24px;padding:0 10px;border-radius:12px;display:inline-flex;align-items:center;font-size:12px;color:var(--text-2);cursor:default;white-space:nowrap}
+.seg .sg:hover{color:var(--text)}
+.seg .sg.on{background:var(--layer1);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stat{border:1px solid var(--stroke);border-radius:6px;padding:8px 6px;text-align:center;background:var(--layer1)}
+.stat .sv{font-size:16px;font-weight:600}
+.stat .sl{font-size:11px;color:var(--text-3);margin-top:2px}
+.log{font-family:Consolas,"Cascadia Mono",monospace;font-size:11px;line-height:1.65;color:var(--text-2);
+  border:1px solid var(--stroke);border-radius:6px;background:var(--layer1);padding:8px 10px;max-height:240px;overflow:auto}
+.log div{white-space:pre-wrap;word-break:break-all}
+.log .t{color:var(--text-3)}
+.log .req{color:var(--accent-text)}
+.log .ok{color:var(--text)}
+.log .fail{color:var(--danger)}
+.log .cancel{color:var(--text-3)}
+.log .cache{color:var(--text-2)}
+
+/* ============ 首次提示 ============ */
+.toast{position:fixed;left:50%;bottom:52px;transform:translateX(-50%);z-index:950;background:var(--flyout);
+  border:1px solid var(--stroke);border-radius:8px;box-shadow:var(--shadow);padding:10px 14px;font-size:12px;
+  color:var(--text-2);display:flex;align-items:center;gap:10px;max-width:760px;line-height:1.6}
+.toast b{color:var(--text);font-weight:600}
+.toast .x{color:var(--text-3);cursor:pointer;font-size:11px}
+</style>
+</head>
+<body data-theme="light">
+<div class="app" id="app">
+
+  <!-- 标题栏 / 标签页 -->
+  <div class="tabbar">
+    <div class="tab active" data-tab="A"><span class="t-ic icon">&#xE8B7;</span><span class="t-t">项目资料</span><span class="t-dot" title="该标签页正在翻译"></span><span class="t-x icon">&#xE711;</span></div>
+    <div class="tab" data-tab="B"><span class="t-ic icon">&#xE8B7;</span><span class="t-t">下载</span><span class="t-dot" title="该标签页正在翻译"></span><span class="t-x icon">&#xE711;</span></div>
+    <div class="tab-plus icon" title="新建标签页">&#xE710;</div>
+    <div class="spacer"></div>
+    <div class="tab-tool icon" id="btnSettings" title="设置">&#xE713;</div>
+    <div class="tab-tool icon" id="themeBtn" title="切换浅色/深色主题">&#xE706;</div>
+    <div class="caption-btns"><span class="icon">&#xE921;</span><span class="icon">&#xE922;</span><span class="icon">&#xE8BB;</span></div>
+  </div>
+
+  <!-- 工具栏 -->
+  <div class="toolbar">
+    <div class="tbtn icon dim" id="btnBack" title="返回 (Alt+←)">&#xE72B;</div>
+    <div class="tbtn icon dim" id="btnFwd" title="前进 (Alt+→)">&#xE72A;</div>
+    <div class="tbtn icon" id="btnUp" title="上移 (Alt+↑)">&#xE74A;</div>
+    <div class="addr" id="addr"></div>
+    <div class="cmds">
+      <div class="tbtn icon" title="新建">&#xE710;</div>
+      <div class="tsep"></div>
+      <div class="tbtn icon" title="剪切">&#xE8C6;</div>
+      <div class="tbtn icon" title="复制">&#xE8C8;</div>
+      <div class="tbtn icon" title="粘贴">&#xE77F;</div>
+      <div class="tsep"></div>
+      <div class="tbtn icon" title="重命名">&#xE8AC;</div>
+      <div class="tbtn icon" title="共享">&#xE72D;</div>
+      <div class="tbtn icon" title="删除">&#xE74D;</div>
+      <div class="tsep"></div>
+      <div class="tbtn icon" title="排序方式">&#xE8CB;</div>
+      <div class="tbtn icon" title="分组依据">&#xE8D0;</div>
+      <!-- ① AI 翻译开关：默认项登记在 ToolbarDefaultsTemplate.DefaultItemsByContext[AlwaysVisible] -->
+      <div class="tbtn ai" id="btnAi" title="">
+        <span class="tr-ic"><span class="a">A</span><span class="z">文</span><span class="sq"></span></span>
+        <span class="ai-prog"><i id="aiProg"></i></span>
+      </div>
+      <div class="tbtn icon" title="SQL 查询">&#xEC7A;</div>
+      <div class="tbtn icon" title="查看">&#xE8A5;</div>
+      <div class="tbtn icon" title="更多">&#xE712;</div>
+      <div class="searchbox"><span class="icon">&#xE721;</span><input placeholder="搜索" spellcheck="false"></div>
+    </div>
+  </div>
+
+  <!-- 内容区 -->
+  <div class="content" id="content">
+    <div id="gridWrap"></div>
+    <div class="settings" id="settings"></div>
+  </div>
+
+  <!-- 状态栏 -->
+  <div class="statusbar">
+    <span id="stSel">项目资料</span>
+    <span class="s-sp"></span>
+    <span class="s-stat" id="stStat"></span>
+    <span id="stCount">0 个项目</span>
+    <div class="sbtn" id="sideBtn"><span class="icon">&#xE90A;</span>设计说明 · 调试</div>
+  </div>
+</div>
+
+<!-- 设计说明 / 调试面板 -->
+<div class="side" id="side">
+  <div class="side-head">
+    <h2>AI 名称翻译与摘要 · 交互说明</h2>
+    <p>下面的模拟参数只影响这份原型里的"假 AI 服务"，用来体验等待、停止、失败与缓存。关闭面板后仍可完整操作。</p>
+  </div>
+  <div class="side-body">
+    <div class="side-sec">
+      <h3>模拟参数</h3>
+      <div class="ctl-row"><span class="cr-l">每批耗时</span>
+        <div class="seg" id="segDelay"><span class="sg" data-v="500">0.5 秒</span><span class="sg on" data-v="1600">1.6 秒</span><span class="sg" data-v="4000">4 秒</span></div></div>
+      <div class="ctl-row"><span class="cr-l">失败率</span>
+        <div class="seg" id="segFail"><span class="sg on" data-v="0">0%</span><span class="sg" data-v="0.2">20%</span><span class="sg" data-v="0.5">50%</span><span class="sg" data-v="1">100%</span></div></div>
+      <div class="ctl-row"><span class="cr-l">当前页面</span>
+        <div class="seg" id="segPage"><span class="sg on" data-v="folder">普通文件夹</span><span class="sg" data-v="search">搜索结果</span><span class="sg" data-v="recycle">回收站</span></div></div>
+      <div class="ctl-row"><span class="cr-l">配置预设</span>
+        <div class="seg" id="segPreset"><span class="sg on" data-v="local">本地服务</span><span class="sg" data-v="cloud">云端</span><span class="sg" data-v="none">未配置</span></div></div>
+    </div>
+
+    <div class="side-sec">
+      <h3>本次会话统计</h3>
+      <div class="stat-grid">
+        <div class="stat"><div class="sv" id="stReq">0</div><div class="sl">请求</div></div>
+        <div class="stat"><div class="sv" id="stCache">0</div><div class="sl">缓存命中</div></div>
+        <div class="stat"><div class="sv" id="stFail">0</div><div class="sl">失败项</div></div>
+        <div class="stat"><div class="sv" id="stCancel">0</div><div class="sl">取消批次</div></div>
+      </div>
+    </div>
+
+    <div class="side-sec">
+      <h3>请求日志（最新在上）</h3>
+      <div class="log" id="log"></div>
+    </div>
+
+    <div class="side-sec">
+      <h3>怎么体验</h3>
+      <p><b>开始 / 停止</b>：点工具栏的 <b>A 文</b> 按钮。开始后两列出现，结果按批逐条填入；再点一次即停止，已得到的结果保留，再点一次是续翻。</p>
+      <p><b>会话按页面隔离</b>：在「项目资料」开始翻译后切到「下载」标签页再开始，两边互不取消；每个标签页有各自的进度圆点。</p>
+      <p><b>缓存</b>：切到上级目录再回来、或刷新整个页面，两列直接从本地缓存回填，<b>不发任何请求</b>（看统计里的"请求"是否没涨）。</p>
+      <p><b>文件摘要按需</b>：右键选中一个或多个文件 → 「生成 AI 摘要」。请求日志会显示文本文件发了开头片段、PDF/图片等未读取内容。</p>
+      <p><b>设置页</b>：点标题栏的齿轮。Key 不进设置文件；打开"模拟便携版"后 Key 只留在内存。</p>
+      <p><b>不可用位置</b>：把"当前页面"切到搜索结果或回收站，按钮变灰。</p>
+    </div>
+
+    <div class="side-sec">
+      <h3>与规格文档的对应</h3>
+      <p class="dm">规格：docs/superpowers/specs/2026-12-12-ai-name-translation-design.md</p>
+      <p>两列 = §5.1；按钮与会话 = §5.2；文件摘要入口 = §5.3；设置页与凭据 = §5.4；批次、并发、超时、重试 = §5.5；缓存与回填 = §5.6；状态表 = §6。</p>
+      <p><b>原型的偏离</b>：AI 是本地模拟的（无网络请求）；内置译文只覆盖简体中文与英文；按钮图标是占位；批次大小按规格保持 20 条/批，延迟按上面可调。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 首次提示 -->
+<div class="toast" id="toast">
+  <span class="icon" style="color:var(--accent-text)">&#xE946;</span>
+  <span>这是一份 <b>1:1 交互原型</b>：点工具栏的 <b>A 文</b> 按钮开始翻译；右键文件可生成 AI 摘要；右下角「设计说明 · 调试」里有请求日志与模拟参数。</span>
+  <span class="x icon" id="toastX">&#xE711;</span>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= 样例数据 =================
+   文件夹行： [名称, 简体中文, English, 摘要(中), 摘要(英), 子项名称...]
+   文件行：   [名称, 简体中文, English, 摘要(中), 摘要(英), 大小, 修改时间, 开头片段(仅文本类)] */
+const FOLDERS = {
+  'A:proj': [
+    ['docs', '文档', 'docs', '项目说明、安装步骤与 API 文档', 'Project docs: setup and API reference', 'README.md', 'setup.md', 'api/', 'CHANGELOG.md', 'images/'],
+    ['src', '源码', 'src', 'C# 源代码：主程序、工具类与模型', 'C# sources: entry point, helpers and models', 'main.cs', 'Utils.cs', 'Models/', 'Services/', 'obj/'],
+    ['設計書', '设计文档', 'Design documents', '系统设计文档：基本设计、详细设计、界面与数据库设计', 'Design docs: basic, detailed, UI and database design', '基本設計書.docx', '詳細設計書.docx', '画面設計/', 'DB設計.xlsx'],
+    ['screenshots', '截图', 'screenshots', '界面截图，共 3 张', 'UI screenshots, 3 files', '001.png', '002.png', '003.png'],
+    ['node_modules', 'Node 依赖包', 'Node modules', 'Node 依赖包目录，约 1,200 个包', 'Node dependencies, about 1,200 packages', '(1,204 个项目)'],
+    ['ビルド成果物', '构建产物', 'Build output', '编译产物：可执行文件、符号文件与运行时依赖', 'Build output: binaries, symbols and runtime deps', 'Files.exe', 'Files.pdb', 'runtimes/', 'Apps/'],
+    ['tests', '测试', 'tests', '单元测试与集成测试', 'Unit and integration tests', 'UnitTests/', 'IntegrationTests/', 'run.ps1'],
+    ['旧バージョン', '旧版本', 'Old versions', '历史版本备份（v3.9 – v4.1）', 'Backups of older versions (v3.9 – v4.1)', 'v3.9/', 'v4.0/', 'v4.1/'],
+    ['Rechnung_2024', '2024 年账单', 'Invoices 2024', '2024 年各月账单 PDF', 'Monthly invoice PDFs for 2024', '2024-01.pdf', '2024-02.pdf', '2024-03.pdf', '…'],
+    ['Vereinbarungen', '协议与合同', 'Agreements', '合同与保密协议', 'Contracts and NDAs', 'Vertrag_2023.pdf', 'NDA.docx'],
+    ['参考资料', '参考资料', 'Reference materials', '参考资料：论文与规范文档', 'Reference papers and specifications', '论文/', '规范/'],
+    ['temp', '临时文件', 'temp', '临时文件与缓存', 'Temporary files and cache', 'cache.tmp', 'dump.sql'],
+    ['.git', '.git 版本库', '.git repository', 'Git 版本库数据', 'Git repository data', 'objects/', 'refs/', 'HEAD'],
+    ['画像素材', '图片素材', 'Image assets', '图片素材：背景、图标与标志', 'Image assets: backgrounds, icons and logo', 'bg_01.jpg', 'icon_set/', 'logo.png'],
+  ],
+  'A:docs': [
+    ['项目资料', '项目资料', 'Project materials', '当前打开的项目资料目录', 'The project folder you are browsing', '项目资料/'],
+    ['報告書', '报告书', 'Reports', '月度与年度报告', 'Monthly and annual reports', '月次報告/', '年次報告.pdf'],
+    ['画像', '图片', 'Images', '图片素材', 'Image files', 'logo.png', 'bg.jpg'],
+    ['Invoices', '发票', 'Invoices', '发票文件', 'Invoice files', '2024-01.pdf', '2024-02.pdf'],
+  ],
+  'A:home': [
+    ['文档', '文档', 'Documents', '文档目录', 'Documents folder', '文档/'],
+    ['图片', '图片', 'Pictures', '图片目录', 'Pictures folder', '图片/'],
+    ['音乐', '音乐', 'Music', '音乐目录', 'Music folder', '音乐/'],
+  ],
+  'B:dl': [
+    ['setup_files', '安装文件', 'setup_files', '安装程序与安装包', 'Installers and setup packages', 'FilesSetup.exe', 'vcredist_x64.exe'],
+    ['ブラウザ拡張', '浏览器扩展', 'Browser extension', '浏览器扩展程序源码与打包产物', 'Browser extension source and packaged build', 'manifest.json', 'dist/', 'src/'],
+    ['fonts', '字体', 'fonts', '字体文件', 'Font files', 'SegoeUI.ttf', 'NotoSansJP.ttf'],
+    ['wallpapers_2024', '壁纸_2024', 'wallpapers_2024', '2024 年壁纸图片', 'Wallpaper images from 2024', 'wp_01.jpg', 'wp_02.jpg', 'wp_03.jpg'],
+    ['Temp_Entwürfe', '临时草稿', 'Temp drafts', '临时草稿与未完成文档', 'Temporary drafts and unfinished documents', 'Entwurf_01.docx', 'Notizen.txt'],
+  ],
+  'B:home': [
+    ['下载', '下载', 'Downloads', '下载目录', 'Downloads folder', '下载/'],
+    ['文档', '文档', 'Documents', '文档目录', 'Documents folder', '文档/'],
+    ['图片', '图片', 'Pictures', '图片目录', 'Pictures folder', '图片/'],
+    ['音乐', '音乐', 'Music', '音乐目录', 'Music folder', '音乐/'],
+    ['视频', '视频', 'Videos', '视频目录', 'Videos folder', '视频/'],
+  ],
+};
+const FILES = {
+  'A:proj': [
+    ['README.md', '自述说明.md', 'README.md', '项目简介与使用说明（Markdown 文本）', 'Project intro and usage notes (Markdown)', '4.2 KB', '2024/11/02 10:12', '# Aurora 画像処理ライブラリ\n\nこのライブラリは、画像の前処理と特徴抽出をまとめたものです。\n\n## 使い方\n\n1. `Aurora.Core` を参照に追加します。\n2. `ImagePipeline` を生成し、入力画像を渡します。'],
+    ['setup.exe', '安装程序.exe', 'setup.exe', 'Windows 安装程序（可执行文件）', 'Windows installer (executable)', '58.6 MB', '2024/10/28 09:40'],
+    ['議事録_2024-03.docx', '会议纪要_2024-03.docx', 'Minutes_2024-03.docx', '2024 年 3 月会议纪要（Word 文档，未读取内容）', 'Meeting minutes for March 2024 (Word, content not read)', '312 KB', '2024/03/18 17:05'],
+    ['見積書.pdf', '报价单.pdf', 'Quote.pdf', '报价单（PDF，未读取内容）', 'Price quote (PDF, content not read)', '1.1 MB', '2024/05/07 11:22'],
+    ['仕様書.pdf', '规格书.pdf', 'Specification.pdf', '产品规格书（PDF，未读取内容）', 'Product specification (PDF, content not read)', '2.4 MB', '2024/06/30 14:51'],
+    ['screenshot_01.png', '截图_01.png', 'screenshot_01.png', '界面截图（PNG，未读取内容）', 'UI screenshot (PNG, content not read)', '842 KB', '2024/11/02 10:15'],
+    ['build_log.txt', '构建日志.txt', 'build_log.txt', '构建日志：记录编译输出与警告', 'Build log with compiler output and warnings', '128 KB', '2024/11/02 10:20', '[10:19:58] Files.App -> bin\\x64\\Debug\\Files.App.exe\n[10:19:58] warning CS8600: Converting null literal...\n[10:19:59] ========== Build: 6 succeeded, 0 failed =========='],
+    ['package.json', '包配置.json', 'package.json', 'Node 包配置：依赖与脚本', 'Node package config: dependencies and scripts', '1.8 KB', '2024/09/12 08:33', '{\n  "name": "aurora-tools",\n  "version": "2.3.1",\n  "scripts": { "build": "tsc -p ." },\n  "dependencies": { "sharp": "^0.33.5" }\n}'],
+    ['main.cs', '主程序.cs', 'main.cs', 'C# 程序入口', 'C# program entry point', '2.1 KB', '2024/10/19 16:02', 'namespace Aurora;\n\ninternal static class Program\n{\n    [STAThread]\n    private static void Main(string[] args)\n    {\n        Application.Start(p => new App());\n    }\n}'],
+    ['Utils.cs', '工具类.cs', 'Utils.cs', 'C# 通用工具函数', 'C# helper utilities', '6.7 KB', '2024/10/19 16:02', 'namespace Aurora;\n\ninternal static class Utils\n{\n    public static string Normalize(string path) => path.Replace(\'\\\\\', \'/\');\n    public static bool IsImage(string ext) => ext is ".png" or ".jpg";\n}'],
+    ['Datenbank_Schema.sql', '数据库结构.sql', 'Database_schema.sql', '数据库表结构定义（SQL 脚本）', 'Database schema definition (SQL script)', '9.3 KB', '2024/07/11 13:26', '-- Aurora 数据库结构\nCREATE TABLE dbo.Images (\n    Id        INT IDENTITY(1,1) PRIMARY KEY,\n    Path      NVARCHAR(512) NOT NULL,\n    CreatedAt DATETIME2     NOT NULL\n);'],
+    ['エラー報告.log', '错误报告.log', 'Error_report.log', '错误报告日志：记录运行期异常', 'Error log with runtime exceptions', '76 KB', '2024/11/01 22:47', '2024-11-01 22:41:03 [ERROR] System.IO.FileNotFoundException: 画像が見つかりません。\n   at Aurora.Pipeline.Load(String path)\n2024-11-01 22:44:51 [ERROR] タイムアウト: 30 秒を超過しました。'],
+    ['photo_2024.jpg', '照片_2024.jpg', 'photo_2024.jpg', '2024 年照片（JPEG，未读取内容）', 'Photo from 2024 (JPEG, content not read)', '3.6 MB', '2024/08/03 19:10'],
+    ['LIZENZ.txt', '许可证.txt', 'LICENSE.txt', '软件许可条款（德语）', 'Software license terms (German)', '18 KB', '2024/02/14 12:00', 'LIZENZVEREINBARUNG\n\n1. Geltungsbereich\nDiese Lizenz gilt für die Nutzung der Software "Aurora" ...\n2. Nutzungsrechte\nDer Lizenznehmer erhält ein einfaches, nicht ausschließliches Nutzungsrecht.'],
+    ['Vertrag_2023.pdf', '合同_2023.pdf', 'Contract_2023.pdf', '2023 年合同（PDF，未读取内容）', 'Contract from 2023 (PDF, content not read)', '1.9 MB', '2023/12/20 15:30'],
+    ['BGM_素材.mp3', '背景音乐素材.mp3', 'BGM_assets.mp3', '背景音乐素材（MP3，未读取内容）', 'Background music asset (MP3, content not read)', '7.8 MB', '2024/04/09 10:05'],
+    ['デモ動画.mp4', '演示视频.mp4', 'Demo_video.mp4', '演示视频（MP4，未读取内容）', 'Demo video (MP4, content not read)', '46.2 MB', '2024/10/02 18:20'],
+    ['数据备份.zip', '数据备份.zip', 'Data_backup.zip', '数据备份压缩包', 'Data backup archive', '214 MB', '2024/11/01 23:00'],
+    ['archive_2023.zip', '归档_2023.zip', 'archive_2023.zip', '2023 年归档压缩包', 'Archive from 2023', '88.4 MB', '2023/12/31 20:15'],
+    ['LICENSE', '许可证', 'LICENSE', '开源许可证全文', 'Full text of the open-source license', '11 KB', '2024/02/14 12:00', 'MIT License\n\nCopyright (c) 2024 Aurora contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy ...'],
+    ['.gitignore', '.gitignore', '.gitignore', 'Git 忽略规则', 'Git ignore rules', '412 B', '2024/09/12 08:30', 'bin/\nobj/\nnode_modules/\n*.user\n.vs/'],
+    ['api_reference.html', 'API 参考.html', 'api_reference.html', 'API 参考文档（HTML，未读取内容）', 'API reference (HTML, content not read)', '286 KB', '2024/10/25 09:12'],
+    ['顧客リスト.xlsx', '客户名单.xlsx', 'Customer_list.xlsx', '客户名单（Excel，未读取内容）', 'Customer list (Excel, content not read)', '154 KB', '2024/07/02 14:40'],
+    ['請求書_2024-04.pdf', '请款单_2024-04.pdf', 'Invoice_2024-04.pdf', '2024 年 4 月请款单（PDF，未读取内容）', 'Invoice for April 2024 (PDF, content not read)', '486 KB', '2024/05/02 09:18'],
+    ['config.yaml', '配置.yaml', 'config.yaml', '应用配置文件（YAML）', 'Application config (YAML)', '2.4 KB', '2024/10/30 11:45', 'pipeline:\n  resize: 1024\n  normalize: true\noutput:\n  format: webp\n  quality: 82'],
+    ['CHANGELOG.md', '更新日志.md', 'CHANGELOG.md', '版本更新记录', 'Version changelog', '7.9 KB', '2024/11/02 10:12', '# Changelog\n\n## 2.3.1 - 2024-11-02\n- 修正: 透過 PNG の境界処理\n- 追加: WebP 出力オプション\n\n## 2.3.0 - 2024-10-19\n- 追加: バッチ処理 API'],
+  ],
+  'A:docs': [
+    ['メモ.txt', '备忘.txt', 'Notes.txt', '备忘笔记（文本）', 'Short notes (text)', '1.2 KB', '2024/09/03 08:20', '・来週までに設計書をレビュー\n・API の仕様変更を通知する\n・ライセンス確認'],
+    ['Budget_2024.xlsx', '预算_2024.xlsx', 'Budget_2024.xlsx', '2024 年预算表（Excel，未读取内容）', 'Budget spreadsheet for 2024 (Excel, content not read)', '96 KB', '2024/01/15 10:00'],
+    ['meeting_notes.md', '会议记录.md', 'meeting_notes.md', '会议记录（Markdown 文本）', 'Meeting notes (Markdown)', '3.4 KB', '2024/10/08 16:30', '# 10/8 会議メモ\n\n- 進捗報告: 画像処理 80%\n- 課題: メモリ使用量が多い\n- 次回: 10/15'],
+    ['scan_0001.pdf', '扫描件_0001.pdf', 'scan_0001.pdf', '扫描件（PDF，未读取内容）', 'Scanned document (PDF, content not read)', '1.7 MB', '2024/06/21 13:12'],
+    ['old_archive.zip', '旧归档.zip', 'old_archive.zip', '旧归档压缩包', 'Old archive', '42.0 MB', '2023/09/30 18:00'],
+    ['TODO.txt', '待办.txt', 'TODO.txt', '待办事项清单（文本）', 'To-do list (text)', '820 B', '2024/10/29 09:05', '- [ ] 設計書の更新\n- [ ] テストの追加\n- [x] リリースノート作成'],
+  ],
+  'B:dl': [
+    ['Setup_Files_4.4.0.1.exe', '安装程序_4.4.0.1.exe', 'Setup_Files_4.4.0.1.exe', 'Files 4.4.0.1 安装程序（可执行文件）', 'Files 4.4.0.1 installer (executable)', '96.3 MB', '2024/12/01 09:12'],
+    ['release_notes.md', '发布说明.md', 'release_notes.md', '版本发布说明（Markdown 文本）', 'Release notes (Markdown)', '5.1 KB', '2024/12/01 09:14', '# Files 4.4.0.1\n\n- 修正: 详细视图列宽在重启后丢失\n- 修正: 搜索结果页的图标闪烁'],
+    ['写真_2024_夏.jpg', '照片_2024_夏.jpg', 'Photo_2024_summer.jpg', '2024 年夏季照片（JPEG，未读取内容）', 'Summer 2024 photo (JPEG, content not read)', '4.8 MB', '2024/08/15 20:41'],
+    ['請求書.pdf', '请款单.pdf', 'Invoice.pdf', '请款单（PDF，未读取内容）', 'Invoice (PDF, content not read)', '402 KB', '2024/11/20 10:02'],
+    ['installer.log', '安装日志.log', 'installer.log', '安装日志：记录安装步骤与结果', 'Installer log with steps and outcome', '34 KB', '2024/12/01 09:18', '[09:12:03] 开始安装 Files 4.4.0.1\n[09:12:41] 写入注册表 ...\n[09:18:02] 安装完成'],
+    ['data_export.csv', '数据导出.csv', 'data_export.csv', '数据导出表（CSV 文本）', 'Data export (CSV)', '212 KB', '2024/11/28 17:30', 'id,name,created_at\n1,サンプルA,2024-01-02\n2,サンプルB,2024-01-03'],
+    ['patch_4.4.1.msi', '补丁_4.4.1.msi', 'patch_4.4.1.msi', 'MSI 补丁安装包', 'MSI patch package', '12.7 MB', '2024/12/05 08:50'],
+    ['アニメ動画.mp4', '动画视频.mp4', 'Anime_video.mp4', '动画视频（MP4，未读取内容）', 'Animation video (MP4, content not read)', '128 MB', '2024/09/22 21:15'],
+    ['資料.zip', '资料.zip', 'Materials.zip', '资料压缩包', 'Materials archive', '64.5 MB', '2024/10/11 12:40'],
+    ['readme.txt', '说明.txt', 'readme.txt', '说明文件（文本）', 'Readme (text)', '1.5 KB', '2024/12/01 09:13', 'このフォルダにはリリース版のインストーラーが含まれています。\nインストール前に README を確認してください。'],
+    ['Präsentation_Q3.pptx', '演示文稿_Q3.pptx', 'Presentation_Q3.pptx', '第三季度演示文稿（PowerPoint，未读取内容）', 'Q3 presentation (PowerPoint, content not read)', '8.9 MB', '2024/10/03 15:20'],
+    ['icon_pack.zip', '图标包.zip', 'icon_pack.zip', '图标包压缩文件', 'Icon pack archive', '15.2 MB', '2024/07/19 11:00'],
+    ['license_key.txt', '授权密钥.txt', 'license_key.txt', '授权密钥（文本）', 'License key (text)', '128 B', '2024/11/30 14:05', 'PRODUCT-KEY: 7K3Q-9X2M-4T8L-1Z5R'],
+    ['エラー.log', '错误.log', 'Error.log', '错误日志（文本）', 'Error log (text)', '48 KB', '2024/12/02 23:11', '2024-12-02 23:10:44 [ERROR] 接続がタイムアウトしました。\n2024-12-02 23:10:59 [WARN] 再試行 1/3'],
+    ['backup_2024-12.tar.gz', '备份_2024-12.tar.gz', 'backup_2024-12.tar.gz', '2024 年 12 月备份压缩包', 'December 2024 backup archive', '512 MB', '2024/12/01 02:00'],
+  ],
+  'B:home': [
+    ['README.txt', '说明.txt', 'README.txt', '用户目录说明（文本）', 'Home folder readme (text)', '640 B', '2024/01/02 09:00', 'ここには日常的に使うフォルダが並んでいます。\n不要なファイルは整理してください。'],
+  ],
+};
+const NODES = {
+  'A:proj': { crumbs: ['家', '文档', '项目资料'], up: 'A:docs', title: '项目资料' },
+  'A:docs': { crumbs: ['家', '文档'], up: 'A:home', title: '文档' },
+  'A:home': { crumbs: ['家'], up: null, title: '家' },
+  'B:dl':   { crumbs: ['家', '下载'], up: 'B:home', title: '下载' },
+  'B:home': { crumbs: ['家'], up: null, title: '家' },
+};
+const CHILD = {
+  'A:home': { '文档': 'A:docs' },
+  'A:docs': { '项目资料': 'A:proj' },
+  'B:home': { '下载': 'B:dl' },
+};
+const TEXT_EXT = new Set(['', '.md', '.txt', '.json', '.cs', '.sql', '.log', '.yaml', '.yml', '.csv', '.html', '.htm', '.xml', '.gitignore']);
+const TYPE_LABEL = {
+  '.md': 'Markdown 文档', '.txt': '文本文档', '.json': 'JSON 文件', '.cs': 'C# 源文件', '.sql': 'SQL 文件', '.log': '日志文件',
+  '.yaml': 'YAML 文件', '.csv': 'CSV 文件', '.html': 'HTML 文档', '.gitignore': 'Git 忽略文件', '': '文件',
+  '.exe': '应用程序', '.msi': 'Windows Installer 程序包', '.pdf': 'PDF 文档', '.docx': 'Microsoft Word 文档',
+  '.xlsx': 'Microsoft Excel 工作表', '.pptx': 'Microsoft PowerPoint 演示文稿', '.png': 'PNG 图像', '.jpg': 'JPEG 图像',
+  '.mp3': 'MP3 音频', '.mp4': 'MP4 视频', '.zip': '压缩文件夹', '.tar.gz': '压缩文件夹',
+};
+
+/* ================= 状态 ================= */
+const CACHE_KEY = 'filesAiProto.cache.v1';
+const CFG_KEY = 'filesAiProto.config.v1';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+let cache = store.get(CACHE_KEY, {});
+const cfg = Object.assign({ type: 'openai', url: 'http://localhost:11434/v1', model: 'qwen2.5:7b', lang: 'zh-CN', portable: false }, store.get(CFG_KEY, {}));
+let apiKey = '';                       // 永不写入 localStorage
+const sim = { delay: 1600, fail: 0 };
+const stats = { req: 0, cache: 0, fail: 0, cancel: 0 };
+const logs = [];
+let curTab = 'A';
+let VER = 0;
+const fresh = new Set();
+const tabs = {
+  A: { id: 'A', node: 'A:proj', hist: ['A:proj'], hi: 0, kind: 'folder', colsOn: false, sel: new Set(), sort: { col: 'name', dir: 1 }, session: { running: false, ctl: null, ver: 0, done: 0, total: 0 } },
+  B: { id: 'B', node: 'B:dl', hist: ['B:dl'], hi: 0, kind: 'folder', colsOn: false, sel: new Set(), sort: { col: 'name', dir: 1 }, session: { running: false, ctl: null, ver: 0, done: 0, total: 0 } },
+};
+
+const items = {};
+for (const key of Object.keys(NODES)) {
+  const list = [];
+  for (const r of (FOLDERS[key] || [])) {
+    list.push({ n: r[0], k: 'd', t: { 'zh-CN': r[1], en: r[2] }, sum: { 'zh-CN': r[3], en: r[4] }, c: r.slice(5), s: '', m: '2024/11/02 10:12', _p: key + '/' + r[0], _node: key });
+  }
+  for (const r of (FILES[key] || [])) {
+    const dot = r[0].lastIndexOf('.');
+    const ext = r[0].endsWith('.tar.gz') ? '.tar.gz' : (dot > 0 ? r[0].slice(dot).toLowerCase() : '');
+    list.push({ n: r[0], k: 'f', ext, text: TEXT_EXT.has(ext), head: r[7] || null, t: { 'zh-CN': r[1], en: r[2] }, sum: { 'zh-CN': r[3], en: r[4] }, s: r[5], m: r[6], _p: key + '/' + r[0], _node: key });
+  }
+  items[key] = list;
+}
+
+/* ================= 工具 ================= */
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const TRIC = '<span class="tr-ic"><span class="a">A</span><span class="z">文</span><span class="sq"></span></span>';
+const sleep = (ms, sig) => new Promise((res, rej) => {
+  const t = setTimeout(res, ms);
+  if (sig) sig.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('已取消', 'AbortError')); }, { once: true });
+});
+const now = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+const log = (kind, msg) => { logs.unshift({ t: now(), kind, msg }); if (logs.length > 60) logs.pop(); renderLog(); };
+const trKey = (it) => `tr|${it._p}|${cfg.lang}`;
+const sumKey = (it) => `sum|${it._p}|${cfg.lang}|${it.m}`;
+const nodeItems = (key) => items[key];
+const tab = () => tabs[curTab];
+const endpoint = () => {
+  const base = (cfg.url || '').trim().replace(/\/+$/, '');
+  const path = cfg.type === 'anthropic' ? '/v1/messages' : '/chat/completions';
+  return base.endsWith(path) ? base : base + path;
+};
+const configured = () => !!(cfg.url || '').trim() && !!(cfg.model || '').trim();
+
+function typeLabel(it) {
+  if (it.k === 'd') return '文件夹';
+  return TYPE_LABEL[it.ext] || '文件';
+}
+
+/* ================= 模拟 AI 服务 ================= */
+function fakeApi(kind, payload, sig) {
+  const delay = sim.delay * (0.8 + Math.random() * 0.4) * (payload.count > 10 ? 1 : 0.75);
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => {
+      if (sim.fail > 0 && Math.random() < sim.fail) { rej(new Error('HTTP 503：模拟服务不可用')); return; }
+      if (kind === 'tr') res(payload.items.map((it, i) => ({ i, text: it.t[cfg.lang] || it.n })));
+      else if (kind === 'fsum') res(payload.items.map((it, i) => ({ i, text: it.sum[cfg.lang] })));
+      else res([{ i: 0, text: payload.item.sum[cfg.lang] }]);
+    }, delay);
+    sig.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('已取消', 'AbortError')); }, { once: true });
+  });
+}
+async function callApi(kind, payload, sig, label) {
+  const t0 = performance.now();
+  stats.req++;
+  log('req', `${label} → POST ${endpoint()}`);
+  try {
+    const res = await fakeApi(kind, payload, sig);
+    log('ok', `${label} ← ${res.length} 项 · ${((performance.now() - t0) / 1000).toFixed(1)}s · 200`);
+    return res;
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    log('fail', `${label} 失败：${e.message} · 重试 1 次`);
+    await sleep(450, sig);
+    const res = await fakeApi(kind, payload, sig);
+    log('ok', `${label}（重试）← ${res.length} 项 · ${((performance.now() - t0) / 1000).toFixed(1)}s · 200`);
+    return res;
+  }
+}
+
+/* ================= 缓存 ================= */
+function applyCache(key, quiet) {
+  let hits = 0;
+  for (const it of nodeItems(key)) {
+    const tr = cache[trKey(it)];
+    if (tr) { it.tr = tr; it.trFail = null; hits++; }
+    const sm = cache[sumKey(it)];
+    if (sm) { it.sumText = sm; it.sumFail = null; }
+  }
+  if (!quiet) { stats.cache += hits; log('cache', `回填缓存 ${hits} 项（未发请求）`); }
+}
+function saveCache() { store.set(CACHE_KEY, cache); }
+function clearCache() {
+  cache = {}; saveCache();
+  for (const k of Object.keys(items)) for (const it of items[k]) { it.tr = null; it.sumText = null; it.trFail = null; it.sumFail = null; }
+  log('cache', '已清除翻译缓存（本地与内存）');
+}
+
+/* ================= 翻译会话（按页面隔离） ================= */
+function markFresh(id) { fresh.add(id); setTimeout(() => { fresh.delete(id); render(); }, 1300); }
+function progress(t) {
+  const list = nodeItems(t.node);
+  t.session.total = list.length;
+  t.session.done = list.filter((i) => i.tr).length;
+}
+async function runChain(t, key, batches, kind, label, alive) {
+  const sig = t.session.ctl.signal;
+  for (let b = 0; b < batches.length; b++) {
+    if (!alive()) return;
+    const batch = batches[b];
+    const payload = kind === 'tr' ? { items: batch, count: batch.length } : { items: batch, count: batch.length };
+    let res;
+    try {
+      res = await callApi(kind, payload, sig, `${label} ${batch.length} 项（第 ${b + 1}/${batches.length} 批）`);
+    } catch (e) {
+      if (e.name === 'AbortError') { stats.cancel++; log('cancel', `${label} 第 ${b + 1} 批已取消（${batch.length} 项未完成）`); return; }
+      stats.fail += batch.length;
+      for (const it of batch) { if (kind === 'tr') it.trFail = e.message; else it.sumFail = e.message; }
+      log('fail', `${label} 第 ${b + 1} 批失败，${batch.length} 项留空`);
+      if (t.id === curTab) render();
+      continue;
+    }
+    for (const r of res) {
+      if (!alive()) return;
+      const it = batch[r.i];
+      if (kind === 'tr') { it.tr = r.text; it.trFail = null; cache[trKey(it)] = r.text; }
+      else { it.sumText = r.text; it.sumFail = null; cache[sumKey(it)] = r.text; }
+      markFresh(it._p + '|' + kind);
+      progress(t);
+      if (t.id === curTab) render();
+      try { await sleep(40, sig); } catch (e) { return; }
+    }
+    saveCache();
+  }
+}
+function chunk(arr, n) { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; }
+async function startTranslate(t) {
+  const s = t.session;
+  if (s.running || !configured() || t.kind !== 'folder') return;
+  t.colsOn = true;
+  t.colsAnim = true; setTimeout(() => { t.colsAnim = false; render(); }, 900);
+  s.running = true; s.ctl = new AbortController(); s.ver = ++VER;
+  const myVer = s.ver;
+  const alive = () => s.ver === myVer && !s.ctl.signal.aborted;
+  const list = nodeItems(t.node);
+  progress(t);
+  log('req', `[${t.id}] 开始翻译：${list.length} 项（已有结果 ${s.done} 项）`);
+  render();
+  const names = list.filter((i) => !i.tr);
+  const folders = list.filter((i) => i.k === 'd' && !i.sumText);
+  try {
+    await Promise.all([
+      runChain(t, t.node, chunk(names, 20), 'tr', '翻译', alive),
+      runChain(t, t.node, chunk(folders, 20), 'fsum', '文件夹摘要', alive),
+    ]);
+  } catch (e) { /* 取消时静默结束 */ }
+  if (s.ver === myVer) {
+    s.running = false;
+    progress(t);
+    const done = s.done >= s.total;
+    const aborted = !!(s.ctl && s.ctl.signal.aborted);
+    log(done ? 'ok' : 'cancel', `[${t.id}] ${done ? '翻译完成' : aborted ? '已停止' : '翻译结束（部分失败）'}（${s.done}/${s.total}）`);
+  }
+  saveCache();
+  render();
+}
+function stopTranslate(t, why) {
+  const s = t.session;
+  if (!s.running) return;
+  s.ver = ++VER;
+  if (s.ctl) s.ctl.abort();
+  s.running = false;
+  log('cancel', `[${t.id}] 已停止（${why || '用户停止'}），已得结果保留`);
+  render();
+}
+
+/* ================= 文件摘要（按需） ================= */
+async function generateSummaries(t, files) {
+  const ctl = new AbortController();
+  t.sumCtl = ctl;
+  if (!t.colsOn) { t.colsOn = true; t.colsAnim = true; setTimeout(() => { t.colsAnim = false; render(); }, 900); }
+  for (const it of files) {
+    if (it.sumPending || it.k !== 'f') continue;
+    it.sumPending = true; render();
+    const label = `文件摘要：${it.n}`;
+    const note = it.text ? `读取开头片段（${it.s}）` : `未读取内容（仅名称/扩展名/大小）`;
+    log('req', `${label} · ${note}`);
+    try {
+      const res = await callApi('psum', { item: it, count: 1 }, ctl.signal, label);
+      it.sumText = res[0].text; it.sumFail = null; cache[sumKey(it)] = res[0].text; saveCache();
+    } catch (e) {
+      if (e.name === 'AbortError') { log('cancel', `${label} 已取消`); it.sumPending = false; render(); return; }
+      it.sumFail = e.message; stats.fail++;
+    }
+    it.sumPending = false;
+    if (t.id === curTab) render();
+  }
+}
+
+/* ================= 导航 ================= */
+function navigate(t, key) {
+  if (key === t.node) return;
+  stopTranslate(t, '切换目录');
+  if (t.sumCtl) t.sumCtl.abort();
+  t.hist = t.hist.slice(0, t.hi + 1); t.hist.push(key); t.hi = t.hist.length - 1;
+  t.node = key; t.sel.clear();
+  applyCache(key);
+  render();
+}
+function go(t, delta) {
+  const i = t.hi + delta;
+  if (i < 0 || i >= t.hist.length) return;
+  stopTranslate(t, '切换目录');
+  if (t.sumCtl) t.sumCtl.abort();
+  t.hi = i; t.node = t.hist[i]; t.sel.clear();
+  applyCache(t.node);
+  render();
+}
+
+/* ================= 渲染 ================= */
+function sortedList(t) {
+  const list = nodeItems(t.node).slice();
+  const { col, dir } = t.sort;
+  const val = (it) => col === 'name' ? it.n : col === 'tr' ? (it.tr || '') : col === 'sum' ? (it.sumText || '') : col === 'type' ? typeLabel(it) : col === 'size' ? sizeNum(it) : it.m;
+  list.sort((a, b) => {
+    if ((a.k === 'd') !== (b.k === 'd')) return a.k === 'd' ? -1 : 1;
+    const x = val(a), y = val(b);
+    const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'zh-CN', { numeric: true });
+    return c * dir;
+  });
+  return list;
+}
+function sizeNum(it) {
+  if (!it.s) return -1;
+  const m = it.s.match(/([\d.]+)\s*(KB|MB|GB|B)/);
+  if (!m) return 0;
+  const v = parseFloat(m[1]);
+  return v * ({ B: 1, KB: 1024, MB: 1048576, GB: 1073741824 }[m[2]] || 1);
+}
+function cellText(it, kind) {
+  if (kind === 'tr') return it.tr || '';
+  if (it.sumPending) return '生成中…';
+  return it.sumText || '';
+}
+function cellTip(it, kind) {
+  const txt = kind === 'tr' ? it.tr : it.sumText;
+  const fail = kind === 'tr' ? it.trFail : it.sumFail;
+  if (fail) return `失败：${fail}`;
+  if (it.sumPending && kind === 'sum') return '正在生成摘要…';
+  return txt || '';
+}
+function renderGrid() {
+  const t = tab();
+  const node = NODES[t.node];
+  const list = sortedList(t);
+  const offset = t.kind !== 'folder' ? ' offset' : '';
+  let h = '';
+  if (t.kind === 'search') h += `<div class="pagebar"><span class="pb-ic icon">&#xE721;</span>搜索结果：“画像” · 共 ${list.length} 项 · 原型中搜索结果页不提供翻译</div>`;
+  if (t.kind === 'recycle') h += `<div class="pagebar"><span class="pb-ic icon">&#xE74D;</span>回收站 · 共 ${list.length} 项 · 原型中回收站不提供翻译</div>`;
+  h += `<table class="dgrid"><colgroup><col>`;
+  if (t.colsOn) h += '<col style="width:220px"><col style="width:320px">';
+  h += '<col style="width:140px"><col style="width:100px"><col style="width:170px"></colgroup>';
+  h += `<thead><tr class="${offset.trim()}">`;
+  const th = (col, label, cls) => {
+    const on = t.sort.col === col;
+    const arr = on ? (t.sort.dir === 1 ? '&#xE70E;' : '&#xE70D;') : '';
+    return `<th class="sortable ${cls || ''}" data-sort="${col}"><div class="h-in"><span>${label}</span><span class="sort-arr icon">${arr}</span></div></th>`;
+  };
+  h += th('name', '名称');
+  if (t.colsOn) { const ac = t.colsAnim ? 'ai-col' : ''; h += th('tr', '翻译名', ac); h += th('sum', 'AI 摘要', ac); }
+  h += th('type', '类型') + th('size', '大小') + th('date', '修改日期');
+  h += '</tr></thead><tbody>';
+  list.forEach((it) => {
+    const sel = t.sel.has(it.n) ? ' class="sel"' : '';
+    const ic = it.k === 'd' ? '<span class="ic icon d">&#xE8B7;</span>' : '<span class="ic icon">&#xE8A5;</span>';
+    h += `<tr data-n="${esc(it.n)}"${sel}>`;
+    h += `<td><div class="cell-name">${ic}<span class="nm">${esc(it.n)}</span></div></td>`;
+    if (t.colsOn) {
+      const tr = cellText(it, 'tr'), sm = cellText(it, 'sum');
+      const f1 = fresh.has(it._p + '|tr') ? ' fresh' : '';
+      const f2 = fresh.has(it._p + '|fsum') || fresh.has(it._p + '|psum') ? ' fresh' : '';
+      h += `<td class="ai${f1}" title="${esc(cellTip(it, 'tr'))}">${esc(tr)}</td>`;
+      h += `<td class="ai${sm ? '' : (it.sumPending ? ' pending' : '')}${f2}" title="${esc(cellTip(it, 'sum'))}">${esc(sm)}</td>`;
+    }
+    h += `<td class="sec">${esc(typeLabel(it))}</td><td class="sec">${it.s ? esc(it.s) : '—'}</td><td class="sec">${esc(it.m)}</td>`;
+    h += '</tr>';
+  });
+  h += '</tbody></table>';
+  $('#gridWrap').innerHTML = h;
+  $('#stCount').textContent = `${list.length} 个项目`;
+  $('#stSel').textContent = `${node.title}${t.sel.size ? ` · 已选中 ${t.sel.size} 项` : ''}`;
+}
+function renderAddr() {
+  const t = tab();
+  const node = NODES[t.node];
+  let h = '';
+  node.crumbs.forEach((c, i) => {
+    const last = i === node.crumbs.length - 1;
+    h += `<div class="crumb${last ? ' last' : ''}" data-i="${i}">${esc(c)}</div>`;
+    if (!last) h += '<div class="chev icon">&#xE76C;</div>';
+  });
+  h += '<div class="a-sp"></div><div class="a-act icon" id="btnRefresh" title="刷新 (F5)">&#xE72C;</div>';
+  $('#addr').innerHTML = h;
+  $('#btnUp').classList.toggle('dim', !node.up);
+  $('#btnBack').classList.toggle('dim', t.hi === 0);
+  $('#btnFwd').classList.toggle('dim', t.hi >= t.hist.length - 1);
+}
+function renderTabs() {
+  document.querySelectorAll('.tab').forEach((el) => {
+    const id = el.dataset.tab;
+    el.classList.toggle('active', id === curTab);
+    el.classList.toggle('busy', tabs[id].session.running);
+  });
+}
+function renderButton() {
+  const t = tab();
+  const s = t.session;
+  const b = $('#btnAi');
+  const usable = configured() && t.kind === 'folder';
+  b.classList.toggle('dim', !usable);
+  b.classList.toggle('running', s.running);
+  let tip;
+  if (!configured()) tip = '请先在设置中填写 AI 服务（URL 与模型名称）';
+  else if (t.kind !== 'folder') tip = '当前页面不提供翻译（仅普通本地文件夹）';
+  else if (s.running) tip = `停止翻译（已翻译 ${s.done} / ${s.total}）`;
+  else tip = s.done && s.done < s.total ? `开始翻译（续翻，已翻译 ${s.done} / ${s.total}）` : '开始翻译';
+  b.title = tip;
+  $('#aiProg').style.width = s.total ? Math.round((s.done / s.total) * 100) + '%' : '0%';
+}
+function renderStats() {
+  $('#stStat').innerHTML = `AI：请求 <b>${stats.req}</b> · 缓存命中 <b>${stats.cache}</b> · 失败项 <b>${stats.fail}</b> · 取消批次 <b>${stats.cancel}</b>`;
+  $('#stReq').textContent = stats.req; $('#stCache').textContent = stats.cache;
+  $('#stFail').textContent = stats.fail; $('#stCancel').textContent = stats.cancel;
+}
+function renderLog() {
+  const el = $('#log');
+  if (!el) return;
+  el.innerHTML = logs.map((l) => `<div class="${l.kind}"><span class="t">${l.t}</span> ${esc(l.msg)}</div>`).join('');
+}
+function render() {
+  renderTabs(); renderAddr(); renderGrid(); renderButton(); renderStats();
+  /* 设置页只在打开或配置变更时重绘，避免输入焦点被重建打断 */
+}
+
+/* ================= 设置页 ================= */
+const NAV = [['常规', '&#xE80F;'], ['外观', '&#xE790;'], ['布局', '&#xE8A1;'], ['文件夹', '&#xE8B7;'], ['操作', '&#xE765;'], ['标签', '&#xE8EC;'], ['开发人员', '&#xEC7A;'], ['高级', '&#xE713;'], ['AI', TRIC], ['关于', '&#xE946;']];
+function renderSettings() {
+  const s = $('#settings');
+  let nav = '<div class="set-nav"><div class="sn-h">设置</div>';
+  NAV.forEach((n, i) => { nav += `<div class="set-item${i === 8 ? ' on' : ''}" data-nav="${i}"><span class="si-ic icon">${n[1]}</span>${n[0]}</div>`; });
+  nav += '</div>';
+  const keyState = cfg.portable
+    ? '便携版：Key 只保留在本次会话的内存中，每次启动需重新填写。'
+    : 'Key 保存在 Windows 凭据管理器（PasswordVault），不写入设置文件，也不参与设置导出。';
+  let body = `<div class="set-body"><h2>AI</h2>
+    <div class="sb-sub">用于「翻译名」与「AI 摘要」两列。条目名称（以及你主动触发的文本文件开头内容）会发送到下面填写的地址。</div>
+    <div class="note"><span class="n-ic icon">&#xE946;</span><span>本功能只在点击「开始翻译」或「生成 AI 摘要」时发请求；打开文件夹时只读取本地缓存。</span></div>
+    <div class="scard"><div class="sc-ic">${TRIC}</div><div class="sc-tx"><div class="sc-h">接口类型</div><div class="sc-d">OpenAI 兼容同时覆盖云端服务与本地模型服务（Ollama、LM Studio、llama.cpp、vLLM）。</div></div>
+      <div class="sc-c"><select class="inp" id="setType"><option value="openai"${cfg.type === 'openai' ? ' selected' : ''}>OpenAI 兼容</option><option value="anthropic"${cfg.type === 'anthropic' ? ' selected' : ''}>Anthropic Messages</option></select></div></div>
+    <div class="scard"><div class="sc-ic icon">&#xE774;</div><div class="sc-tx"><div class="sc-h">端点 URL</div><div class="sc-d">填基础地址即可，程序按接口类型补 <code>${cfg.type === 'anthropic' ? '/v1/messages' : '/chat/completions'}</code>；已含完整路径则不再追加。当前请求地址：<code>${esc(configured() || cfg.url ? endpoint() : '—')}</code></div></div>
+      <div class="sc-c"><input class="inp" id="setUrl" value="${esc(cfg.url)}" spellcheck="false"></div></div>
+    <div class="scard"><div class="sc-ic icon">&#xE192;</div><div class="sc-tx"><div class="sc-h">API Key</div><div class="sc-d">${keyState} 本地模型服务可留空。</div></div>
+      <div class="sc-c"><input class="inp" id="setKey" type="password" value="${esc(apiKey)}" placeholder="本地服务可留空" spellcheck="false"></div></div>
+    <div class="scard"><div class="sc-ic icon">&#xE8EC;</div><div class="sc-tx"><div class="sc-h">模型名称</div><div class="sc-d">与所填服务对应的模型名，例如 <code>qwen2.5:7b</code>、<code>gpt-4o-mini</code>。</div></div>
+      <div class="sc-c"><input class="inp" id="setModel" value="${esc(cfg.model)}" spellcheck="false"></div></div>
+    <div class="scard"><div class="sc-ic icon">&#xE775;</div><div class="sc-tx"><div class="sc-h">目标语言</div><div class="sc-d">默认跟随应用界面语言。改动后重新按缓存回填。</div></div>
+      <div class="sc-c"><select class="inp" id="setLang"><option value="zh-CN"${cfg.lang === 'zh-CN' ? ' selected' : ''}>中文（简体）</option><option value="en"${cfg.lang === 'en' ? ' selected' : ''}>English</option></select></div></div>
+    <div class="scard"><div class="sc-ic icon">&#xE8B7;</div><div class="sc-tx"><div class="sc-h">便携版</div><div class="sc-d">模拟便携版：没有包身份时凭据库不可用，Key 不落盘。</div></div>
+      <div class="sc-c"><div class="seg" id="setPortable"><span class="sg${cfg.portable ? '' : ' on'}" data-v="0">MSIX</span><span class="sg${cfg.portable ? ' on' : ''}" data-v="1">便携版</span></div></div></div>
+    <div class="scard"><div class="sc-ic icon">&#xE8FB;</div><div class="sc-tx"><div class="sc-h">测试连接</div><div class="sc-d">用上面的配置发一条最小请求，验证地址与模型是否可用。</div></div>
+      <div class="sc-c"><span class="test-out" id="testOut"></span><button class="btn" id="btnTest">测试</button></div></div>
+    <div class="scard"><div class="sc-ic icon">&#xE74D;</div><div class="sc-tx"><div class="sc-h">翻译缓存</div><div class="sc-d">缓存按「路径 + 名称 + 目标语言」保存；清除后下次点「开始翻译」会重新请求。</div></div>
+      <div class="sc-c"><button class="btn" id="btnClear">清除翻译缓存</button></div></div>
+  </div>`;
+  s.innerHTML = nav + body;
+}
+
+/* ================= 菜单 ================= */
+function closeMenu() { const m = $('#ctxMenu'); if (m) m.remove(); }
+function openMenu(x, y, entries) {
+  closeMenu();
+  const el = document.createElement('div');
+  el.className = 'flyout'; el.id = 'ctxMenu';
+  let h = '<div class="menu">';
+  for (const e of entries) {
+    if (e.sep) { h += '<div class="msep"></div>'; continue; }
+    h += `<div class="mitem${e.dis ? ' dis' : ''}" data-act="${e.act || ''}">${e.icon ? `<span class="mi-ic icon">${e.icon}</span>` : '<span class="mi-ic"></span>'}<span class="mi-sp">${esc(e.label)}</span>${e.hint ? `<span class="mi-cnt">${esc(e.hint)}</span>` : ''}</div>`;
+  }
+  h += '</div>';
+  el.innerHTML = h;
+  document.body.appendChild(el);
+  const r = el.getBoundingClientRect();
+  el.style.left = Math.min(x, innerWidth - r.width - 8) + 'px';
+  el.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
+  el.addEventListener('click', (ev) => {
+    const item = ev.target.closest('.mitem');
+    if (!item || item.classList.contains('dis')) return;
+    const act = item.dataset.act;
+    closeMenu();
+    if (act === 'aisum') {
+      const t = tab();
+      const files = nodeItems(t.node).filter((i) => t.sel.has(i.n) && i.k === 'f');
+      if (files.length) generateSummaries(t, files);
+    }
+  });
+}
+
+/* ================= 事件 ================= */
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#ctxMenu')) closeMenu();
+});
+document.addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('tr[data-n]');
+  if (!row) { if (e.target.closest('.content')) e.preventDefault(); return; }
+  e.preventDefault();
+  const t = tab();
+  const name = row.dataset.n;
+  if (!t.sel.has(name)) { t.sel.clear(); t.sel.add(name); render(); }
+  const selItems = nodeItems(t.node).filter((i) => t.sel.has(i.n));
+  const files = selItems.filter((i) => i.k === 'f');
+  const entries = [
+    { label: '打开', icon: '&#xE8E5;' },
+    { label: '在新标签页中打开', icon: '&#xE8A7;' },
+    { sep: true },
+  ];
+  if (t.kind === 'folder') {
+    if (files.length) entries.push({ label: '生成 AI 摘要', icon: TRIC, act: 'aisum', hint: files.length > 1 ? `${files.length} 个文件` : '' });
+    else entries.push({ label: '生成 AI 摘要', icon: TRIC, dis: true, hint: '文件夹摘要随「开始翻译」生成' });
+    entries.push({ sep: true });
+  }
+  entries.push({ label: '复制', icon: '&#xE8C8;' }, { label: '重命名', icon: '&#xE8AC;', dis: true }, { label: '删除', icon: '&#xE74D;', dis: true }, { sep: true }, { label: '属性', icon: '&#xE946;' });
+  openMenu(e.clientX, e.clientY, entries);
+});
+$('#gridWrap').addEventListener('click', (e) => {
+  const th = e.target.closest('th[data-sort]');
+  const t = tab();
+  if (th) {
+    const col = th.dataset.sort;
+    t.sort = t.sort.col === col ? { col, dir: -t.sort.dir } : { col, dir: 1 };
+    render(); return;
+  }
+  const row = e.target.closest('tr[data-n]');
+  if (!row) return;
+  const name = row.dataset.n;
+  if (e.ctrlKey || e.metaKey) { if (t.sel.has(name)) t.sel.delete(name); else t.sel.add(name); }
+  else if (e.shiftKey && t.sel.size) {
+    const order = sortedList(t).map((i) => i.n);
+    const last = order.findIndex((n) => t.sel.has(n));
+    const cur = order.indexOf(name);
+    for (let i = Math.min(last, cur); i <= Math.max(last, cur); i++) t.sel.add(order[i]);
+  } else { t.sel.clear(); t.sel.add(name); }
+  render();
+});
+$('#btnAi').addEventListener('click', () => {
+  const t = tab();
+  if (!configured() || t.kind !== 'folder') { log('fail', !configured() ? '未配置 AI 服务：按钮不可用' : '当前页面不提供翻译'); renderLog(); return; }
+  if (t.session.running) stopTranslate(t); else startTranslate(t);
+});
+$('#addr').addEventListener('click', (e) => {
+  const t = tab();
+  if (e.target.closest('#btnRefresh')) { stopTranslate(t, '刷新'); applyCache(t.node); render(); return; }
+  const crumb = e.target.closest('.crumb');
+  if (!crumb) return;
+  const node = NODES[t.node];
+  if (crumb.classList.contains('last')) return;
+  const target = crumb.dataset.i === '0' ? t.id + ':home' : node.up;
+  if (target) navigate(t, target);
+});
+$('#btnUp').addEventListener('click', () => { const t = tab(); const up = NODES[t.node].up; if (up) navigate(t, up); });
+$('#btnBack').addEventListener('click', () => go(tab(), -1));
+$('#btnFwd').addEventListener('click', () => go(tab(), 1));
+$('#gridWrap').addEventListener('dblclick', (e) => {
+  const row = e.target.closest('tr[data-n]');
+  if (!row) return;
+  const t = tab();
+  const child = (CHILD[t.node] || {})[row.dataset.n];
+  if (child) navigate(t, child);
+});
+document.querySelectorAll('.tab').forEach((el) => el.addEventListener('click', () => { curTab = el.dataset.tab; render(); }));
+$('#themeBtn').addEventListener('click', () => {
+  const b = document.body;
+  b.dataset.theme = b.dataset.theme === 'light' ? 'dark' : 'light';
+});
+$('#sideBtn').addEventListener('click', () => $('#side').classList.toggle('show'));
+$('#toastX').addEventListener('click', () => $('#toast').remove());
+setTimeout(() => { const t = $('#toast'); if (t) t.remove(); }, 14000);
+$('#btnSettings').addEventListener('click', () => {
+  const s = $('#settings');
+  const show = !s.classList.contains('show');
+  s.classList.toggle('show', show);
+  if (show) renderSettings(); else render();
+});
+$('#settings').addEventListener('click', (e) => {
+  const ni = e.target.closest('.set-item');
+  if (ni) { if (ni.dataset.nav !== '8') { $('#settings').classList.remove('show'); render(); } return; }
+  if (e.target.id === 'btnTest') {
+    const out = $('#testOut');
+    out.className = 'test-out'; out.textContent = '测试中…';
+    const ctl = new AbortController();
+    const t0 = performance.now();
+    fakeApi('psum', { item: { sum: { 'zh-CN': '', en: '' } }, count: 1 }, ctl.signal)
+      .then(() => { out.className = 'test-out ok'; out.textContent = `连接成功 · ${Math.round(performance.now() - t0)} ms · ${endpoint()}`; })
+      .catch((err) => { out.className = 'test-out bad'; out.textContent = `失败：${err.message}`; });
+    return;
+  }
+  if (e.target.id === 'btnClear') { clearCache(); render(); return; }
+  const seg = e.target.closest('#setPortable .sg');
+  if (seg) { cfg.portable = seg.dataset.v === '1'; store.set(CFG_KEY, cfg); renderSettings(); }
+});
+$('#settings').addEventListener('input', (e) => {
+  const id = e.target.id;
+  if (id === 'setUrl') cfg.url = e.target.value;
+  else if (id === 'setModel') cfg.model = e.target.value;
+  else if (id === 'setKey') { apiKey = e.target.value; return; }
+  else return;
+  store.set(CFG_KEY, cfg);
+  renderButton();
+});
+$('#settings').addEventListener('change', (e) => {
+  if (e.target.id === 'setType') { cfg.type = e.target.value; store.set(CFG_KEY, cfg); renderSettings(); renderButton(); }
+  if (e.target.id === 'setLang') {
+    cfg.lang = e.target.value; store.set(CFG_KEY, cfg);
+    for (const k of Object.keys(items)) for (const it of items[k]) { it.tr = null; it.sumText = null; it.trFail = null; it.sumFail = null; }
+    applyCache(tab().node);
+    log('cache', `目标语言切换为 ${cfg.lang}，已按缓存重新回填`);
+    render();
+  }
+});
+function bindSeg(id, fn) {
+  $(id).addEventListener('click', (e) => {
+    const sg = e.target.closest('.sg');
+    if (!sg) return;
+    $(id).querySelectorAll('.sg').forEach((x) => x.classList.toggle('on', x === sg));
+    fn(sg.dataset.v);
+  });
+}
+bindSeg('#segDelay', (v) => { sim.delay = +v; });
+bindSeg('#segFail', (v) => { sim.fail = +v; });
+bindSeg('#segPage', (v) => {
+  const t = tab();
+  stopTranslate(t, '切换页面类型');
+  t.kind = v; t.sel.clear();
+  render();
+});
+bindSeg('#segPreset', (v) => {
+  if (v === 'local') Object.assign(cfg, { type: 'openai', url: 'http://localhost:11434/v1', model: 'qwen2.5:7b' });
+  else if (v === 'cloud') Object.assign(cfg, { type: 'openai', url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' });
+  else Object.assign(cfg, { url: '', model: '' });
+  store.set(CFG_KEY, cfg);
+  log('cache', v === 'none' ? '已切到未配置：按钮不可用' : `已切到${v === 'local' ? '本地服务' : '云端'}预设`);
+  render();
+});
+
+/* ================= 启动 ================= */
+applyCache('A:proj', true);
+applyCache('B:dl', true);
+render();
+renderLog();
+log('cache', '原型就绪：AI 为本地模拟，未发任何网络请求');
+})();
+</script>
+</body>
+</html>
