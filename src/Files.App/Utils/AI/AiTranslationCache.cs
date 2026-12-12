@@ -1,6 +1,8 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Microsoft.Extensions.Logging;
+
 namespace Files.App.Utils.AI
 {
 	[JsonSourceGenerationOptions(WriteIndented = true)]
@@ -92,7 +94,16 @@ namespace Files.App.Utils.AI
 			}
 			catch (JsonException)
 			{
-				SystemIO.File.Move(_filePath, $"{_filePath}.corrupt-{DateTime.UtcNow.Ticks}");
+				try
+				{
+					SystemIO.File.Move(_filePath, $"{_filePath}.corrupt-{DateTime.UtcNow.Ticks}");
+				}
+				catch (Exception ex) when (ex is SystemIO.IOException or UnauthorizedAccessException)
+				{
+					// Keeping the unreadable file is best effort: the cache still starts empty.
+					App.Logger?.LogWarning(ex, "Could not back up the unreadable AI translation cache file '{FilePath}'.", _filePath);
+				}
+
 				return;
 			}
 
@@ -110,7 +121,16 @@ namespace Files.App.Utils.AI
 		private void Save()
 		{
 			var json = JsonSerializer.Serialize(_cache.ToDictionary(), AiCacheJsonContext.Default.DictionaryStringString);
-			AtomicFile.WriteAllText(_filePath, json);
+
+			try
+			{
+				AtomicFile.WriteAllText(_filePath, json);
+			}
+			catch (Exception ex) when (ex is SystemIO.IOException or UnauthorizedAccessException)
+			{
+				// Persisting is best effort: a failed write must not break the caller.
+				App.Logger?.LogWarning(ex, "Could not save the AI translation cache to '{FilePath}'.", _filePath);
+			}
 		}
 	}
 }

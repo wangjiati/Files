@@ -69,6 +69,35 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
+		public void Constructor_CorruptLockedFile_StartsEmpty()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			File.WriteAllText(path, "{ not json");
+			using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+			var cache = new AiTranslationCache(path);
+
+			Assert.AreEqual(0, cache.Count);
+			Assert.IsNull(cache.Get("missing"));
+		}
+
+		[TestMethod]
+		public void Constructor_CorruptUnmovableFile_StartsEmpty()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			File.WriteAllText(path, "{ not json");
+			// Sharing reads only keeps the file readable while making the backup rename fail.
+			using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+			var cache = new AiTranslationCache(path);
+
+			Assert.AreEqual(0, cache.Count);
+			Assert.IsNull(cache.Get("missing"));
+		}
+
+		[TestMethod]
 		public void Constructor_NullJson_StartsEmptyWithoutBackup()
 		{
 			using var directory = new TemporaryDirectory();
@@ -177,6 +206,32 @@ namespace Files.App.UnitTests.AI
 			var reloaded = new AiTranslationCache(path);
 			Assert.AreEqual(0, reloaded.Count);
 			Assert.IsNull(reloaded.Get("a"));
+		}
+
+		[TestMethod]
+		public async Task SaveAsync_UnwritablePath_DoesNotThrow()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			Directory.CreateDirectory(path);
+			var cache = new AiTranslationCache(path);
+
+			await cache.SaveAsync();
+
+			Assert.AreEqual(0, cache.Count);
+		}
+
+		[TestMethod]
+		public void Clear_UnwritablePath_DoesNotThrow()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			Directory.CreateDirectory(path);
+			var cache = new AiTranslationCache(path);
+
+			cache.Clear();
+
+			Assert.AreEqual(0, cache.Count);
 		}
 
 		private sealed partial class TemporaryDirectory : IDisposable
