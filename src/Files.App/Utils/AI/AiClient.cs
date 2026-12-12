@@ -29,6 +29,7 @@ namespace Files.App.Utils.AI
 	internal sealed class AiClient : IAiClient
 	{
 		private const int MaxAttempts = 2;
+		private const int MaxErrorBodyLength = 512;
 		private const int MaxTokens = 4096;
 		private const double Temperature = 0;
 		private const string AnthropicVersion = "2023-06-01";
@@ -81,8 +82,20 @@ namespace Files.App.Utils.AI
 
 			string path = type is AiApiType.AnthropicMessages ? "/v1/messages" : "/chat/completions";
 			string url = baseUrl.TrimEnd('/');
+			string requestUri;
 
-			return url.EndsWith(path, StringComparison.OrdinalIgnoreCase) ? url : url + path;
+			if (url.EndsWith(path, StringComparison.OrdinalIgnoreCase))
+				requestUri = url;
+			// An Anthropic base URL that already ends with /v1 only needs the messages segment.
+			else if (type is AiApiType.AnthropicMessages && url.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+				requestUri = url + "/messages";
+			else
+				requestUri = url + path;
+
+			if (!Uri.TryCreate(requestUri, UriKind.Absolute, out _))
+				throw new AiClientException($"The AI endpoint URL '{baseUrl}' is not a valid absolute URL.");
+
+			return requestUri;
 		}
 
 		private static string ExtractReply(AiApiType type, string response)
@@ -91,6 +104,9 @@ namespace Files.App.Utils.AI
 			{
 				using var document = JsonDocument.Parse(response);
 				var root = document.RootElement;
+
+				if (root.ValueKind is not JsonValueKind.Object)
+					throw new AiClientException("The AI response is not a JSON object.");
 
 				if (type is AiApiType.AnthropicMessages)
 				{
@@ -127,6 +143,13 @@ namespace Files.App.Utils.AI
 			}
 
 			throw new AiClientException("The AI response did not contain a reply.");
+		}
+
+		private static async Task<string> ReadErrorBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+		{
+			string body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+			return body.Length > MaxErrorBodyLength ? body[..MaxErrorBodyLength] : body;
 		}
 
 		private static bool IsRetryable(HttpStatusCode statusCode)
@@ -203,7 +226,9 @@ namespace Files.App.Utils.AI
 						continue;
 					}
 
-					throw new AiClientException($"The AI request failed with status code {(int)response.StatusCode}.");
+					string errorBody = await ReadErrorBodyAsync(response, cancellationToken);
+
+					throw new AiClientException($"The AI request to {requestUri} failed with status code {(int)response.StatusCode}. Response: {errorBody}");
 				}
 				catch (HttpRequestException) when (attempt < MaxAttempts)
 				{

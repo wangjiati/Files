@@ -228,6 +228,55 @@ namespace Files.App.UnitTests.AI
 			Assert.AreEqual(0, handler.Requests);
 		}
 
+		[TestMethod]
+		public async Task CompleteAsync_Anthropic_BaseEndingWithV1_AppendsOnlyMessages()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, AnthropicResponse));
+			var client = CreateClient(handler, new FakeSettings { ApiType = AiApiType.AnthropicMessages, EndpointUrl = "https://api.anthropic.com/v1" });
+
+			await client.CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None);
+
+			Assert.AreEqual("https://api.anthropic.com/v1/messages", handler.LastRequestUri!.ToString());
+		}
+
+		[TestMethod]
+		[DataRow("http://")]
+		[DataRow("api.openai.com/v1")]
+		public async Task CompleteAsync_InvalidEndpointUrl_ThrowsAiClientException(string endpointUrl)
+		{
+			var handler = new StubHandler();
+			var client = CreateClient(handler, new FakeSettings { EndpointUrl = endpointUrl });
+
+			await Assert.ThrowsExactlyAsync<AiClientException>(
+				() => client.CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None));
+
+			Assert.AreEqual(0, handler.Requests);
+		}
+
+		[TestMethod]
+		public async Task CompleteAsync_NonObjectJsonRoot_ThrowsAiClientException()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, "[]"));
+
+			await Assert.ThrowsExactlyAsync<AiClientException>(
+				() => CreateClient(handler).CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None));
+
+			Assert.AreEqual(1, handler.Requests);
+		}
+
+		[TestMethod]
+		public async Task CompleteAsync_NonSuccess_IncludesRequestUriAndTruncatedBody()
+		{
+			string head = new string('h', 512);
+			var handler = new StubHandler(Json(HttpStatusCode.BadRequest, head + "TAIL"));
+
+			var error = await Assert.ThrowsExactlyAsync<AiClientException>(
+				() => CreateClient(handler).CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None));
+
+			StringAssert.Contains(error.Message, "https://api.openai.com/v1/chat/completions");
+			StringAssert.Contains(error.Message, head);
+			Assert.IsFalse(error.Message.Contains("TAIL", StringComparison.Ordinal));
+		}
 		private static AiClient CreateClient(StubHandler handler, FakeSettings? settings = null, FakeKeyStore? keyStore = null)
 			=> new(settings ?? new FakeSettings(), keyStore ?? new FakeKeyStore("k"), new HttpClient(handler));
 
