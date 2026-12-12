@@ -436,7 +436,7 @@ internal sealed class AiTranslationSession
 - 每批开始前检查 `isCurrent()` 与取消令牌；`isCurrent()` 为 `false` → `Stop()` 并结束。
 - 每批的 `AiPromptItem`：名称用 `ItemNameRaw`；文件夹附带子项名（`System.IO.Directory.EnumerateFileSystemEntries(item.ItemPath)`，取前 50 个，`IOException` / `UnauthorizedAccessException` / `ArgumentException` 时给空列表）；文件不带子项。
 - 批次返回后逐条写回：`Translation` 非空 → 写 `TranslatedName`、清 `TranslatedNameError`、写缓存；`Translation` 为 `null` → 写 `TranslatedNameError`（`Strings.AiReplyMissingItem.GetLocalizedResource()`）且值保持为空；文件夹的 `Summary` 非空 → 写 `AiSummary`、清 `AiSummaryError`、写缓存；`Summary` 为 `null` 时摘要保持空白（不标错）。
-- 批次抛异常：取消 → 结束；其余 → 该批条目写错误位（异常消息），继续下一批。
+- 批次抛异常：取消 → 结束；其余 → 该批条目写错误位（`Strings.AiRequestFailed`，**不是** `ex.Message`——错误位会作为单元格 tooltip 显示；异常细节用 `App.Logger?.LogWarning(ex, …)` 记录，每批一次），继续下一批。
 - 每批结束重算 `Done`（`TranslatedName` 非空的条目数）并触发一次 `ProgressChanged`；全部结束或 `Stop()` 后 `IsRunning = false`，并 `SaveAsync()` 一次。
 - `Stop()`：取消内部 `CancellationTokenSource`；在途请求被取消且不重试。
 - `SummarizeFilesAsync`：逐个文件串行；`IsAiSummaryPending = true` → `IsTextFile` 为真才 `ReadHeadAsync` → `CompleteAsync(AiPromptKind.SummarizeFiles, [item], ct)` → 写 `AiSummary` / 清错误位 / 写缓存 → `IsAiSummaryPending = false`；异常写 `AiSummaryError`；结束后 `SaveAsync()` 一次。
@@ -457,7 +457,7 @@ internal interface IAiTranslationService
 - `GenerateFileSummariesAsync` 走该页会话的 `SummarizeFilesAsync`。
 - 注册 `.AddSingleton<IAiTranslationService, AiTranslationService>()`。
 
-`Resources.resw` 增加 `AiReplyMissingItem` = `The reply did not contain a translation for this item`。
+`Resources.resw` 增加 `AiReplyMissingItem` = `The reply did not contain a translation for this item` 与 `AiRequestFailed` = `The AI request failed`。
 
 - [ ] **步骤 4：运行测试验证通过，并构建应用**
 
@@ -490,7 +490,7 @@ git commit -m "feat: add AI translation session with batching, cancellation and 
 
 `AiPage.xaml`（模板 `DevToolsPage.xaml`）：`Page.DataContext` 放 `AiViewModel`；`wctcontrols:SettingsCard` 排 7 张卡——接口类型（`ComboBox`）、端点 URL（`TextBox`，`Text="{x:Bind ViewModel.EndpointUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"`，`PlaceholderText="http://localhost:11434/v1"`）、API Key（`PasswordBox`）、模型名称（`TextBox`，`PlaceholderText="qwen2.5:7b"`）、目标语言（`ComboBox`，`ItemsSource="{x:Bind ViewModel.Languages}"`，另含一项"跟随界面语言"）、测试连接（`Button Command="{x:Bind ViewModel.TestConnectionCommand, Mode=OneWay}"` + 结果 `TextBlock`）、清除翻译缓存（`Button Command="{x:Bind ViewModel.ClearCacheCommand, Mode=OneWay}"`）；页首一段隐私说明 `TextBlock`。`PasswordBox.Password` 不可双向绑定：code-behind 里 `PasswordChanged` → `ViewModel.SetApiKey(PasswordBox.Password)`；`Loaded` 时若 `ViewModel.GetApiKey()` 非空则回填到 `PasswordBox.Password`；`Loaded` / `Unloaded` 调 `ViewModel.StartListening()` / `StopListening()`。
 
-`AiViewModel`：`Ioc.Default.GetRequiredService<IAiSettingsService>() / IAiApiKeyStore / IAiClient / IAiTranslationCache`；显式 `ICommand` 属性 + `new RelayCommand(...)`（照 `DevToolsViewModel`）；属性 setter 直接写设置服务（即时生效，无"保存"按钮）；`Languages` 来自 `AppLanguageHelper.SupportedLanguages`（**复用**，不硬编码语言表）；`TestConnectionCommand` 用 `AiClient.CompleteAsync(AiPromptKind.TranslateAndSummarizeFolders, [new AiPromptItem("test", null, null, null)], ct)`，成功写 `Strings.SettingsAiTestSucceeded`、失败写 `Strings.SettingsAiTestFailed`（含异常消息）；`ClearCacheCommand` 调 `IAiTranslationCache.Clear()`；`IsKeyPersisted` 来自 `IAiApiKeyStore.IsPersisted`，为 `false` 时显示便携版提示。
+`AiViewModel`：`Ioc.Default.GetRequiredService<IAiSettingsService>() / IAiApiKeyStore / IAiClient / IAiTranslationCache`；显式 `ICommand` 属性 + `new RelayCommand(...)`（照 `DevToolsViewModel`）；属性 setter 直接写设置服务（即时生效，无"保存"按钮）；`Languages` 来自 `AppLanguageHelper.SupportedLanguages`（**复用**，不硬编码语言表）；`TestConnectionCommand` 用 `AiClient.CompleteAsync(AiPromptKind.TranslateAndSummarizeFolders, [new AiPromptItem("test", null, null, null)], ct)`，成功写 `Strings.SettingsAiTestSucceeded`、失败写 `Strings.SettingsAiTestFailed`（**不含异常消息**——它是英文且含请求 URI 与响应体；细节用 `App.Logger?.LogWarning(ex, …)` 记录），并用 `CancellationTokenSource` 限时 30 秒（超时按取消处理，客户端不再重试）；`ClearCacheCommand` 调 `IAiTranslationCache.Clear()`；`IsKeyPersisted` 来自 `IAiApiKeyStore.IsPersisted`，为 `false` 时显示便携版提示。
 
 - [ ] **步骤 3：新增文案（en-US，追加到 `</root>` 之前）**
 
@@ -511,7 +511,7 @@ git commit -m "feat: add AI translation session with batching, cancellation and 
 | `SettingsAiTargetLanguageFollow` | `Follow app language` |
 | `SettingsAiTestConnection` | `Test connection` |
 | `SettingsAiTestSucceeded` | `Connection succeeded` |
-| `SettingsAiTestFailed` | `Connection failed: {0}` |
+| `SettingsAiTestFailed` | `Connection failed` |
 | `SettingsAiClearCache` | `Clear translation cache` |
 | `SettingsAiClearCacheDescription` | `Cached translations and summaries are keyed by path, name and target language` |
 | `SettingsAiPrivacyNote` | `Item names, and the beginning of text files you explicitly summarize, are sent to the endpoint above. Nothing is sent until you start a translation or generate a summary.` |
