@@ -6209,4 +6209,25 @@
   <data name="SettingsAiPrivacyNote" xml:space="preserve">
     <value>Item names, and the beginning of text files you explicitly summarize, are sent to the endpoint above. Nothing is sent until you start a translation or generate a summary.</value>
   </data>
+  <data name="StartTranslating" xml:space="preserve">
+    <value>Start translating</value>
+  </data>
+  <data name="StartTranslatingDescription" xml:space="preserve">
+    <value>Translate the names in this folder and summarize its folders with the configured AI service</value>
+  </data>
+  <data name="StopTranslating" xml:space="preserve">
+    <value>Stop translating</value>
+  </data>
+  <data name="StopTranslatingDescription" xml:space="preserve">
+    <value>Stop the running translation</value>
+  </data>
+  <data name="AiTranslateProgress" xml:space="preserve">
+    <value>Stop translating ({0} / {1})</value>
+  </data>
+  <data name="GenerateAiSummary" xml:space="preserve">
+    <value>Generate AI summary</value>
+  </data>
+  <data name="GenerateAiSummaryDescription" xml:space="preserve">
+    <value>Summarize the selected files with the configured AI service</value>
+  </data>
 </root>

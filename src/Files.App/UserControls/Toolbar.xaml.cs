@@ -454,6 +454,11 @@ namespace Files.App.UserControls
 					button.IsChecked = cmd.IsOn;
 				else if (e.PropertyName is nameof(IRichCommand.IsExecutable))
 					button.IsEnabled = cmd.IsExecutable;
+				else if (e.PropertyName is nameof(IRichCommand.ExtendedLabel))
+				{
+					button.Label = cmd.ExtendedLabel;
+					ToolTipService.SetToolTip(button, cmd.HotKeyText is null ? cmd.ExtendedLabel : $"{cmd.ExtendedLabel} ({cmd.HotKeyText})");
+				}
 			};
 			cmd.PropertyChanged += commandPropertyChanged;
 			toggleButtonDetachActions.Add(() => cmd.PropertyChanged -= commandPropertyChanged);

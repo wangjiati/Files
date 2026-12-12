@@ -30,6 +30,7 @@ namespace Files.App.Data.Factories
 		private static readonly IModifiableCommandManager ModifiableCommands = Ioc.Default.GetRequiredService<IModifiableCommandManager>();
 		private static readonly IAddItemService AddItemService = Ioc.Default.GetRequiredService<IAddItemService>();
 		private static readonly ICommandManager Commands = Ioc.Default.GetRequiredService<ICommandManager>();
+		private static readonly IAiSettingsService AiSettings = Ioc.Default.GetRequiredService<IAiSettingsService>();
 		private static IStorageArchiveService StorageArchiveService { get; } = Ioc.Default.GetRequiredService<IStorageArchiveService>();
 
 		public static List<ContextMenuFlyoutItemViewModel> GetItemContextCommandsWithoutShellItems(CurrentInstanceViewModel currentInstanceViewModel, List<ListedItem> selectedItems, BaseLayoutViewModel commandsViewModel, bool shiftPressed, SelectedItemsPropertiesViewModel? selectedItemsPropertiesViewModel, ShellViewModel? itemViewModel = null)
@@ -525,6 +526,16 @@ namespace Files.App.Data.Factories
 					IsEnabled = false
 				},
 				new ContextMenuFlyoutItemViewModelBuilder(Commands.EditInNotepad).Build(),
+				new ContextMenuFlyoutItemViewModelBuilder(Commands.GenerateAiSummary)
+				{
+					IsVisible = AiSettings.IsConfigured
+						&& selectedItems.Count > 0
+						&& selectedItems.All(i => i.PrimaryItemAttribute == StorageItemTypes.File)
+						&& !currentInstanceViewModel.IsPageTypeSearchResults
+						&& !currentInstanceViewModel.IsPageTypeRecycleBin
+						&& !currentInstanceViewModel.IsPageTypeFtp
+						&& !currentInstanceViewModel.IsPageTypeZipFolder,
+				}.Build(),
 				new ContextMenuFlyoutItemViewModel()
 				{
 					ItemType = ContextMenuFlyoutItemType.Separator,
