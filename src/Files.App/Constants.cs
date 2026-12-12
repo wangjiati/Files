@@ -128,6 +128,8 @@ namespace Files.App
 
 			public const string RenamePresetsFileName = "rename_presets.json";
 
+			public const string AiTranslationCacheFileName = "ai_translations.json";
+
 			public const string UserSettingsDatabaseFileName = "user_settings.db";
 
 			public const string FileTagSettingsDatabaseFileName = "filetags.db";

@@ -1,0 +1,121 @@
+// Copyright (c) Files Community
+// Licensed under the MIT License.
+
+using Files.App.Utils.AI;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.IO;
+using System.Threading.Tasks;
+
+namespace Files.App.UnitTests.AI
+{
+	[TestClass]
+	public partial class AiTranslationCacheTests
+	{
+		private const string FileName = "ai_translations.json";
+
+		[TestMethod]
+		public void Constructor_MissingFile_StartsEmpty()
+		{
+			using var directory = new TemporaryDirectory();
+			var cache = new AiTranslationCache(Path.Combine(directory.Path, FileName));
+
+			Assert.AreEqual(0, cache.Count);
+			Assert.IsNull(cache.Get("missing"));
+		}
+
+		[TestMethod]
+		public void Constructor_CorruptFile_PreservesFileAndStartsEmpty()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			File.WriteAllText(path, "{ not json");
+
+			var cache = new AiTranslationCache(path);
+
+			Assert.AreEqual(0, cache.Count);
+			Assert.IsNull(cache.Get("missing"));
+			var backups = Directory.GetFiles(directory.Path, $"{FileName}.corrupt-*");
+			Assert.AreEqual(1, backups.Length);
+			Assert.AreEqual("{ not json", File.ReadAllText(backups[0]));
+			Assert.IsFalse(File.Exists(path));
+		}
+
+		[TestMethod]
+		public void SetThenGet_ReturnsValueAndTranslationKeyFormat()
+		{
+			using var directory = new TemporaryDirectory();
+			var cache = new AiTranslationCache(Path.Combine(directory.Path, FileName));
+			var key = AiTranslationCache.TranslationKey(@"C:\a\docs", "docs", "zh-CN");
+
+			cache.Set(key, "文档");
+
+			Assert.AreEqual(@"tr|C:\a\docs|docs|zh-CN", key);
+			Assert.AreEqual("文档", cache.Get(key));
+			Assert.AreEqual(1, cache.Count);
+		}
+
+		[TestMethod]
+		public async Task SaveAsync_NewInstance_LoadsSavedEntries()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			var cache = new AiTranslationCache(path);
+			var key = AiTranslationCache.TranslationKey(@"C:\a\docs", "docs", "zh-CN");
+			cache.Set(key, "文档");
+
+			await cache.SaveAsync();
+
+			var reloaded = new AiTranslationCache(path);
+			Assert.AreEqual(1, reloaded.Count);
+			Assert.AreEqual("文档", reloaded.Get(key));
+		}
+
+		[TestMethod]
+		public void Set_OverCapacity_KeepsAtMostFiveThousand()
+		{
+			using var directory = new TemporaryDirectory();
+			var cache = new AiTranslationCache(Path.Combine(directory.Path, FileName));
+
+			for (var index = 0; index < 5001; index++)
+				cache.Set($"key-{index}", $"value-{index}");
+
+			Assert.AreEqual(5000, cache.Count);
+			Assert.IsNull(cache.Get("key-0"));
+			Assert.AreEqual("value-5000", cache.Get("key-5000"));
+		}
+
+		[TestMethod]
+		public async Task Clear_RemovesAllEntriesAndPersists()
+		{
+			using var directory = new TemporaryDirectory();
+			var path = Path.Combine(directory.Path, FileName);
+			var cache = new AiTranslationCache(path);
+			cache.Set("a", "1");
+			cache.Set("b", "2");
+			await cache.SaveAsync();
+
+			cache.Clear();
+
+			Assert.AreEqual(0, cache.Count);
+			var reloaded = new AiTranslationCache(path);
+			Assert.AreEqual(0, reloaded.Count);
+			Assert.IsNull(reloaded.Get("a"));
+		}
+
+		private sealed partial class TemporaryDirectory : IDisposable
+		{
+			public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"Files.Tests.{Guid.NewGuid():N}");
+
+			public TemporaryDirectory()
+			{
+				Directory.CreateDirectory(Path);
+			}
+
+			public void Dispose()
+			{
+				Directory.Delete(Path, true);
+			}
+		}
+	}
+}

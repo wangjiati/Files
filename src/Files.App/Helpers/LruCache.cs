@@ -90,6 +90,21 @@ namespace Files.App.Helpers
 			}
 		}
 
+		/// <summary>
+		/// Copies the current entries without changing their recency.
+		/// </summary>
+		public Dictionary<TKey, TValue> ToDictionary()
+		{
+			lock (gate)
+			{
+				var entries = new Dictionary<TKey, TValue>(values.Count);
+				foreach (var key in recencyOrder)
+					entries[key] = values[key];
+
+				return entries;
+			}
+		}
+
 		private void RemoveOldest()
 		{
 			var oldestKey = recencyOrder.Last!.Value;

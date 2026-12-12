@@ -401,6 +401,7 @@ namespace Files.App.Helpers
 					.AddSingleton<IAiCredentialVault, PasswordVaultCredentialVault>()
 					.AddSingleton<IAiApiKeyStore, AiApiKeyStore>()
 					.AddSingleton<IAiClient, AiClient>()
+					.AddSingleton<IAiTranslationCache>(sp => new AiTranslationCache(Path.Combine(AppRuntime.Current.CacheDirectory, Constants.LocalSettings.AiTranslationCacheFileName)))
 					// ViewModels
 					.AddSingleton<MainPageViewModel>()
 					.AddSingleton<InfoPaneViewModel>()
