@@ -7,7 +7,7 @@ namespace Files.App.Data.Contracts
 	{
 		/// <summary>
 		/// Occurs when the session of a page starts, progresses or stops.
-		/// The event can be raised on a background thread, so handlers must marshal to the UI thread.
+		/// The event is raised on the UI thread, so handlers can update bound properties directly.
 		/// </summary>
 		event EventHandler<IShellPage>? SessionChanged;
 

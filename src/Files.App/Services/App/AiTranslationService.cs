@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Utils.AI;
+using System.Runtime.CompilerServices;
 
 namespace Files.App.Services
 {
@@ -14,8 +15,8 @@ namespace Files.App.Services
 		private readonly IAiTranslationCache _cache;
 		private readonly IAiSettingsService _settings;
 
-		// Pages are compared by instance so that two pages of the same folder keep their own session.
-		private readonly Dictionary<object, AiTranslationSession> _sessions = new(ReferenceEqualityComparer.Instance);
+		// A page that is no longer used must not keep its session and item snapshot alive.
+		private readonly ConditionalWeakTable<IShellPage, AiTranslationSession> _sessions = new();
 
 		public AiTranslationService(IAiClient client, IAiTranslationCache cache, IAiSettingsService settings)
 		{
@@ -36,26 +37,20 @@ namespace Files.App.Services
 			=> _sessions.TryGetValue(page, out var session) ? (session.Done, session.Total) : (0, 0);
 
 		/// <inheritdoc/>
-		public async Task StartAsync(IShellPage page)
+		public Task StartAsync(IShellPage page)
 		{
 			Stop(page);
 
-			var session = CreateSession(page);
-			session.ProgressChanged += (_, _) => SessionChanged?.Invoke(this, page);
-			_sessions[page] = session;
+			var weakPage = new WeakReference<IShellPage>(page);
+			var session = CreateSession(page, weakPage);
+			session.ProgressChanged += (_, _) => RaiseSessionChanged(weakPage);
+			_sessions.AddOrUpdate(page, session);
 
 			// The session marks itself running and fills the cached values before its first request.
 			var run = session.StartAsync();
-			SessionChanged?.Invoke(this, page);
+			RaiseSessionChanged(weakPage);
 
-			try
-			{
-				await run;
-			}
-			finally
-			{
-				SessionChanged?.Invoke(this, page);
-			}
+			return FinishAsync(run, weakPage);
 		}
 
 		/// <inheritdoc/>
@@ -65,31 +60,39 @@ namespace Files.App.Services
 				return;
 
 			session.Stop();
-			SessionChanged?.Invoke(this, page);
+			RaiseSessionChanged(new WeakReference<IShellPage>(page));
 		}
 
 		/// <inheritdoc/>
-		public async Task GenerateFileSummariesAsync(IShellPage page, IReadOnlyList<ListedItem> files)
+		public Task GenerateFileSummariesAsync(IShellPage page, IReadOnlyList<ListedItem> files)
 		{
+			var weakPage = new WeakReference<IShellPage>(page);
+
 			if (!_sessions.TryGetValue(page, out var session))
 			{
-				session = CreateSession(page);
-				_sessions[page] = session;
+				session = CreateSession(page, weakPage);
+				_sessions.AddOrUpdate(page, session);
 			}
 
-			SessionChanged?.Invoke(this, page);
+			var run = session.SummarizeFilesAsync(files);
+			RaiseSessionChanged(weakPage);
 
+			return FinishAsync(run, weakPage);
+		}
+
+		private async Task FinishAsync(Task run, WeakReference<IShellPage> weakPage)
+		{
 			try
 			{
-				await session.SummarizeFilesAsync(files);
+				await run;
 			}
 			finally
 			{
-				SessionChanged?.Invoke(this, page);
+				RaiseSessionChanged(weakPage);
 			}
 		}
 
-		private AiTranslationSession CreateSession(IShellPage page)
+		private AiTranslationSession CreateSession(IShellPage page, WeakReference<IShellPage> weakPage)
 		{
 			string folderPath = page.ShellViewModel?.CurrentFolder?.ItemPath ?? string.Empty;
 
@@ -98,7 +101,23 @@ namespace Files.App.Services
 				_client,
 				_cache,
 				_settings.ResolveTargetLanguage(),
-				() => page.ShellViewModel?.CurrentFolder?.ItemPath == folderPath);
+				// A page that cannot be reached anymore is no longer the target of the session.
+				() => weakPage.TryGetTarget(out var target) && target.ShellViewModel?.CurrentFolder?.ItemPath == folderPath);
+		}
+
+		private void RaiseSessionChanged(WeakReference<IShellPage> weakPage)
+		{
+			if (!weakPage.TryGetTarget(out var page))
+				return;
+
+			// Handlers update bound properties, so the event is raised on the UI thread.
+			if (App.UiDispatcher is not { } dispatcher)
+			{
+				SessionChanged?.Invoke(this, page);
+				return;
+			}
+
+			dispatcher.TryEnqueue(() => SessionChanged?.Invoke(this, page));
 		}
 	}
 }

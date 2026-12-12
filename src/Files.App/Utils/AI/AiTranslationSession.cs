@@ -32,9 +32,10 @@ namespace Files.App.Utils.AI
 		}
 
 		/// <summary>
-		/// Gets a value that indicates whether a translation run is in progress.
+		/// Gets a value that indicates whether a translation or a summary run is in progress.
 		/// </summary>
-		public bool IsRunning { get; private set; }
+		public bool IsRunning
+			=> Volatile.Read(ref _translationCts) is not null || Volatile.Read(ref _summaryCts) is not null;
 
 		/// <summary>
 		/// Gets the number of items that have a translated name.
@@ -57,14 +58,16 @@ namespace Files.App.Utils.AI
 		/// <param name="cancellationToken">The token to cancel the run.</param>
 		public async Task StartAsync(CancellationToken cancellationToken = default)
 		{
-			if (IsRunning)
+			if (Volatile.Read(ref _summaryCts) is not null)
 				return;
 
-			IsRunning = true;
-			Total = _items.Count;
-
 			using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-			_translationCts = cts;
+
+			// The run that owns the request source keeps it, so a second run returns without starting.
+			if (Interlocked.CompareExchange(ref _translationCts, cts, null) is not null)
+				return;
+
+			Total = _items.Count;
 
 			try
 			{
@@ -76,8 +79,7 @@ namespace Files.App.Utils.AI
 			}
 			finally
 			{
-				_translationCts = null;
-				IsRunning = false;
+				Interlocked.CompareExchange(ref _translationCts, null, cts);
 				await _cache.SaveAsync();
 			}
 		}
@@ -87,8 +89,8 @@ namespace Files.App.Utils.AI
 		/// </summary>
 		public void Stop()
 		{
-			Cancel(_translationCts);
-			Cancel(_summaryCts);
+			Cancel(Volatile.Read(ref _translationCts));
+			Cancel(Volatile.Read(ref _summaryCts));
 
 			static void Cancel(CancellationTokenSource? cts)
 			{
@@ -98,7 +100,7 @@ namespace Files.App.Utils.AI
 				}
 				catch (ObjectDisposedException)
 				{
-					// The operation finished and disposed its token source first.
+					// The run finished and disposed its token source first.
 				}
 			}
 		}
@@ -111,7 +113,10 @@ namespace Files.App.Utils.AI
 		public async Task SummarizeFilesAsync(IReadOnlyList<ListedItem> files, CancellationToken cancellationToken = default)
 		{
 			using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-			_summaryCts = cts;
+
+			// The run that owns the request source keeps it, so a second run returns without starting.
+			if (Interlocked.CompareExchange(ref _summaryCts, cts, null) is not null)
+				return;
 
 			try
 			{
@@ -120,7 +125,7 @@ namespace Files.App.Utils.AI
 			}
 			finally
 			{
-				_summaryCts = null;
+				Interlocked.CompareExchange(ref _summaryCts, null, cts);
 				await _cache.SaveAsync();
 			}
 		}
@@ -186,7 +191,16 @@ namespace Files.App.Utils.AI
 			{
 				var replies = await _client.CompleteAsync(AiPromptKind.TranslateAndSummarizeFolders, promptItems, cancellationToken);
 
-				ApplyReplies(batch, replies);
+				if (replies.Count == batch.Count)
+				{
+					ApplyReplies(batch, replies);
+				}
+				else
+				{
+					// A reply that does not cover the batch must not write back any item of it.
+					App.Logger?.LogWarning("The AI reply contained {ReplyCount} items for {BatchCount} requested items.", replies.Count, batch.Count);
+					MarkBatchFailed(batch);
+				}
 			}
 			catch (Exception) when (cancellationToken.IsCancellationRequested)
 			{
@@ -223,6 +237,9 @@ namespace Files.App.Utils.AI
 					CacheTranslation(item, translation);
 				}
 
+				// An earlier failed request must not keep its summary error on an item that this batch answered.
+				item.AiSummaryError = null;
+
 				if (!item.IsFolder)
 					continue;
 
@@ -233,7 +250,6 @@ namespace Files.App.Utils.AI
 					continue;
 
 				item.AiSummary = summary;
-				item.AiSummaryError = null;
 				CacheSummary(item, summary);
 			}
 		}
@@ -245,7 +261,10 @@ namespace Files.App.Utils.AI
 			foreach (var item in batch)
 			{
 				item.TranslatedNameError = message;
-				item.AiSummaryError = message;
+
+				// Only folders have a summary request in this path, so a failed batch must not mark the summary column of files.
+				if (item.IsFolder)
+					item.AiSummaryError = message;
 			}
 		}
 
