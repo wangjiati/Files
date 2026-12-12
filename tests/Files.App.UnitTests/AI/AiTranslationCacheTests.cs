@@ -67,6 +67,17 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
+		public void SummaryKey_NormalizesToUtc()
+		{
+			var utc = new DateTimeOffset(2024, 11, 2, 10, 12, 0, TimeSpan.Zero);
+			var shifted = new DateTimeOffset(2024, 11, 2, 18, 12, 0, TimeSpan.FromHours(8));
+
+			Assert.AreEqual(
+				AiTranslationCache.SummaryKey(@"C:\a\docs", "zh-CN", utc),
+				AiTranslationCache.SummaryKey(@"C:\a\docs", "zh-CN", shifted));
+		}
+
+		[TestMethod]
 		public async Task SaveAsync_NewInstance_LoadsSavedEntries()
 		{
 			using var directory = new TemporaryDirectory();
