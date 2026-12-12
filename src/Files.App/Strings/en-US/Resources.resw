@@ -6146,4 +6146,10 @@
   <data name="AiSummaryPending" xml:space="preserve">
     <value>Generating summary…</value>
   </data>
+  <data name="AiReplyMissingItem" xml:space="preserve">
+    <value>The reply did not contain a translation for this item</value>
+  </data>
+  <data name="AiRequestFailed" xml:space="preserve">
+    <value>The AI request failed</value>
+  </data>
 </root>

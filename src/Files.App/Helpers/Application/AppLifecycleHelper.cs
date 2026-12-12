@@ -402,6 +402,7 @@ namespace Files.App.Helpers
 					.AddSingleton<IAiApiKeyStore, AiApiKeyStore>()
 					.AddSingleton<IAiClient, AiClient>()
 					.AddSingleton<IAiTranslationCache>(sp => new AiTranslationCache(Path.Combine(AppRuntime.Current.CacheDirectory, Constants.LocalSettings.AiTranslationCacheFileName)))
+					.AddSingleton<IAiTranslationService, AiTranslationService>()
 					// ViewModels
 					.AddSingleton<MainPageViewModel>()
 					.AddSingleton<InfoPaneViewModel>()
