@@ -9,6 +9,7 @@ namespace Files.App.Actions
 		private readonly IContentPageContext context;
 		private readonly IAiTranslationService translationService;
 		private readonly IAiSettingsService settingsService;
+		private readonly IAiServiceResolver serviceResolver;
 
 		public string Label
 			=> IsOn
@@ -40,7 +41,7 @@ namespace Files.App.Actions
 			=> context.ShellPage is { } page && translationService.IsRunning(page);
 
 		public bool IsExecutable
-			=> IsOn || (settingsService.IsConfigured
+			=> IsOn || (serviceResolver.IsAvailable(AiServiceSlot.Translation)
 				&& context.PageType is ContentPageTypes.Folder or ContentPageTypes.Library
 				// The results are only visible in the details view, so no other layout may start a run.
 				&& context.PageLayoutType == typeof(DetailsLayoutPage));
@@ -50,6 +51,7 @@ namespace Files.App.Actions
 			context = Ioc.Default.GetRequiredService<IContentPageContext>();
 			translationService = Ioc.Default.GetRequiredService<IAiTranslationService>();
 			settingsService = Ioc.Default.GetRequiredService<IAiSettingsService>();
+			serviceResolver = Ioc.Default.GetRequiredService<IAiServiceResolver>();
 
 			context.PropertyChanged += Context_PropertyChanged;
 			settingsService.PropertyChanged += SettingsService_PropertyChanged;

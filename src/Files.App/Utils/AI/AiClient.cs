@@ -1,7 +1,6 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -9,13 +8,30 @@ using System.Text;
 
 namespace Files.App.Utils.AI
 {
-	internal sealed record AiChatRequest(string Model, AiChatMessage[] Messages, double Temperature, int MaxTokens);
+	internal sealed record AiChatRequest(
+		string Model,
+		AiChatMessage[] Messages,
+		double Temperature,
+		int MaxTokens,
+		bool? Stream = null,
+		AiThinkingOptions? Thinking = null,
+		string? ReasoningEffort = null);
 
-	internal sealed record AiAnthropicRequest(string Model, string System, AiChatMessage[] Messages, int MaxTokens, double Temperature);
+	internal sealed record AiAnthropicRequest(
+		string Model,
+		string System,
+		AiChatMessage[] Messages,
+		int MaxTokens,
+		double Temperature,
+		bool? Stream = null,
+		AiThinkingOptions? Thinking = null);
+
+	internal sealed record AiThinkingOptions(string Type);
 
 	[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 	[JsonSerializable(typeof(AiChatRequest))]
 	[JsonSerializable(typeof(AiAnthropicRequest))]
+	[JsonSerializable(typeof(AiThinkingOptions))]
 	[JsonSerializable(typeof(AiChatMessage))]
 	[JsonSerializable(typeof(AiPromptItem[]))]
 	internal sealed partial class AiJsonContext : JsonSerializerContext
@@ -40,35 +56,37 @@ namespace Files.App.Utils.AI
 		private static readonly HttpClient SharedHttpClient = new(CreateSharedHandler()) { Timeout = TimeSpan.FromSeconds(60) };
 
 		private readonly IAiSettingsService _settings;
-		private readonly IAiApiKeyStore _keyStore;
+		private readonly IAiServiceResolver _resolver;
 		private readonly HttpClient _httpClient;
 
-		public AiClient(IAiSettingsService settings, IAiApiKeyStore keyStore)
-			: this(settings, keyStore, SharedHttpClient)
+		public AiClient(IAiSettingsService settings, IAiServiceResolver resolver)
+			: this(settings, resolver, SharedHttpClient)
 		{
 		}
 
-		internal AiClient(IAiSettingsService settings, IAiApiKeyStore keyStore, HttpClient httpClient)
+		internal AiClient(IAiSettingsService settings, IAiServiceResolver resolver, HttpClient httpClient)
 		{
 			_settings = settings;
-			_keyStore = keyStore;
+			_resolver = resolver;
 			_httpClient = httpClient;
 		}
 
 		/// <inheritdoc/>
 		public async Task<IReadOnlyList<AiReplyItem?>> CompleteAsync(AiPromptKind kind, IReadOnlyList<AiPromptItem> items, CancellationToken cancellationToken)
 		{
-			if (!_settings.IsConfigured)
+			AiServiceConfig config = _resolver.Resolve(AiServiceSlot.Translation);
+
+			if (string.IsNullOrWhiteSpace(config.EndpointUrl) || string.IsNullOrWhiteSpace(config.ModelName))
 				throw new AiClientException("The AI endpoint URL and the model name must be set.");
 
-			AiApiType apiType = _settings.ApiType;
-			string requestUri = BuildRequestUri(apiType, _settings.EndpointUrl);
-			IReadOnlyList<AiChatMessage> messages = AiPrompts.BuildMessages(kind, GetLanguageName(), items);
+			AiApiType apiType = config.Preset.ApiType;
+			string requestUri = BuildRequestUri(apiType, config.EndpointUrl);
+			IReadOnlyList<AiChatMessage> messages = AiPrompts.BuildMessages(kind, GetLanguageName(config.Preset.LanguageStyle), items);
 			string body = apiType is AiApiType.AnthropicMessages
-				? BuildAnthropicBody(messages)
-				: BuildOpenAiBody(messages);
+				? BuildAnthropicBody(config.ModelName, messages)
+				: BuildOpenAiBody(config.ModelName, messages);
 
-			string response = await SendAsync(apiType, requestUri, body, _keyStore.GetApiKey(), cancellationToken);
+			string response = await SendAsync(apiType, requestUri, body, config.ApiKey, cancellationToken);
 
 			if (!AiReplyParser.TryParseBatchReply(ExtractReply(apiType, response), items.Count, out var result))
 				throw new AiClientException("The AI reply could not be parsed.");
@@ -159,31 +177,20 @@ namespace Files.App.Utils.AI
 		internal static HttpMessageHandler CreateSharedHandler()
 			=> new HttpClientHandler { AllowAutoRedirect = false };
 
-		private string GetLanguageName()
-		{
-			string code = _settings.ResolveTargetLanguage();
+		private string GetLanguageName(AiLanguageStyle style)
+			=> AiLanguage.ToLanguageName(_settings.ResolveTargetLanguage(), style);
 
-			try
-			{
-				return CultureInfo.GetCultureInfo(code).EnglishName;
-			}
-			catch (CultureNotFoundException)
-			{
-				return code;
-			}
-		}
-
-		private string BuildOpenAiBody(IReadOnlyList<AiChatMessage> messages)
+		private static string BuildOpenAiBody(string modelName, IReadOnlyList<AiChatMessage> messages)
 		{
-			var request = new AiChatRequest(_settings.ModelName, [.. messages], Temperature, MaxTokens);
+			var request = new AiChatRequest(modelName, [.. messages], Temperature, MaxTokens);
 
 			return JsonSerializer.Serialize(request, AiJsonContext.Default.AiChatRequest);
 		}
 
-		private string BuildAnthropicBody(IReadOnlyList<AiChatMessage> messages)
+		private static string BuildAnthropicBody(string modelName, IReadOnlyList<AiChatMessage> messages)
 		{
 			string system = messages.FirstOrDefault(message => message.Role is "system")?.Content ?? string.Empty;
-			var request = new AiAnthropicRequest(_settings.ModelName, system, [.. messages.Where(message => message.Role is not "system")], MaxTokens, Temperature);
+			var request = new AiAnthropicRequest(modelName, system, [.. messages.Where(message => message.Role is not "system")], MaxTokens, Temperature);
 
 			return JsonSerializer.Serialize(request, AiJsonContext.Default.AiAnthropicRequest);
 		}

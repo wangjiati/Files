@@ -39,14 +39,14 @@
 			Text="{helpers:ResourceString Name=SettingsAiPrivacyNote}"
 			TextWrapping="WrapWholeWords" />
 
-		<!--  API type  -->
+		<!--  Preset  -->
 		<wctcontrols:SettingsCard
 			Description="{helpers:ResourceString Name=SettingsAiApiTypeDescription}"
 			Header="{helpers:ResourceString Name=SettingsAiApiType}">
 			<uc:ComboBoxEx
 				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiApiType}"
-				ItemsSource="{x:Bind ViewModel.ApiTypes.Values}"
-				SelectedItem="{x:Bind ViewModel.SelectedApiType, Mode=TwoWay}" />
+				ItemsSource="{x:Bind ViewModel.Presets}"
+				SelectedItem="{x:Bind ViewModel.SelectedPreset, Mode=TwoWay}" />
 		</wctcontrols:SettingsCard>
 
 		<!--  Endpoint URL  -->

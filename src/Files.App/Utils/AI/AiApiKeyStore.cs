@@ -86,12 +86,18 @@ namespace Files.App.Utils.AI
 
 	internal sealed class AiApiKeyStore : IAiApiKeyStore
 	{
-		private const string Resource = "Files:AiApiKey";
+		private const string TranslationResource = "Files:AiApiKey";
+		private const string SummaryResource = "Files:AiApiKey:Summary";
 		private const string User = "ApiKey";
 
 		private readonly IAiCredentialVault _vault;
-		private string _memoryKey = string.Empty;
-		private bool _isPersisted;
+
+		// Each service keeps its own key, so that changing one does not replace the other one.
+		private readonly Dictionary<AiServiceSlot, SlotState> _states = new()
+		{
+			[AiServiceSlot.Translation] = new SlotState(),
+			[AiServiceSlot.Summary] = new SlotState(),
+		};
 
 		public AiApiKeyStore(IAiCredentialVault vault)
 		{
@@ -99,16 +105,17 @@ namespace Files.App.Utils.AI
 		}
 
 		/// <inheritdoc/>
-		public bool IsPersisted => _isPersisted;
+		public bool IsPersisted(AiServiceSlot slot) => _states[slot].IsPersisted;
 
 		/// <inheritdoc/>
-		public string GetApiKey()
+		public string GetApiKey(AiServiceSlot slot)
 		{
+			var state = _states[slot];
 			string? vaultKey;
 
 			try
 			{
-				vaultKey = _vault.TryGet(Resource, User);
+				vaultKey = _vault.TryGet(GetResource(slot), User);
 			}
 			catch (Exception)
 			{
@@ -117,49 +124,56 @@ namespace Files.App.Utils.AI
 
 			if (!string.IsNullOrEmpty(vaultKey))
 			{
-				_memoryKey = vaultKey;
-				_isPersisted = true;
+				state.MemoryKey = vaultKey;
+				state.IsPersisted = true;
 				return vaultKey;
 			}
 
-			return _memoryKey;
+			return state.MemoryKey;
 		}
 
 		/// <inheritdoc/>
-		public void SetApiKey(string key)
+		public void SetApiKey(AiServiceSlot slot, string key)
 		{
+			var state = _states[slot];
+
 			if (string.IsNullOrEmpty(key))
 			{
-				ClearApiKey();
+				state.MemoryKey = string.Empty;
+				state.IsPersisted = false;
+
+				try
+				{
+					_vault.TryDelete(GetResource(slot), User);
+				}
+				catch (Exception)
+				{
+					// The key stays in the vault, so a later read reports it as persisted again.
+				}
+
 				return;
 			}
 
-			_memoryKey = key;
+			state.MemoryKey = key;
 
 			try
 			{
-				_isPersisted = _vault.TrySave(Resource, User, key);
+				state.IsPersisted = _vault.TrySave(GetResource(slot), User, key);
 			}
 			catch (Exception)
 			{
-				_isPersisted = false;
+				state.IsPersisted = false;
 			}
 		}
 
-		/// <inheritdoc/>
-		public void ClearApiKey()
-		{
-			_memoryKey = string.Empty;
-			_isPersisted = false;
+		private static string GetResource(AiServiceSlot slot)
+			=> slot is AiServiceSlot.Summary ? SummaryResource : TranslationResource;
 
-			try
-			{
-				_vault.TryDelete(Resource, User);
-			}
-			catch (Exception)
-			{
-				// The key stays in the vault, so a later read reports it as persisted again.
-			}
+		private sealed class SlotState
+		{
+			public string MemoryKey { get; set; } = string.Empty;
+
+			public bool IsPersisted { get; set; }
 		}
 	}
 }

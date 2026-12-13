@@ -17,27 +17,26 @@ namespace Files.App.ViewModels.Settings
 		public ICommand TestConnectionCommand { get; }
 		public ICommand ClearCacheCommand { get; }
 
-		public Dictionary<AiApiType, string> ApiTypes { get; } = new()
-		{
-			{ AiApiType.OpenAiCompatible, Strings.SettingsAiApiTypeOpenAi.GetLocalizedResource() },
-			{ AiApiType.AnthropicMessages, Strings.SettingsAiApiTypeAnthropic.GetLocalizedResource() },
-		};
+		/// <summary>
+		/// Gets the identifiers of the presets the name translation service can be set to.
+		/// </summary>
+		public IReadOnlyList<string> Presets { get; } = AiServicePresets.All.Select(preset => preset.Id).ToArray();
 
 		/// <summary>
 		/// Gets the reply languages, starting with the entry that follows the interface language.
 		/// </summary>
 		public ObservableCollection<AppLanguageItem> Languages { get; }
 
-		private string selectedApiType = null!;
-		public string SelectedApiType
+		private string selectedPreset = null!;
+		public string SelectedPreset
 		{
-			get => selectedApiType;
+			get => selectedPreset;
 			set
 			{
-				if (value is null || !SetProperty(ref selectedApiType, value))
+				if (value is null || !SetProperty(ref selectedPreset, value))
 					return;
 
-				AiSettingsService.ApiType = ResolveApiType(value);
+				AiSettingsService.TranslationPresetId = value;
 			}
 		}
 
@@ -61,7 +60,7 @@ namespace Files.App.ViewModels.Settings
 			set
 			{
 				if (SetProperty(ref endpointUrl, value))
-					AiSettingsService.EndpointUrl = value;
+					AiSettingsService.TranslationEndpointUrl = value;
 			}
 		}
 
@@ -72,7 +71,7 @@ namespace Files.App.ViewModels.Settings
 			set
 			{
 				if (SetProperty(ref modelName, value))
-					AiSettingsService.ModelName = value;
+					AiSettingsService.TranslationModelName = value;
 			}
 		}
 
@@ -116,11 +115,11 @@ namespace Files.App.ViewModels.Settings
 			};
 			Languages = new(AppLanguageHelper.SupportedLanguages.Prepend(followAppLanguage));
 
-			selectedApiType = ResolveApiTypeName(AiSettingsService.ApiType);
+			selectedPreset = AiSettingsService.TranslationPresetId;
 			selectedLanguage = ResolveLanguage(AiSettingsService.TargetLanguage);
-			endpointUrl = AiSettingsService.EndpointUrl;
-			modelName = AiSettingsService.ModelName;
-			RefreshKeyState(ApiKeyStore.GetApiKey());
+			endpointUrl = AiSettingsService.TranslationEndpointUrl;
+			modelName = AiSettingsService.TranslationModelName;
+			RefreshKeyState(ApiKeyStore.GetApiKey(AiServiceSlot.Translation));
 
 			TestConnectionCommand = new RelayCommand(DoTestConnectionAsync);
 			ClearCacheCommand = new RelayCommand(DoClearCache);
@@ -137,7 +136,7 @@ namespace Files.App.ViewModels.Settings
 
 		internal string GetApiKey()
 		{
-			string key = ApiKeyStore.GetApiKey();
+			string key = ApiKeyStore.GetApiKey(AiServiceSlot.Translation);
 			RefreshKeyState(key);
 
 			return key;
@@ -149,8 +148,8 @@ namespace Files.App.ViewModels.Settings
 			if (key == GetApiKey())
 				return;
 
-			ApiKeyStore.SetApiKey(key);
-			RefreshKeyState(ApiKeyStore.GetApiKey());
+			ApiKeyStore.SetApiKey(AiServiceSlot.Translation, key);
+			RefreshKeyState(ApiKeyStore.GetApiKey(AiServiceSlot.Translation));
 		}
 
 		private void OnSharedSettingChanged(object? sender, PropertyChangedEventArgs e) => RefreshSettings(e.PropertyName);
@@ -158,38 +157,23 @@ namespace Files.App.ViewModels.Settings
 		// Reads the shared settings without writing them back through the property setters.
 		private void RefreshSettings(string? name = null)
 		{
-			if (name is null or nameof(IAiSettingsService.ApiType))
-				SetProperty(ref selectedApiType, ResolveApiTypeName(AiSettingsService.ApiType), nameof(SelectedApiType));
-			if (name is null or nameof(IAiSettingsService.EndpointUrl))
-				SetProperty(ref endpointUrl, AiSettingsService.EndpointUrl, nameof(EndpointUrl));
-			if (name is null or nameof(IAiSettingsService.ModelName))
-				SetProperty(ref modelName, AiSettingsService.ModelName, nameof(ModelName));
+			if (name is null or nameof(IAiSettingsService.TranslationPresetId))
+				SetProperty(ref selectedPreset, AiSettingsService.TranslationPresetId, nameof(SelectedPreset));
+			if (name is null or nameof(IAiSettingsService.TranslationEndpointUrl))
+				SetProperty(ref endpointUrl, AiSettingsService.TranslationEndpointUrl, nameof(EndpointUrl));
+			if (name is null or nameof(IAiSettingsService.TranslationModelName))
+				SetProperty(ref modelName, AiSettingsService.TranslationModelName, nameof(ModelName));
 			if (name is null or nameof(IAiSettingsService.TargetLanguage))
 				SetProperty(ref selectedLanguage, ResolveLanguage(AiSettingsService.TargetLanguage), nameof(SelectedLanguage));
 			if (name is null)
-				RefreshKeyState(ApiKeyStore.GetApiKey());
+				RefreshKeyState(ApiKeyStore.GetApiKey(AiServiceSlot.Translation));
 		}
 
 		// The notice only applies to a key that exists and could not be stored.
 		private void RefreshKeyState(string key)
 		{
-			IsKeyPersisted = ApiKeyStore.IsPersisted;
-			ShowKeyNotPersistedNotice = !string.IsNullOrEmpty(key) && !ApiKeyStore.IsPersisted;
-		}
-
-		// A setting file from a newer version or an edited one can hold an API type this build does not know.
-		private string ResolveApiTypeName(AiApiType apiType)
-			=> ApiTypes.TryGetValue(apiType, out var name) ? name : ApiTypes[AiApiType.OpenAiCompatible];
-
-		private AiApiType ResolveApiType(string name)
-		{
-			foreach (var option in ApiTypes)
-			{
-				if (option.Value == name)
-					return option.Key;
-			}
-
-			return AiApiType.OpenAiCompatible;
+			IsKeyPersisted = ApiKeyStore.IsPersisted(AiServiceSlot.Translation);
+			ShowKeyNotPersistedNotice = !string.IsNullOrEmpty(key) && !ApiKeyStore.IsPersisted(AiServiceSlot.Translation);
 		}
 
 		private AppLanguageItem ResolveLanguage(string code)

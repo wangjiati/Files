@@ -2,7 +2,6 @@
 // Licensed under the MIT License.
 
 using Files.App.Data.Contracts;
-using Files.App.Data.Enums;
 using Files.App.Utils.AI;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -30,7 +29,7 @@ namespace Files.App.UnitTests.AI
 		public async Task CompleteAsync_OpenAi_PostsToChatCompletionsWithBearer()
 		{
 			var handler = new StubHandler(Json(HttpStatusCode.OK, OpenAiResponse));
-			var client = CreateClient(handler, new FakeSettings { EndpointUrl = "https://api.openai.com/v1", ModelName = "gpt-4o-mini" }, new FakeKeyStore("k"));
+			var client = CreateClient(handler, new FakeSettings { TranslationEndpointUrl = "https://api.openai.com/v1", TranslationModelName = "gpt-4o-mini" }, new FakeKeyStore("k"));
 
 			await client.CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None);
 
@@ -47,19 +46,19 @@ namespace Files.App.UnitTests.AI
 		public async Task CompleteAsync_BaseUrlWithTrailingSlashOrFullPath_IsNotDoubled()
 		{
 			var trailingSlash = new StubHandler(Json(HttpStatusCode.OK, OpenAiResponse));
-			await CreateClient(trailingSlash, new FakeSettings { EndpointUrl = "https://api.openai.com/v1/" })
+			await CreateClient(trailingSlash, new FakeSettings { TranslationEndpointUrl = "https://api.openai.com/v1/" })
 				.CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None);
 
 			Assert.AreEqual("https://api.openai.com/v1/chat/completions", trailingSlash.LastRequestUri!.ToString());
 
 			var fullPath = new StubHandler(Json(HttpStatusCode.OK, OpenAiResponse));
-			await CreateClient(fullPath, new FakeSettings { EndpointUrl = "https://api.openai.com/v1/chat/completions" })
+			await CreateClient(fullPath, new FakeSettings { TranslationEndpointUrl = "https://api.openai.com/v1/chat/completions" })
 				.CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None);
 
 			Assert.AreEqual("https://api.openai.com/v1/chat/completions", fullPath.LastRequestUri!.ToString());
 
 			var anthropicFullPath = new StubHandler(Json(HttpStatusCode.OK, AnthropicResponse));
-			await CreateClient(anthropicFullPath, new FakeSettings { ApiType = AiApiType.AnthropicMessages, EndpointUrl = "https://api.anthropic.com/v1/messages/" })
+			await CreateClient(anthropicFullPath, new FakeSettings { TranslationPresetId = "anthropic-messages", TranslationEndpointUrl = "https://api.anthropic.com/v1/messages/" })
 				.CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None);
 
 			Assert.AreEqual("https://api.anthropic.com/v1/messages", anthropicFullPath.LastRequestUri!.ToString());
@@ -80,7 +79,7 @@ namespace Files.App.UnitTests.AI
 		public async Task CompleteAsync_Anthropic_SendsApiKeyAndVersionHeaders()
 		{
 			var handler = new StubHandler(Json(HttpStatusCode.OK, AnthropicResponse));
-			var client = CreateClient(handler, new FakeSettings { ApiType = AiApiType.AnthropicMessages, EndpointUrl = "https://api.anthropic.com", ModelName = "claude-3-5-haiku-latest" }, new FakeKeyStore("k"));
+			var client = CreateClient(handler, new FakeSettings { TranslationPresetId = "anthropic-messages", TranslationEndpointUrl = "https://api.anthropic.com", TranslationModelName = "claude-3-5-haiku-latest" }, new FakeKeyStore("k"));
 
 			await client.CompleteAsync(AiPromptKind.TranslateAndSummarizeFolders, FileItems, CancellationToken.None);
 
@@ -143,7 +142,7 @@ namespace Files.App.UnitTests.AI
 		public async Task CompleteAsync_ReadsAnthropicTextBlock()
 		{
 			var handler = new StubHandler(Json(HttpStatusCode.OK, AnthropicResponse));
-			var client = CreateClient(handler, new FakeSettings { ApiType = AiApiType.AnthropicMessages, EndpointUrl = "https://api.anthropic.com" });
+			var client = CreateClient(handler, new FakeSettings { TranslationPresetId = "anthropic-messages", TranslationEndpointUrl = "https://api.anthropic.com" });
 
 			var items = await client.CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None);
 
@@ -220,7 +219,7 @@ namespace Files.App.UnitTests.AI
 		public async Task CompleteAsync_NotConfigured_Throws()
 		{
 			var handler = new StubHandler();
-			var client = CreateClient(handler, new FakeSettings { EndpointUrl = string.Empty });
+			var client = CreateClient(handler, new FakeSettings { TranslationEndpointUrl = string.Empty });
 
 			await Assert.ThrowsExactlyAsync<AiClientException>(
 				() => client.CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None));
@@ -232,7 +231,7 @@ namespace Files.App.UnitTests.AI
 		public async Task CompleteAsync_Anthropic_BaseEndingWithV1_AppendsOnlyMessages()
 		{
 			var handler = new StubHandler(Json(HttpStatusCode.OK, AnthropicResponse));
-			var client = CreateClient(handler, new FakeSettings { ApiType = AiApiType.AnthropicMessages, EndpointUrl = "https://api.anthropic.com/v1" });
+			var client = CreateClient(handler, new FakeSettings { TranslationPresetId = "anthropic-messages", TranslationEndpointUrl = "https://api.anthropic.com/v1" });
 
 			await client.CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None);
 
@@ -245,7 +244,7 @@ namespace Files.App.UnitTests.AI
 		public async Task CompleteAsync_InvalidEndpointUrl_ThrowsAiClientException(string endpointUrl)
 		{
 			var handler = new StubHandler();
-			var client = CreateClient(handler, new FakeSettings { EndpointUrl = endpointUrl });
+			var client = CreateClient(handler, new FakeSettings { TranslationEndpointUrl = endpointUrl });
 
 			await Assert.ThrowsExactlyAsync<AiClientException>(
 				() => client.CompleteAsync(AiPromptKind.SummarizeFiles, FileItems, CancellationToken.None));
@@ -305,7 +304,12 @@ namespace Files.App.UnitTests.AI
 		}
 
 		private static AiClient CreateClient(StubHandler handler, FakeSettings? settings = null, FakeKeyStore? keyStore = null)
-			=> new(settings ?? new FakeSettings(), keyStore ?? new FakeKeyStore("k"), new HttpClient(handler));
+		{
+			settings ??= new FakeSettings();
+			keyStore ??= new FakeKeyStore("k");
+
+			return new AiClient(settings, new AiServiceResolver(settings, keyStore), new HttpClient(handler));
+		}
 
 		private static Func<HttpResponseMessage> Json(HttpStatusCode statusCode, string body)
 			=> () => new HttpResponseMessage(statusCode) { Content = new StringContent(body) };
@@ -363,28 +367,34 @@ namespace Files.App.UnitTests.AI
 		{
 			public event PropertyChangedEventHandler? PropertyChanged;
 
-			public AiApiType ApiType { get; set; } = AiApiType.OpenAiCompatible;
+			public string TranslationPresetId { get; set; } = "openai-chat";
 
-			public string EndpointUrl { get; set; } = "https://api.openai.com/v1";
+			public bool TranslationUsesSummaryService { get; set; }
 
-			public string ModelName { get; set; } = "gpt-4o-mini";
+			public string TranslationEndpointUrl { get; set; } = "https://api.openai.com/v1";
+
+			public string TranslationModelName { get; set; } = "gpt-4o-mini";
+
+			public string SummaryPresetId { get; set; } = "openai-chat";
+
+			public bool SummaryUsesTranslationService { get; set; }
+
+			public string SummaryEndpointUrl { get; set; } = string.Empty;
+
+			public string SummaryModelName { get; set; } = string.Empty;
 
 			public string TargetLanguage { get; set; } = "en-US";
-
-			public bool IsConfigured => !string.IsNullOrWhiteSpace(EndpointUrl) && !string.IsNullOrWhiteSpace(ModelName);
 
 			public string ResolveTargetLanguage() => string.IsNullOrWhiteSpace(TargetLanguage) ? "en-US" : TargetLanguage;
 		}
 
 		private sealed class FakeKeyStore(string apiKey) : IAiApiKeyStore
 		{
-			public bool IsPersisted => true;
+			public bool IsPersisted(AiServiceSlot slot) => true;
 
-			public string GetApiKey() => apiKey;
+			public string GetApiKey(AiServiceSlot slot) => apiKey;
 
-			public void SetApiKey(string key) => apiKey = key;
-
-			public void ClearApiKey() => apiKey = string.Empty;
+			public void SetApiKey(AiServiceSlot slot, string key) => apiKey = key;
 		}
 	}
 }

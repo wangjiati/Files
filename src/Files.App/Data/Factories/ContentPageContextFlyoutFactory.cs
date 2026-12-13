@@ -30,7 +30,8 @@ namespace Files.App.Data.Factories
 		private static readonly IModifiableCommandManager ModifiableCommands = Ioc.Default.GetRequiredService<IModifiableCommandManager>();
 		private static readonly IAddItemService AddItemService = Ioc.Default.GetRequiredService<IAddItemService>();
 		private static readonly ICommandManager Commands = Ioc.Default.GetRequiredService<ICommandManager>();
-		private static readonly IAiSettingsService AiSettings = Ioc.Default.GetRequiredService<IAiSettingsService>();
+		private static readonly IAiServiceResolver AiServiceResolver = Ioc.Default.GetRequiredService<IAiServiceResolver>();
+		private static readonly IAiTranslationService AiTranslationService = Ioc.Default.GetRequiredService<IAiTranslationService>();
 		private static readonly IContentPageContext ContentPage = Ioc.Default.GetRequiredService<IContentPageContext>();
 		private static IStorageArchiveService StorageArchiveService { get; } = Ioc.Default.GetRequiredService<IStorageArchiveService>();
 
@@ -529,7 +530,8 @@ namespace Files.App.Data.Factories
 				new ContextMenuFlyoutItemViewModelBuilder(Commands.EditInNotepad).Build(),
 				new ContextMenuFlyoutItemViewModelBuilder(Commands.GenerateAiSummary)
 				{
-					IsVisible = AiSettings.IsConfigured
+					IsVisible = AiServiceResolver.IsAvailable(AiServiceSlot.Summary)
+						&& AiTranslationService.CanSummarize
 						&& ContentPage.PageType is ContentPageTypes.Folder or ContentPageTypes.Library
 						// The summaries are only visible in the details view.
 						&& ContentPage.PageLayoutType == typeof(DetailsLayoutPage)

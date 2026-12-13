@@ -11,6 +11,7 @@ namespace Files.App.Actions
 		private readonly IContentPageContext context;
 		private readonly IAiTranslationService translationService;
 		private readonly IAiSettingsService settingsService;
+		private readonly IAiServiceResolver serviceResolver;
 
 		public string Label
 			=> Strings.GenerateAiSummary.GetLocalizedResource();
@@ -19,7 +20,8 @@ namespace Files.App.Actions
 			=> Strings.GenerateAiSummaryDescription.GetLocalizedResource();
 
 		public bool IsExecutable
-			=> settingsService.IsConfigured
+			=> serviceResolver.IsAvailable(AiServiceSlot.Summary)
+				&& translationService.CanSummarize
 				&& context.PageType is ContentPageTypes.Folder or ContentPageTypes.Library
 				// The results are only visible in the details view, so no other layout may start a run.
 				&& context.PageLayoutType == typeof(DetailsLayoutPage)
@@ -33,6 +35,7 @@ namespace Files.App.Actions
 			context = Ioc.Default.GetRequiredService<IContentPageContext>();
 			translationService = Ioc.Default.GetRequiredService<IAiTranslationService>();
 			settingsService = Ioc.Default.GetRequiredService<IAiSettingsService>();
+			serviceResolver = Ioc.Default.GetRequiredService<IAiServiceResolver>();
 
 			context.PropertyChanged += Context_PropertyChanged;
 			settingsService.PropertyChanged += SettingsService_PropertyChanged;
@@ -41,7 +44,8 @@ namespace Files.App.Actions
 
 		public Task ExecuteAsync(object? parameter = null)
 		{
-			if (!IsExecutable || context.ShellPage is not { } page)
+			// The summary service can become unavailable between the check and the call.
+			if (!IsExecutable || !translationService.CanSummarize || context.ShellPage is not { } page)
 				return Task.CompletedTask;
 
 			// The summary is written into a column that is hidden until a run shows it.

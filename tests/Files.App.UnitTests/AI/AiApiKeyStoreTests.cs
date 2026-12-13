@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Data.Contracts;
 using Files.App.Utils.AI;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -12,6 +13,7 @@ namespace Files.App.UnitTests.AI
 	public class AiApiKeyStoreTests
 	{
 		private const string Resource = "Files:AiApiKey";
+		private const string SummaryResource = "Files:AiApiKey:Summary";
 		private const string User = "ApiKey";
 
 		[TestMethod]
@@ -21,7 +23,7 @@ namespace Files.App.UnitTests.AI
 			vault.Secrets[(Resource, User)] = "vault-key";
 			var store = new AiApiKeyStore(vault);
 
-			Assert.AreEqual("vault-key", store.GetApiKey());
+			Assert.AreEqual("vault-key", store.GetApiKey(AiServiceSlot.Translation));
 		}
 
 		[TestMethod]
@@ -30,10 +32,10 @@ namespace Files.App.UnitTests.AI
 			var vault = new FakeVault { CanSave = false };
 			var store = new AiApiKeyStore(vault);
 
-			store.SetApiKey("memory-key");
+			store.SetApiKey(AiServiceSlot.Translation, "memory-key");
 
-			Assert.IsFalse(store.IsPersisted);
-			Assert.AreEqual("memory-key", store.GetApiKey());
+			Assert.IsFalse(store.IsPersisted(AiServiceSlot.Translation));
+			Assert.AreEqual("memory-key", store.GetApiKey(AiServiceSlot.Translation));
 		}
 
 		[TestMethod]
@@ -41,10 +43,10 @@ namespace Files.App.UnitTests.AI
 		{
 			var store = new AiApiKeyStore(new ThrowingVault());
 
-			store.SetApiKey("memory-key");
+			store.SetApiKey(AiServiceSlot.Translation, "memory-key");
 
-			Assert.IsFalse(store.IsPersisted);
-			Assert.AreEqual("memory-key", store.GetApiKey());
+			Assert.IsFalse(store.IsPersisted(AiServiceSlot.Translation));
+			Assert.AreEqual("memory-key", store.GetApiKey(AiServiceSlot.Translation));
 		}
 
 		[TestMethod]
@@ -52,15 +54,34 @@ namespace Files.App.UnitTests.AI
 		{
 			var vault = new FakeVault();
 			var store = new AiApiKeyStore(vault);
-			store.SetApiKey("saved-key");
-			Assert.IsTrue(store.IsPersisted);
+			store.SetApiKey(AiServiceSlot.Translation, "saved-key");
+			Assert.IsTrue(store.IsPersisted(AiServiceSlot.Translation));
 
-			store.SetApiKey(string.Empty);
+			store.SetApiKey(AiServiceSlot.Translation, string.Empty);
 
-			Assert.IsFalse(store.IsPersisted);
-			Assert.AreEqual(string.Empty, store.GetApiKey());
+			Assert.IsFalse(store.IsPersisted(AiServiceSlot.Translation));
+			Assert.AreEqual(string.Empty, store.GetApiKey(AiServiceSlot.Translation));
 			Assert.AreEqual(1, vault.DeleteCount);
 			Assert.IsFalse(vault.Secrets.ContainsKey((Resource, User)));
+		}
+
+		[TestMethod]
+		public void SetApiKey_PerSlot_UsesSeparateCredentials()
+		{
+			var vault = new FakeVault();
+			var store = new AiApiKeyStore(vault);
+
+			store.SetApiKey(AiServiceSlot.Translation, "translation-key");
+			store.SetApiKey(AiServiceSlot.Summary, "summary-key");
+
+			Assert.AreEqual("translation-key", vault.Secrets[(Resource, User)]);
+			Assert.AreEqual("summary-key", vault.Secrets[(SummaryResource, User)]);
+
+			// Clearing one service must leave the key of the other one alone.
+			store.SetApiKey(AiServiceSlot.Translation, string.Empty);
+
+			Assert.AreEqual(string.Empty, store.GetApiKey(AiServiceSlot.Translation));
+			Assert.AreEqual("summary-key", store.GetApiKey(AiServiceSlot.Summary));
 		}
 
 		private sealed class FakeVault : IAiCredentialVault

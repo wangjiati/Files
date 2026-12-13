@@ -12,6 +12,11 @@ namespace Files.App.Data.Contracts
 		event EventHandler<IShellPage>? SessionChanged;
 
 		/// <summary>
+		/// Gets a value that indicates whether the summary service can summarize folders and files.
+		/// </summary>
+		bool CanSummarize { get; }
+
+		/// <summary>
 		/// Gets a value that indicates whether the page has a running translation session.
 		/// </summary>
 		/// <param name="page">The page to check.</param>

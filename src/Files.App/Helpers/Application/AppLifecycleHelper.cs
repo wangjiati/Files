@@ -400,6 +400,7 @@ namespace Files.App.Helpers
 					.AddSingleton</*IVersionControlService,*/ LibGit2Service>()
 					.AddSingleton<IAiCredentialVault, PasswordVaultCredentialVault>()
 					.AddSingleton<IAiApiKeyStore, AiApiKeyStore>()
+					.AddSingleton<IAiServiceResolver, AiServiceResolver>()
 					.AddSingleton<IAiClient, AiClient>()
 					.AddSingleton<IAiTranslationCache>(sp => new AiTranslationCache(Path.Combine(AppRuntime.Current.CacheDirectory, Constants.LocalSettings.AiTranslationCacheFileName)))
 					.AddSingleton<IAiTranslationService, AiTranslationService>()

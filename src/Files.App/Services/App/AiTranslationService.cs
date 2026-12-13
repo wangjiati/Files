@@ -14,19 +14,33 @@ namespace Files.App.Services
 		private readonly IAiClient _client;
 		private readonly IAiTranslationCache _cache;
 		private readonly IAiSettingsService _settings;
+		private readonly IAiServiceResolver _resolver;
 
 		// A page that is no longer used must not keep its session and item snapshot alive.
 		private readonly ConditionalWeakTable<IShellPage, PageSession> _sessions = new();
 
-		public AiTranslationService(IAiClient client, IAiTranslationCache cache, IAiSettingsService settings)
+		public AiTranslationService(IAiClient client, IAiTranslationCache cache, IAiSettingsService settings, IAiServiceResolver resolver)
 		{
 			_client = client;
 			_cache = cache;
 			_settings = settings;
+			_resolver = resolver;
 		}
 
 		/// <inheritdoc/>
 		public event EventHandler<IShellPage>? SessionChanged;
+
+		/// <inheritdoc/>
+		public bool CanSummarize
+		{
+			get
+			{
+				if (!_resolver.IsAvailable(AiServiceSlot.Summary))
+					return false;
+
+				return _resolver.Resolve(AiServiceSlot.Summary).Preset.SupportsSummary;
+			}
+		}
 
 		/// <inheritdoc/>
 		public bool IsRunning(IShellPage page)

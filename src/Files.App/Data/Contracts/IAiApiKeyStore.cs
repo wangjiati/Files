@@ -6,23 +6,22 @@ namespace Files.App.Data.Contracts
 	public interface IAiApiKeyStore
 	{
 		/// <summary>
-		/// Gets a value that indicates whether the API key is stored in the credential vault.
+		/// Gets a value that indicates whether the API key of the given service is stored in the credential vault.
 		/// </summary>
-		bool IsPersisted { get; }
+		/// <param name="slot">The service the key belongs to.</param>
+		bool IsPersisted(AiServiceSlot slot);
 
 		/// <summary>
-		/// Gets the API key.
+		/// Gets the API key of the given service.
 		/// </summary>
-		string GetApiKey();
+		/// <param name="slot">The service the key belongs to.</param>
+		string GetApiKey(AiServiceSlot slot);
 
 		/// <summary>
-		/// Sets the API key. An empty value clears the stored key.
+		/// Sets the API key of the given service. An empty value clears the stored key.
 		/// </summary>
-		void SetApiKey(string key);
-
-		/// <summary>
-		/// Clears the API key.
-		/// </summary>
-		void ClearApiKey();
+		/// <param name="slot">The service the key belongs to.</param>
+		/// <param name="key">The key to store.</param>
+		void SetApiKey(AiServiceSlot slot, string key);
 	}
 }
