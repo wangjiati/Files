@@ -23,6 +23,8 @@ namespace Files.App.Utils.Storage
 			return columnId switch
 			{
 				DetailsLayoutColumnIds.Name => item.Name,
+				DetailsLayoutColumnIds.AiTranslatedName => item.TranslatedName,
+				DetailsLayoutColumnIds.AiSummary => item.AiSummary,
 				DetailsLayoutColumnIds.DateModified => item.ItemDateModifiedReal,
 				DetailsLayoutColumnIds.DateCreated => item.ItemDateCreatedReal,
 				DetailsLayoutColumnIds.ItemType => item.ItemType,

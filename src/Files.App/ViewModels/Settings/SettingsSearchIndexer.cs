@@ -23,6 +23,7 @@ namespace Files.App.ViewModels.Settings
 				(SettingsPageKind.ActionsPage,    Strings.Actions.GetLocalizedResource(),         () => new ActionsPage()),
 				(SettingsPageKind.TagsPage,       Strings.FileTags.GetLocalizedResource(),        () => new TagsPage()),
 				(SettingsPageKind.DevToolsPage,   Strings.DevTools.GetLocalizedResource(),        () => new DevToolsPage()),
+				(SettingsPageKind.AiPage,         Strings.Ai.GetLocalizedResource(),              () => new AiPage()),
 				(SettingsPageKind.AdvancedPage,   Strings.Advanced.GetLocalizedResource(),        () => new AdvancedPage()),
 				(SettingsPageKind.AboutPage,      Strings.About.GetLocalizedResource(),           () => new AboutPage()),
 			};

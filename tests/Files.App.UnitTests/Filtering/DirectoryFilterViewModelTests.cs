@@ -445,5 +445,60 @@ namespace Files.App.UnitTests.Filtering
 			Assert.AreEqual(MinDate, viewModel.MinDate);
 			Assert.AreEqual(MaxDate, viewModel.MaxDate);
 		}
+
+		[TestMethod]
+		public void ToExtensionColumnFilter_TypeEditor_KeepsExtensionSelectionOutOfTheTypeCondition()
+		{
+			var viewModel = new DirectoryFilterViewModel(DirectoryColumnKind.Type, DirectoryFilterSpec.Empty);
+			viewModel.LoadChoices(
+				[new DirectoryFilterChoice("Text Document", "Text Document")],
+				[new DirectoryFilterChoice(".txt", ".txt"), new DirectoryFilterChoice(".png", ".png")]);
+
+			Assert.IsNull(viewModel.ToExtensionColumnFilter());
+
+			viewModel.ExtensionChoices.Single(option => option.Value == ".txt").IsSelected = true;
+			viewModel.IncludeEmptyExtensions = true;
+
+			var extensionFilter = viewModel.ToExtensionColumnFilter();
+
+			Assert.IsNotNull(extensionFilter);
+			Assert.AreEqual(DirectoryColumnKind.Extension, extensionFilter.Column);
+			CollectionAssert.AreEqual(new[] { ".txt" }, extensionFilter.Values.ToArray());
+			Assert.IsTrue(extensionFilter.IncludeEmpty);
+			Assert.AreEqual(0, viewModel.ToColumnFilter().Values.Count);
+		}
+
+		[TestMethod]
+		public void ToExtensionColumnFilter_OtherColumns_HaveNoExtensionCondition()
+		{
+			var tagsViewModel = new DirectoryFilterViewModel(DirectoryColumnKind.Tags, DirectoryFilterSpec.Empty);
+			tagsViewModel.LoadChoices([new DirectoryFilterChoice("Red", "Red")], [new DirectoryFilterChoice(".txt", ".txt")]);
+
+			Assert.IsNull(tagsViewModel.ToExtensionColumnFilter());
+		}
+
+		[TestMethod]
+		public void Constructor_SeedsExtensionSelectionOfTypeEditor()
+		{
+			var initial = new DirectoryFilterSpec
+			{
+				Columns =
+				[
+					new DirectoryColumnFilter { Column = DirectoryColumnKind.Type, Values = ["Text Document"] },
+					new DirectoryColumnFilter { Column = DirectoryColumnKind.Extension, Values = [".txt"], IncludeEmpty = true },
+				],
+			};
+
+			var viewModel = new DirectoryFilterViewModel(DirectoryColumnKind.Type, initial);
+			viewModel.LoadChoices(
+				[new DirectoryFilterChoice("Text Document", "Text Document"), new DirectoryFilterChoice("PNG Image", "PNG Image")],
+				[new DirectoryFilterChoice(".txt", ".txt"), new DirectoryFilterChoice(".png", ".png")]);
+
+			Assert.IsTrue(viewModel.Choices.Single(option => option.Value == "Text Document").IsSelected);
+			Assert.IsTrue(viewModel.ExtensionChoices.Single(option => option.Value == ".txt").IsSelected);
+			Assert.IsFalse(viewModel.ExtensionChoices.Single(option => option.Value == ".png").IsSelected);
+			Assert.IsTrue(viewModel.IncludeEmptyExtensions);
+			Assert.IsFalse(viewModel.IncludeEmpty);
+		}
 	}
 }

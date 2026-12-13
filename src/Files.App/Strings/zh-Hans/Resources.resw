@@ -6015,4 +6015,151 @@
   <data name="MindMapExportSvgDescription" xml:space="preserve">
     <value>把整张思维导图导出为 SVG 图片</value>
   </data>
+  <data name="Ai" xml:space="preserve">
+    <value>AI</value>
+  </data>
+  <data name="AiTranslatedNameColumn" xml:space="preserve">
+    <value>翻译名</value>
+  </data>
+  <data name="AiSummaryColumn" xml:space="preserve">
+    <value>AI 识别摘要</value>
+  </data>
+  <data name="AiSummaryPending" xml:space="preserve">
+    <value>正在生成摘要…</value>
+  </data>
+  <data name="AiReplyMissingItem" xml:space="preserve">
+    <value>回复中没有这一项的翻译</value>
+  </data>
+  <data name="AiReplyMismatch" xml:space="preserve">
+    <value>AI 服务返回的结果数量不符合预期</value>
+  </data>
+  <data name="AiRequestFailed" xml:space="preserve">
+    <value>AI 请求失败</value>
+  </data>
+  <data name="AiRequestUnauthorized" xml:space="preserve">
+    <value>AI 服务拒绝了该密钥，或内置免费额度已用完</value>
+  </data>
+  <data name="AiRequestRateLimited" xml:space="preserve">
+    <value>AI 服务正在限流，请稍后再试</value>
+  </data>
+  <data name="AiBuiltInExpired" xml:space="preserve">
+    <value>内置免费额度已于 2027-12-13 到期，请配置自己的 AI 服务</value>
+  </data>
+  <data name="AiTranslateProgress" xml:space="preserve">
+    <value>停止翻译（{0} / {1}）</value>
+  </data>
+  <data name="StartTranslating" xml:space="preserve">
+    <value>开始翻译</value>
+  </data>
+  <data name="StartTranslatingDescription" xml:space="preserve">
+    <value>用已配置的 AI 服务翻译此文件夹中的名称，并为其中的文件夹生成摘要</value>
+  </data>
+  <data name="StopTranslating" xml:space="preserve">
+    <value>停止翻译</value>
+  </data>
+  <data name="StopTranslatingDescription" xml:space="preserve">
+    <value>停止正在进行的翻译</value>
+  </data>
+  <data name="GenerateAiSummary" xml:space="preserve">
+    <value>生成 AI 摘要</value>
+  </data>
+  <data name="GenerateAiSummaryDescription" xml:space="preserve">
+    <value>用已配置的 AI 服务为所选文件生成摘要</value>
+  </data>
+  <data name="SettingsAiTranslationService" xml:space="preserve">
+    <value>名称翻译服务</value>
+  </data>
+  <data name="SettingsAiSummaryService" xml:space="preserve">
+    <value>摘要服务</value>
+  </data>
+  <data name="SettingsAiPreset" xml:space="preserve">
+    <value>预设</value>
+  </data>
+  <data name="SettingsAiUseSummaryServiceOption" xml:space="preserve">
+    <value>与摘要服务相同</value>
+  </data>
+  <data name="SettingsAiUseTranslationServiceOption" xml:space="preserve">
+    <value>与名称翻译服务相同</value>
+  </data>
+  <data name="SettingsAiGeneral" xml:space="preserve">
+    <value>常规</value>
+  </data>
+  <data name="SettingsAiUseBuiltInKey" xml:space="preserve">
+    <value>使用内置示例密钥</value>
+  </data>
+  <data name="SettingsAiUseBuiltInKeyDescription" xml:space="preserve">
+    <value>关闭后可填写自己的密钥，接口地址与模型会预填所选预设的值。</value>
+  </data>
+  <data name="SettingsAiBuiltInNotice" xml:space="preserve">
+    <value>内置示例密钥使用腾讯的免费体验包，软件作者并未充值，因此不保证可用。免费体验包到期时间：2027-12-13。</value>
+  </data>
+  <data name="SettingsAiBuiltInDocs" xml:space="preserve">
+    <value>腾讯文档</value>
+  </data>
+  <data name="SettingsAiEndpointUrl" xml:space="preserve">
+    <value>接口地址</value>
+  </data>
+  <data name="SettingsAiEndpointUrlDescription" xml:space="preserve">
+    <value>服务的基础地址，请求路径按预设自动拼接</value>
+  </data>
+  <data name="SettingsAiModelName" xml:space="preserve">
+    <value>模型名称</value>
+  </data>
+  <data name="SettingsAiApiKey" xml:space="preserve">
+    <value>API 密钥</value>
+  </data>
+  <data name="SettingsAiApiKeyDescription" xml:space="preserve">
+    <value>保存在 Windows 凭据管理器中，不会写入设置文件。本地模型服务可留空。</value>
+  </data>
+  <data name="SettingsAiApiKeyNotPersisted" xml:space="preserve">
+    <value>便携版：密钥只在本次会话保存在内存中，下次启动需重新输入。</value>
+  </data>
+  <data name="SettingsAiTestConnection" xml:space="preserve">
+    <value>测试连接</value>
+  </data>
+  <data name="SettingsAiTesting" xml:space="preserve">
+    <value>正在测试连接…</value>
+  </data>
+  <data name="SettingsAiTestSucceeded" xml:space="preserve">
+    <value>连接成功</value>
+  </data>
+  <data name="SettingsAiTestFailed" xml:space="preserve">
+    <value>连接失败</value>
+  </data>
+  <data name="SettingsAiTargetLanguage" xml:space="preserve">
+    <value>目标语言</value>
+  </data>
+  <data name="SettingsAiTargetLanguageFollow" xml:space="preserve">
+    <value>跟随应用语言</value>
+  </data>
+  <data name="SettingsAiClearCache" xml:space="preserve">
+    <value>清除翻译缓存</value>
+  </data>
+  <data name="SettingsAiClearCacheDescription" xml:space="preserve">
+    <value>缓存的翻译与摘要按路径、名称和目标语言区分</value>
+  </data>
+  <data name="SettingsAiPrivacyNote" xml:space="preserve">
+    <value>条目名称，以及你明确要求摘要的文本文件的开头部分，会发送到所配置的接口。在你开始翻译或生成摘要之前不会发送任何内容。</value>
+  </data>
+  <data name="SettingsAiPresetTencentHyMt" xml:space="preserve">
+    <value>腾讯混元 Hy MT（内置示例）</value>
+  </data>
+  <data name="SettingsAiPresetTencentHy4Flash" xml:space="preserve">
+    <value>腾讯混元 Hy4 flash（内置示例）</value>
+  </data>
+  <data name="SettingsAiPresetOpenAi" xml:space="preserve">
+    <value>OpenAI 兼容</value>
+  </data>
+  <data name="SettingsAiPresetAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
+  <data name="SettingsAiSummaryUnavailable" xml:space="preserve">
+    <value>没有可用的摘要服务，因此无法生成文件夹和文件摘要。请配置一个支持摘要的服务。</value>
+  </data>
+  <data name="SettingsAiUsesSummaryServiceNote" xml:space="preserve">
+    <value>此服务使用摘要服务的配置。</value>
+  </data>
+  <data name="SettingsAiUsesTranslationServiceNote" xml:space="preserve">
+    <value>此服务使用名称翻译服务的配置。</value>
+  </data>
 </root>

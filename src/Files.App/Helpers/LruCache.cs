@@ -90,6 +90,21 @@ namespace Files.App.Helpers
 			}
 		}
 
+		/// <summary>
+		/// Returns a read-only snapshot of the current entries: the cache and its recency order are not changed.
+		/// </summary>
+		public Dictionary<TKey, TValue> ToDictionary()
+		{
+			lock (gate)
+			{
+				var entries = new Dictionary<TKey, TValue>(values.Count);
+				foreach (var key in recencyOrder)
+					entries[key] = values[key];
+
+				return entries;
+			}
+		}
+
 		private void RemoveOldest()
 		{
 			var oldestKey = recencyOrder.Last!.Value;

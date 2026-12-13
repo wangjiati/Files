@@ -1090,6 +1090,18 @@ namespace Files.App.Views.Layouts
 				condition.LoadFrom(filter);
 			}
 
+			// The type editor keeps its extension selection in the extension condition of the spec.
+			if (filter.Column is DirectoryColumnKind.Type)
+			{
+				bar.RemoveColumnConditions(DirectoryColumnKind.Extension);
+
+				if (viewModel.ToExtensionColumnFilter() is { } extensionFilter)
+				{
+					var extensionCondition = bar.AddCondition(DirectoryColumnKind.Extension, DirectoryConditionJoin.And);
+					extensionCondition.LoadFrom(extensionFilter);
+				}
+			}
+
 			columnFilterFlyout.Hide();
 		}
 
@@ -1105,6 +1117,10 @@ namespace Files.App.Views.Layouts
 
 			if (viewModel.Column is DirectoryColumnKind.Name)
 				bar.ClearNameCondition();
+
+			// The extension selection of the type editor lives in the extension condition.
+			if (viewModel.Column is DirectoryColumnKind.Type)
+				bar.RemoveColumnConditions(DirectoryColumnKind.Extension);
 
 			columnFilterFlyout.Hide();
 		}
@@ -1150,6 +1166,12 @@ namespace Files.App.Views.Layouts
 				column.Show();
 			else
 				column.Hide();
+		}
+
+		public void SetAiColumnsVisible(bool visible)
+		{
+			ColumnsViewModel.GetColumn(DetailsLayoutColumnIds.AiTranslatedName).UserCollapsed = !visible;
+			ColumnsViewModel.GetColumn(DetailsLayoutColumnIds.AiSummary).UserCollapsed = !visible;
 		}
 
 		private void ShellViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)

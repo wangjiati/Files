@@ -41,6 +41,14 @@ namespace Files.App.Data.Items
 		{
 			new(DetailsLayoutColumnIds.Icon, string.Empty, false, 24, true, IsResizable: false),
 			new(DetailsLayoutColumnIds.Name, Strings.Name, false, 240, true, SortOption.Name, MaxWidth: 1000),
+			new(DetailsLayoutColumnIds.AiTranslatedName, Strings.AiTranslatedNameColumn, false, 220, false, null,
+				item => item.TranslatedName, [nameof(ListedItem.TranslatedName), nameof(ListedItem.TranslatedNameError)],
+				item => item.TranslatedNameError is { Length: > 0 } error ? error : item.TranslatedName, MaxWidth: 600),
+			new(DetailsLayoutColumnIds.AiSummary, Strings.AiSummaryColumn, false, 320, false, null,
+				item => item.AiSummary, [nameof(ListedItem.AiSummary), nameof(ListedItem.AiSummaryError), nameof(ListedItem.IsAiSummaryPending)],
+				item => item.AiSummaryError is { Length: > 0 } error ? error
+					: item.IsAiSummaryPending ? Strings.AiSummaryPending.GetLocalizedResource()
+					: item.AiSummary, MaxWidth: 800),
 			new(DetailsLayoutColumnIds.FilterLocation, Strings.FilterLocationColumn, false, 160, true, null,
 				item => item.FilterRelativePath, [nameof(ListedItem.FilterRelativePath)], IsResizable: false),
 			new(DetailsLayoutColumnIds.GitStatus, Strings.GitStatus, true, 80, false),

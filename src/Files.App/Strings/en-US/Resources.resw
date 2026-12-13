@@ -6137,4 +6137,151 @@
   <data name="MindMapExportSvgDescription" xml:space="preserve">
     <value>Export the whole mind map as an SVG picture</value>
   </data>
+  <data name="AiTranslatedNameColumn" xml:space="preserve">
+    <value>Translated name</value>
+  </data>
+  <data name="AiSummaryColumn" xml:space="preserve">
+    <value>AI summary</value>
+  </data>
+  <data name="AiSummaryPending" xml:space="preserve">
+    <value>Generating summary…</value>
+  </data>
+  <data name="AiReplyMissingItem" xml:space="preserve">
+    <value>The reply did not contain a translation for this item</value>
+  </data>
+  <data name="AiRequestFailed" xml:space="preserve">
+    <value>The AI request failed</value>
+  </data>
+  <data name="Ai" xml:space="preserve">
+    <value>AI</value>
+  </data>
+  <data name="SettingsAiEndpointUrl" xml:space="preserve">
+    <value>Endpoint URL</value>
+  </data>
+  <data name="SettingsAiEndpointUrlDescription" xml:space="preserve">
+    <value>Base address of the service; the request path is appended according to the preset.</value>
+  </data>
+  <data name="SettingsAiApiKey" xml:space="preserve">
+    <value>API key</value>
+  </data>
+  <data name="SettingsAiApiKeyDescription" xml:space="preserve">
+    <value>Stored in Windows Credential Manager; never written to the settings file. Leave empty for local model servers.</value>
+  </data>
+  <data name="SettingsAiApiKeyNotPersisted" xml:space="preserve">
+    <value>Portable build: the key is kept in memory for this session only and must be entered again next launch.</value>
+  </data>
+  <data name="SettingsAiModelName" xml:space="preserve">
+    <value>Model name</value>
+  </data>
+  <data name="SettingsAiTargetLanguage" xml:space="preserve">
+    <value>Target language</value>
+  </data>
+  <data name="SettingsAiTargetLanguageFollow" xml:space="preserve">
+    <value>Follow app language</value>
+  </data>
+  <data name="SettingsAiTestConnection" xml:space="preserve">
+    <value>Test connection</value>
+  </data>
+  <data name="SettingsAiTesting" xml:space="preserve">
+    <value>Testing the connection…</value>
+  </data>
+  <data name="SettingsAiTestSucceeded" xml:space="preserve">
+    <value>Connection succeeded</value>
+  </data>
+  <data name="SettingsAiTestFailed" xml:space="preserve">
+    <value>Connection failed</value>
+  </data>
+  <data name="SettingsAiClearCache" xml:space="preserve">
+    <value>Clear translation cache</value>
+  </data>
+  <data name="SettingsAiClearCacheDescription" xml:space="preserve">
+    <value>Cached translations and summaries are keyed by path, name and target language</value>
+  </data>
+  <data name="SettingsAiPrivacyNote" xml:space="preserve">
+    <value>Item names, and the beginning of text files you explicitly summarize, are sent to the configured endpoints. Nothing is sent until you start a translation or generate a summary.</value>
+  </data>
+  <data name="StartTranslating" xml:space="preserve">
+    <value>Start translating</value>
+  </data>
+  <data name="StartTranslatingDescription" xml:space="preserve">
+    <value>Translate the names in this folder and summarize its folders with the configured AI service</value>
+  </data>
+  <data name="StopTranslating" xml:space="preserve">
+    <value>Stop translating</value>
+  </data>
+  <data name="StopTranslatingDescription" xml:space="preserve">
+    <value>Stop the running translation</value>
+  </data>
+  <data name="AiTranslateProgress" xml:space="preserve">
+    <value>Stop translating ({0} / {1})</value>
+  </data>
+  <data name="GenerateAiSummary" xml:space="preserve">
+    <value>Generate AI summary</value>
+  </data>
+  <data name="GenerateAiSummaryDescription" xml:space="preserve">
+    <value>Summarize the selected files with the configured AI service</value>
+  </data>
+  <data name="AiRequestUnauthorized" xml:space="preserve">
+    <value>The AI service rejected the API key, or the built-in free quota is used up.</value>
+  </data>
+  <data name="AiRequestRateLimited" xml:space="preserve">
+    <value>The AI service is rate limiting requests. Try again later.</value>
+  </data>
+  <data name="AiBuiltInExpired" xml:space="preserve">
+    <value>The built-in free quota expired on 2027-12-13. Configure your own AI service.</value>
+  </data>
+  <data name="AiReplyMismatch" xml:space="preserve">
+    <value>The AI service returned an unexpected number of results.</value>
+  </data>
+  <data name="SettingsAiTranslationService" xml:space="preserve">
+    <value>Name translation service</value>
+  </data>
+  <data name="SettingsAiSummaryService" xml:space="preserve">
+    <value>Summary service</value>
+  </data>
+  <data name="SettingsAiPreset" xml:space="preserve">
+    <value>Preset</value>
+  </data>
+  <data name="SettingsAiUseSummaryServiceOption" xml:space="preserve">
+    <value>Same as the summary service</value>
+  </data>
+  <data name="SettingsAiUseTranslationServiceOption" xml:space="preserve">
+    <value>Same as the name translation service</value>
+  </data>
+  <data name="SettingsAiGeneral" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="SettingsAiUseBuiltInKey" xml:space="preserve">
+    <value>Use the built-in example key</value>
+  </data>
+  <data name="SettingsAiUseBuiltInKeyDescription" xml:space="preserve">
+    <value>Turn it off to enter your own key. The endpoint and the model are then pre-filled with the values of the selected preset.</value>
+  </data>
+  <data name="SettingsAiBuiltInNotice" xml:space="preserve">
+    <value>The built-in example keys use Tencent's free trial package. The app author has not paid for it, so availability is not guaranteed. The free trial expires on 2027-12-13.</value>
+  </data>
+  <data name="SettingsAiBuiltInDocs" xml:space="preserve">
+    <value>Tencent documentation</value>
+  </data>
+  <data name="SettingsAiPresetTencentHyMt" xml:space="preserve">
+    <value>Tencent Hunyuan Hy MT (built-in example)</value>
+  </data>
+  <data name="SettingsAiPresetTencentHy4Flash" xml:space="preserve">
+    <value>Tencent Hunyuan Hy4 flash (built-in example)</value>
+  </data>
+  <data name="SettingsAiPresetOpenAi" xml:space="preserve">
+    <value>OpenAI compatible</value>
+  </data>
+  <data name="SettingsAiPresetAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
+  <data name="SettingsAiSummaryUnavailable" xml:space="preserve">
+    <value>No summary service is available, so folder and file summaries are unavailable. Configure a summary service that supports summaries.</value>
+  </data>
+  <data name="SettingsAiUsesSummaryServiceNote" xml:space="preserve">
+    <value>This service uses the summary service's configuration.</value>
+  </data>
+  <data name="SettingsAiUsesTranslationServiceNote" xml:space="preserve">
+    <value>This service uses the name translation service's configuration.</value>
+  </data>
 </root>

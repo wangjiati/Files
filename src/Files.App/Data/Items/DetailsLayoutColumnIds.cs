@@ -13,6 +13,8 @@ namespace Files.App.Data.Items
 	{
 		public const string Icon = "Icon";
 		public const string Name = "System.ItemNameDisplay";
+		public const string AiTranslatedName = "Files.Ai.TranslatedName";
+		public const string AiSummary = "Files.Ai.Summary";
 		public const string GitStatus = "Files.Git.Status";
 		public const string GitLastCommitDate = "Files.Git.LastCommitDate";
 		public const string GitLastCommitMessage = "Files.Git.LastCommitMessage";

@@ -1,0 +1,320 @@
+﻿<!--  Copyright (c) Files Community. Licensed under the MIT License.  -->
+<Page
+	x:Class="Files.App.Views.Settings.AiPage"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:converters="using:CommunityToolkit.WinUI.Converters"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:helpers="using:Files.App.Helpers"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:uc="using:Files.App.UserControls"
+	xmlns:vm="using:Files.App.ViewModels.Settings"
+	xmlns:wctcontrols="using:CommunityToolkit.WinUI.Controls"
+	mc:Ignorable="d">
+
+	<Page.Resources>
+		<ResourceDictionary>
+			<converters:BoolNegationConverter x:Key="BoolNegationConverter" />
+			<converters:BoolToVisibilityConverter
+				x:Key="BoolVisibilityConverter"
+				FalseValue="Collapsed"
+				TrueValue="Visible" />
+			<converters:BoolToVisibilityConverter
+				x:Key="InvertedBoolVisibilityConverter"
+				FalseValue="Visible"
+				TrueValue="Collapsed" />
+		</ResourceDictionary>
+	</Page.Resources>
+
+	<Page.DataContext>
+		<vm:AiViewModel x:Name="ViewModel" />
+	</Page.DataContext>
+
+	<StackPanel
+		HorizontalAlignment="Stretch"
+		VerticalAlignment="Stretch"
+		Spacing="4">
+
+		<!--  Title  -->
+		<TextBlock
+			Padding="0,0,0,12"
+			Style="{StaticResource App.Theme.SubtitleTextBlockStyle}"
+			Text="{helpers:ResourceString Name=Ai}" />
+
+		<!--  Built-in service notice  -->
+		<TextBlock Padding="0,0,0,12" TextWrapping="WrapWholeWords">
+			<Run Text="{helpers:ResourceString Name=SettingsAiBuiltInNotice}" />
+			<Run Text=" " />
+			<Hyperlink NavigateUri="https://cloud.tencent.com/document/product/1823/132252">
+				<Run Text="{helpers:ResourceString Name=SettingsAiBuiltInDocs}" />
+			</Hyperlink>
+			<LineBreak />
+			<Run Text="{helpers:ResourceString Name=SettingsAiPrivacyNote}" />
+		</TextBlock>
+
+		<!--  Name translation service  -->
+		<TextBlock
+			Padding="0,16,0,4"
+			FontSize="16"
+			FontWeight="Medium"
+			Text="{helpers:ResourceString Name=SettingsAiTranslationService}" />
+
+		<!--  Preset  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiPreset}">
+			<uc:ComboBoxEx
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiPreset}"
+				ItemsSource="{x:Bind ViewModel.Translation.Presets}"
+				SelectedItem="{x:Bind ViewModel.Translation.SelectedPreset, Mode=TwoWay}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Shared service note  -->
+		<TextBlock
+			Padding="0,4,0,4"
+			Text="{helpers:ResourceString Name=SettingsAiUsesSummaryServiceNote}"
+			TextWrapping="WrapWholeWords"
+			Visibility="{x:Bind ViewModel.Translation.UsesOtherService, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+
+		<!--  Built-in key  -->
+		<wctcontrols:SettingsCard
+			Description="{helpers:ResourceString Name=SettingsAiUseBuiltInKeyDescription}"
+			Header="{helpers:ResourceString Name=SettingsAiUseBuiltInKey}">
+			<ToggleSwitch
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiUseBuiltInKey}"
+				IsEnabled="{x:Bind ViewModel.Translation.IsBuiltInToggleEnabled, Mode=OneWay}"
+				IsOn="{x:Bind ViewModel.Translation.UsesBuiltInKey, Mode=TwoWay}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Endpoint URL  -->
+		<wctcontrols:SettingsCard
+			Description="{helpers:ResourceString Name=SettingsAiEndpointUrlDescription}"
+			Header="{helpers:ResourceString Name=SettingsAiEndpointUrl}"
+			Visibility="{x:Bind ViewModel.Translation.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
+			<TextBox
+				Width="300"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiEndpointUrl}"
+				IsReadOnly="{x:Bind ViewModel.Translation.AreValuesEditable, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
+				PlaceholderText="http://localhost:11434/v1"
+				Text="{x:Bind ViewModel.Translation.EndpointUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Model name  -->
+		<wctcontrols:SettingsCard
+			Header="{helpers:ResourceString Name=SettingsAiModelName}"
+			Visibility="{x:Bind ViewModel.Translation.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
+			<TextBox
+				Width="300"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiModelName}"
+				IsReadOnly="{x:Bind ViewModel.Translation.AreValuesEditable, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
+				PlaceholderText="qwen2.5:7b"
+				Text="{x:Bind ViewModel.Translation.ModelName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  API key  -->
+		<wctcontrols:SettingsCard
+			Header="{helpers:ResourceString Name=SettingsAiApiKey}"
+			Visibility="{x:Bind ViewModel.Translation.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
+			<wctcontrols:SettingsCard.Description>
+				<StackPanel Spacing="4">
+					<TextBlock Text="{helpers:ResourceString Name=SettingsAiApiKeyDescription}" TextWrapping="WrapWholeWords" />
+					<TextBlock
+						x:Name="TranslationApiKeyNotPersistedTextBlock"
+						x:Load="{x:Bind ViewModel.Translation.ShowKeyNotPersistedNotice, Mode=OneWay}"
+						FontWeight="SemiBold"
+						Text="{helpers:ResourceString Name=SettingsAiApiKeyNotPersisted}"
+						TextWrapping="WrapWholeWords" />
+				</StackPanel>
+			</wctcontrols:SettingsCard.Description>
+			<PasswordBox
+				x:Name="TranslationApiKeyPasswordBox"
+				Width="300"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiApiKey}"
+				IsEnabled="{x:Bind ViewModel.Translation.AreValuesEditable, Mode=OneWay}"
+				PasswordChanged="TranslationApiKeyPasswordBox_PasswordChanged" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Test connection  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiTestConnection}">
+			<wctcontrols:SettingsCard.Description>
+				<StackPanel Spacing="4">
+					<StackPanel
+						Orientation="Horizontal"
+						Spacing="8"
+						Visibility="{x:Bind ViewModel.Translation.IsTesting, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}">
+						<ProgressRing
+							Width="16"
+							Height="16"
+							IsActive="True" />
+						<TextBlock
+							VerticalAlignment="Center"
+							Text="{helpers:ResourceString Name=SettingsAiTesting}" />
+					</StackPanel>
+					<InfoBar
+						IsClosable="False"
+						IsOpen="True"
+						Message="{helpers:ResourceString Name=SettingsAiTestSucceeded}"
+						Severity="Success"
+						Visibility="{x:Bind ViewModel.Translation.HasTestSucceeded, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+					<InfoBar
+						IsClosable="False"
+						IsOpen="True"
+						Message="{helpers:ResourceString Name=SettingsAiTestFailed}"
+						Severity="Error"
+						Visibility="{x:Bind ViewModel.Translation.HasTestFailed, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+				</StackPanel>
+			</wctcontrols:SettingsCard.Description>
+			<Button
+				Command="{x:Bind ViewModel.Translation.TestConnectionCommand, Mode=OneWay}"
+				Content="{helpers:ResourceString Name=SettingsAiTestConnection}"
+				IsEnabled="{x:Bind ViewModel.Translation.IsTesting, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Summary service  -->
+		<TextBlock
+			Padding="0,16,0,4"
+			FontSize="16"
+			FontWeight="Medium"
+			Text="{helpers:ResourceString Name=SettingsAiSummaryService}" />
+
+		<!--  Preset  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiPreset}">
+			<uc:ComboBoxEx
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiPreset}"
+				ItemsSource="{x:Bind ViewModel.Summary.Presets}"
+				SelectedItem="{x:Bind ViewModel.Summary.SelectedPreset, Mode=TwoWay}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Shared service note  -->
+		<TextBlock
+			Padding="0,4,0,4"
+			Text="{helpers:ResourceString Name=SettingsAiUsesTranslationServiceNote}"
+			TextWrapping="WrapWholeWords"
+			Visibility="{x:Bind ViewModel.Summary.UsesOtherService, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+
+		<!--  Built-in key  -->
+		<wctcontrols:SettingsCard
+			Description="{helpers:ResourceString Name=SettingsAiUseBuiltInKeyDescription}"
+			Header="{helpers:ResourceString Name=SettingsAiUseBuiltInKey}">
+			<ToggleSwitch
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiUseBuiltInKey}"
+				IsEnabled="{x:Bind ViewModel.Summary.IsBuiltInToggleEnabled, Mode=OneWay}"
+				IsOn="{x:Bind ViewModel.Summary.UsesBuiltInKey, Mode=TwoWay}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Endpoint URL  -->
+		<wctcontrols:SettingsCard
+			Description="{helpers:ResourceString Name=SettingsAiEndpointUrlDescription}"
+			Header="{helpers:ResourceString Name=SettingsAiEndpointUrl}"
+			Visibility="{x:Bind ViewModel.Summary.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
+			<TextBox
+				Width="300"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiEndpointUrl}"
+				IsReadOnly="{x:Bind ViewModel.Summary.AreValuesEditable, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
+				PlaceholderText="http://localhost:11434/v1"
+				Text="{x:Bind ViewModel.Summary.EndpointUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Model name  -->
+		<wctcontrols:SettingsCard
+			Header="{helpers:ResourceString Name=SettingsAiModelName}"
+			Visibility="{x:Bind ViewModel.Summary.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
+			<TextBox
+				Width="300"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiModelName}"
+				IsReadOnly="{x:Bind ViewModel.Summary.AreValuesEditable, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
+				PlaceholderText="qwen2.5:7b"
+				Text="{x:Bind ViewModel.Summary.ModelName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  API key  -->
+		<wctcontrols:SettingsCard
+			Header="{helpers:ResourceString Name=SettingsAiApiKey}"
+			Visibility="{x:Bind ViewModel.Summary.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
+			<wctcontrols:SettingsCard.Description>
+				<StackPanel Spacing="4">
+					<TextBlock Text="{helpers:ResourceString Name=SettingsAiApiKeyDescription}" TextWrapping="WrapWholeWords" />
+					<TextBlock
+						x:Name="SummaryApiKeyNotPersistedTextBlock"
+						x:Load="{x:Bind ViewModel.Summary.ShowKeyNotPersistedNotice, Mode=OneWay}"
+						FontWeight="SemiBold"
+						Text="{helpers:ResourceString Name=SettingsAiApiKeyNotPersisted}"
+						TextWrapping="WrapWholeWords" />
+				</StackPanel>
+			</wctcontrols:SettingsCard.Description>
+			<PasswordBox
+				x:Name="SummaryApiKeyPasswordBox"
+				Width="300"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiApiKey}"
+				IsEnabled="{x:Bind ViewModel.Summary.AreValuesEditable, Mode=OneWay}"
+				PasswordChanged="SummaryApiKeyPasswordBox_PasswordChanged" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Test connection  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiTestConnection}">
+			<wctcontrols:SettingsCard.Description>
+				<StackPanel Spacing="4">
+					<StackPanel
+						Orientation="Horizontal"
+						Spacing="8"
+						Visibility="{x:Bind ViewModel.Summary.IsTesting, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}">
+						<ProgressRing
+							Width="16"
+							Height="16"
+							IsActive="True" />
+						<TextBlock
+							VerticalAlignment="Center"
+							Text="{helpers:ResourceString Name=SettingsAiTesting}" />
+					</StackPanel>
+					<InfoBar
+						IsClosable="False"
+						IsOpen="True"
+						Message="{helpers:ResourceString Name=SettingsAiTestSucceeded}"
+						Severity="Success"
+						Visibility="{x:Bind ViewModel.Summary.HasTestSucceeded, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+					<InfoBar
+						IsClosable="False"
+						IsOpen="True"
+						Message="{helpers:ResourceString Name=SettingsAiTestFailed}"
+						Severity="Error"
+						Visibility="{x:Bind ViewModel.Summary.HasTestFailed, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+				</StackPanel>
+			</wctcontrols:SettingsCard.Description>
+			<Button
+				Command="{x:Bind ViewModel.Summary.TestConnectionCommand, Mode=OneWay}"
+				Content="{helpers:ResourceString Name=SettingsAiTestConnection}"
+				IsEnabled="{x:Bind ViewModel.Summary.IsTesting, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Summary unavailable  -->
+		<InfoBar
+			x:Name="SummaryUnavailableInfoBar"
+			x:Load="{x:Bind ViewModel.ShowSummaryUnavailableNotice, Mode=OneWay}"
+			IsClosable="False"
+			IsIconVisible="True"
+			IsOpen="True"
+			Message="{helpers:ResourceString Name=SettingsAiSummaryUnavailable}"
+			Severity="Warning" />
+
+		<!--  General  -->
+		<TextBlock
+			Padding="0,16,0,4"
+			FontSize="16"
+			FontWeight="Medium"
+			Text="{helpers:ResourceString Name=SettingsAiGeneral}" />
+
+		<!--  Target language  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiTargetLanguage}">
+			<uc:ComboBoxEx
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiTargetLanguage}"
+				ItemsSource="{x:Bind ViewModel.Languages}"
+				SelectedItem="{x:Bind ViewModel.SelectedLanguage, Mode=TwoWay}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Clear translation cache  -->
+		<wctcontrols:SettingsCard
+			Description="{helpers:ResourceString Name=SettingsAiClearCacheDescription}"
+			Header="{helpers:ResourceString Name=SettingsAiClearCache}">
+			<Button Command="{x:Bind ViewModel.ClearCacheCommand, Mode=OneWay}" Content="{helpers:ResourceString Name=SettingsAiClearCache}" />
+		</wctcontrols:SettingsCard>
+
+	</StackPanel>
+</Page>

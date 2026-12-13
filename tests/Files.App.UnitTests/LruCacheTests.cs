@@ -90,5 +90,29 @@ namespace Files.App.UnitTests
 			});
 			Assert.AreEqual(64, cache.Count);
 		}
+
+		[TestMethod]
+		public void LruCache_ToDictionaryKeepsRecencyOrder()
+		{
+			var cache = new LruCache<string, int>(3);
+			cache.Set("a", 1);
+			cache.Set("b", 2);
+			cache.Set("c", 3);
+			Assert.IsTrue(cache.TryGetValue("a", out _));
+
+			// Taking a snapshot must not refresh any entry.
+			var snapshot = cache.ToDictionary();
+			Assert.AreEqual(3, snapshot.Count);
+			Assert.AreEqual(1, snapshot["a"]);
+			Assert.AreEqual(2, snapshot["b"]);
+			Assert.AreEqual(3, snapshot["c"]);
+
+			// "b" is still the least recently used entry, so it is the one evicted.
+			cache.Set("d", 4);
+			Assert.IsFalse(cache.TryGetValue("b", out _));
+			Assert.IsTrue(cache.TryGetValue("a", out _));
+			Assert.IsTrue(cache.TryGetValue("c", out _));
+			Assert.IsTrue(cache.TryGetValue("d", out _));
+		}
 	}
 }

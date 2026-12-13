@@ -30,6 +30,9 @@ namespace Files.App.Data.Factories
 		private static readonly IModifiableCommandManager ModifiableCommands = Ioc.Default.GetRequiredService<IModifiableCommandManager>();
 		private static readonly IAddItemService AddItemService = Ioc.Default.GetRequiredService<IAddItemService>();
 		private static readonly ICommandManager Commands = Ioc.Default.GetRequiredService<ICommandManager>();
+		private static readonly IAiServiceResolver AiServiceResolver = Ioc.Default.GetRequiredService<IAiServiceResolver>();
+		private static readonly IAiTranslationService AiTranslationService = Ioc.Default.GetRequiredService<IAiTranslationService>();
+		private static readonly IContentPageContext ContentPage = Ioc.Default.GetRequiredService<IContentPageContext>();
 		private static IStorageArchiveService StorageArchiveService { get; } = Ioc.Default.GetRequiredService<IStorageArchiveService>();
 
 		public static List<ContextMenuFlyoutItemViewModel> GetItemContextCommandsWithoutShellItems(CurrentInstanceViewModel currentInstanceViewModel, List<ListedItem> selectedItems, BaseLayoutViewModel commandsViewModel, bool shiftPressed, SelectedItemsPropertiesViewModel? selectedItemsPropertiesViewModel, ShellViewModel? itemViewModel = null)
@@ -525,6 +528,16 @@ namespace Files.App.Data.Factories
 					IsEnabled = false
 				},
 				new ContextMenuFlyoutItemViewModelBuilder(Commands.EditInNotepad).Build(),
+				new ContextMenuFlyoutItemViewModelBuilder(Commands.GenerateAiSummary)
+				{
+					IsVisible = AiServiceResolver.IsAvailable(AiServiceSlot.Summary)
+						&& AiTranslationService.CanSummarize
+						&& ContentPage.PageType is ContentPageTypes.Folder or ContentPageTypes.Library
+						// The summaries are only visible in the details view.
+						&& ContentPage.PageLayoutType == typeof(DetailsLayoutPage)
+						&& selectedItems.Count > 0
+						&& selectedItems.All(i => i.PrimaryItemAttribute == StorageItemTypes.File),
+				}.Build(),
 				new ContextMenuFlyoutItemViewModel()
 				{
 					ItemType = ContextMenuFlyoutItemType.Separator,

@@ -98,6 +98,13 @@ namespace Files.App.ViewModels.UserControls
 		[ObservableProperty]
 		private bool includeEmpty;
 
+		/// <summary>
+		/// Whether items without an extension pass the extension list of a type editor. The list is a condition of
+		/// its own, so its empty option cannot share <see cref="IncludeEmpty"/> with the list of type values.
+		/// </summary>
+		[ObservableProperty]
+		private bool includeEmptyExtensions;
+
 		[ObservableProperty]
 		private string? minSizeText;
 
@@ -475,6 +482,28 @@ namespace Files.App.ViewModels.UserControls
 		}
 
 		/// <summary>
+		/// Materializes the extension list of a type editor as the extension condition the spec keeps it in,
+		/// or null when the list selects nothing.
+		/// </summary>
+		public DirectoryColumnFilter? ToExtensionColumnFilter()
+		{
+			if (column is not DirectoryColumnKind.Type)
+				return null;
+
+			var values = GetSelectedValues(ExtensionChoices);
+			if (values.Count is 0 && !IncludeEmptyExtensions)
+				return null;
+
+			return new DirectoryColumnFilter
+			{
+				Join = Join,
+				Column = DirectoryColumnKind.Extension,
+				Values = values,
+				IncludeEmpty = IncludeEmptyExtensions,
+			};
+		}
+
+		/// <summary>
 		/// Materializes the editor as one condition in the filter bar's condition chain.
 		/// The regex mode lives on the spec, not on a column condition.
 		/// </summary>
@@ -672,6 +701,7 @@ namespace Files.App.ViewModels.UserControls
 				case DirectoryColumnKind.Type:
 					SeedValues(spec, DirectoryColumnKind.Type, seededValues);
 					SeedValues(spec, DirectoryColumnKind.Extension, seededExtensions);
+					IncludeEmptyExtensions = spec.Columns.FirstOrDefault(filter => filter.Column == DirectoryColumnKind.Extension)?.IncludeEmpty ?? false;
 					break;
 
 				case DirectoryColumnKind.Tags:

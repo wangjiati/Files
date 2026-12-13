@@ -137,6 +137,7 @@ namespace Files.App.Views
 				SettingsPageKind.ActionsPage => typeof(ActionsPage),
 				SettingsPageKind.TagsPage => typeof(TagsPage),
 				SettingsPageKind.DevToolsPage => typeof(DevToolsPage),
+				SettingsPageKind.AiPage => typeof(AiPage),
 				SettingsPageKind.AdvancedPage => typeof(AdvancedPage),
 				SettingsPageKind.AboutPage => typeof(AboutPage),
 				_ => typeof(GeneralPage),

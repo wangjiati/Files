@@ -58,7 +58,10 @@ namespace Files.App.UserControls
 
 			ExtensionPanel.Visibility = ToVisibility(viewModel.ShowsExtensionChoices);
 			ExtensionList.ItemsSource = viewModel.ExtensionChoices;
-			IncludeEmptyExtensionCheck.IsChecked = viewModel.IncludeEmpty;
+			// A type editor keeps the empty option of its extension list apart from the one of its value list.
+			IncludeEmptyExtensionCheck.IsChecked = viewModel.Column is DirectoryColumnKind.Type
+				? viewModel.IncludeEmptyExtensions
+				: viewModel.IncludeEmpty;
 
 			SizePanel.Visibility = ToVisibility(viewModel.IsSizeColumn);
 			MinSizeBox.Text = viewModel.MinSizeText ?? string.Empty;
@@ -89,7 +92,15 @@ namespace Files.App.UserControls
 			ViewModel.RegexIgnoreCase = !caseSensitive;
 			ViewModel.UseRawName = includeExtension;
 			ViewModel.RegexTargetIndex = includeExtension ? 0 : 1;
-			ViewModel.IncludeEmpty = IncludeEmptyCheck.IsChecked == true || IncludeEmptyExtensionCheck.IsChecked == true;
+			if (ViewModel.Column is DirectoryColumnKind.Type)
+			{
+				ViewModel.IncludeEmpty = IncludeEmptyCheck.IsChecked == true;
+				ViewModel.IncludeEmptyExtensions = IncludeEmptyExtensionCheck.IsChecked == true;
+			}
+			else
+			{
+				ViewModel.IncludeEmpty = IncludeEmptyCheck.IsChecked == true || IncludeEmptyExtensionCheck.IsChecked == true;
+			}
 			ViewModel.SizeUnitIndex = Math.Max(SizeUnitCombo.SelectedIndex, 0);
 			ViewModel.MinSizeText = MinSizeBox.Text;
 			ViewModel.MaxSizeText = MaxSizeBox.Text;

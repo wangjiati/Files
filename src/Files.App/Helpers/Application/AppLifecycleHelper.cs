@@ -5,6 +5,7 @@ using Files.App.Data.Enums;
 using Files.App.Helpers.Application;
 using Files.App.Services.Git;
 using Files.App.Services.SizeProvider;
+using Files.App.Utils.AI;
 using Files.App.Utils.Logger;
 using Files.App.ViewModels.Settings;
 using Microsoft.Extensions.DependencyInjection;
@@ -350,6 +351,7 @@ namespace Files.App.Helpers
 					.AddSingleton<IAppSettingsService, AppSettingsService>(sp => new AppSettingsService(((UserSettingsService)sp.GetRequiredService<IUserSettingsService>()).GetSharingContext()))
 					.AddSingleton<IActionsSettingsService, ActionsSettingsService>(sp => new ActionsSettingsService(((UserSettingsService)sp.GetRequiredService<IUserSettingsService>()).GetSharingContext()))
 					.AddSingleton<IFileTagsSettingsService, FileTagsSettingsService>()
+					.AddSingleton<IAiSettingsService, AiSettingsService>(sp => new AiSettingsService(((UserSettingsService)sp.GetRequiredService<IUserSettingsService>()).GetSharingContext()))
 					// Contexts
 					.AddSingleton<IMultiPanesContext, MultiPanesContext>()
 					.AddSingleton<IContentPageContext, ContentPageContext>()
@@ -396,6 +398,17 @@ namespace Files.App.Helpers
 					.AddSingleton<IStorageSecurityService, StorageSecurityService>()
 					.AddSingleton<IWindowsCompatibilityService, WindowsCompatibilityService>()
 					.AddSingleton</*IVersionControlService,*/ LibGit2Service>()
+					.AddSingleton<IAiCredentialVault, PasswordVaultCredentialVault>()
+					.AddSingleton<IAiApiKeyStore, AiApiKeyStore>()
+					.AddSingleton<IAiServiceResolver, AiServiceResolver>()
+					.AddSingleton<Func<AiServiceSlot, IAiClient>>(sp =>
+					{
+						var resolver = sp.GetRequiredService<IAiServiceResolver>();
+
+						return slot => new AiClient(resolver.Resolve(slot), AiClient.SharedHttpClient);
+					})
+					.AddSingleton<IAiTranslationCache>(sp => new AiTranslationCache(Path.Combine(AppRuntime.Current.CacheDirectory, Constants.LocalSettings.AiTranslationCacheFileName)))
+					.AddSingleton<IAiTranslationService, AiTranslationService>()
 					// ViewModels
 					.AddSingleton<MainPageViewModel>()
 					.AddSingleton<InfoPaneViewModel>()
