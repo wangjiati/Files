@@ -8,8 +8,44 @@ namespace Files.App.Data.Contracts
 	internal interface IAiClient
 	{
 		/// <summary>
-		/// Sends the items to the AI provider and returns one reply item per input item.
+		/// Gets a value that indicates whether the service can summarize folders and files.
 		/// </summary>
-		Task<IReadOnlyList<AiReplyItem?>> CompleteAsync(AiPromptKind kind, IReadOnlyList<AiPromptItem> items, CancellationToken cancellationToken);
+		bool SupportsSummary { get; }
+
+		/// <summary>
+		/// Gets the number of items one request may carry.
+		/// </summary>
+		int MaxBatchSize { get; }
+
+		/// <summary>
+		/// Translates the given item names and returns one value per name.
+		/// </summary>
+		/// <param name="names">The names to translate.</param>
+		/// <param name="targetLanguage">The language code the service replies in.</param>
+		/// <param name="cancellationToken">The token to cancel the request.</param>
+		Task<IReadOnlyList<string?>> TranslateNamesAsync(IReadOnlyList<string> names, string targetLanguage, CancellationToken cancellationToken);
+
+		/// <summary>
+		/// Summarizes the given folders and returns one value per folder.
+		/// </summary>
+		/// <param name="folders">The folders to summarize.</param>
+		/// <param name="targetLanguage">The language code the service replies in.</param>
+		/// <param name="cancellationToken">The token to cancel the request.</param>
+		Task<IReadOnlyList<string?>> SummarizeFoldersAsync(IReadOnlyList<AiFolderDescriptor> folders, string targetLanguage, CancellationToken cancellationToken);
+
+		/// <summary>
+		/// Summarizes one file and returns its summary, or an empty string when the reply has none.
+		/// </summary>
+		/// <param name="file">The file to summarize.</param>
+		/// <param name="targetLanguage">The language code the service replies in.</param>
+		/// <param name="cancellationToken">The token to cancel the request.</param>
+		Task<string> SummarizeFileAsync(AiFileDescriptor file, string targetLanguage, CancellationToken cancellationToken);
+
+		/// <summary>
+		/// Sends a small request to find out whether the service answers.
+		/// </summary>
+		/// <param name="targetLanguage">The language code the service replies in.</param>
+		/// <param name="cancellationToken">The token to cancel the request.</param>
+		Task TestAsync(string targetLanguage, CancellationToken cancellationToken);
 	}
 }

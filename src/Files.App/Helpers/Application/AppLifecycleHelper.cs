@@ -401,7 +401,12 @@ namespace Files.App.Helpers
 					.AddSingleton<IAiCredentialVault, PasswordVaultCredentialVault>()
 					.AddSingleton<IAiApiKeyStore, AiApiKeyStore>()
 					.AddSingleton<IAiServiceResolver, AiServiceResolver>()
-					.AddSingleton<IAiClient, AiClient>()
+					.AddSingleton<Func<AiServiceSlot, IAiClient>>(sp =>
+					{
+						var resolver = sp.GetRequiredService<IAiServiceResolver>();
+
+						return slot => new AiClient(resolver.Resolve(slot), AiClient.SharedHttpClient);
+					})
 					.AddSingleton<IAiTranslationCache>(sp => new AiTranslationCache(Path.Combine(AppRuntime.Current.CacheDirectory, Constants.LocalSettings.AiTranslationCacheFileName)))
 					.AddSingleton<IAiTranslationService, AiTranslationService>()
 					// ViewModels

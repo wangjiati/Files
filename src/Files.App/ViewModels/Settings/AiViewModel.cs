@@ -11,7 +11,7 @@ namespace Files.App.ViewModels.Settings
 	{
 		private readonly IAiSettingsService AiSettingsService = Ioc.Default.GetRequiredService<IAiSettingsService>();
 		private readonly IAiApiKeyStore ApiKeyStore = Ioc.Default.GetRequiredService<IAiApiKeyStore>();
-		private readonly IAiClient AiClient = Ioc.Default.GetRequiredService<IAiClient>();
+		private readonly Func<AiServiceSlot, IAiClient> AiClientFactory = Ioc.Default.GetRequiredService<Func<AiServiceSlot, IAiClient>>();
 		private readonly IAiTranslationCache TranslationCache = Ioc.Default.GetRequiredService<IAiTranslationCache>();
 
 		public ICommand TestConnectionCommand { get; }
@@ -190,10 +190,7 @@ namespace Files.App.ViewModels.Settings
 			{
 				using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-				await AiClient.CompleteAsync(
-					AiPromptKind.TranslateAndSummarizeFolders,
-					new AiPromptItem[] { new("test", null, null, null) },
-					timeout.Token);
+				await AiClientFactory(AiServiceSlot.Translation).TestAsync(AiSettingsService.ResolveTargetLanguage(), timeout.Token);
 
 				TestResult = Strings.SettingsAiTestSucceeded.GetLocalizedResource();
 			}

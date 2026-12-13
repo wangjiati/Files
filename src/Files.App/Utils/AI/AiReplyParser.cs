@@ -59,6 +59,54 @@ namespace Files.App.Utils.AI
 			}
 		}
 
+		/// <summary>
+		/// Parses a reply whose items are separated by a delimiter into one segment per expected item.
+		/// </summary>
+		/// <param name="reply">The raw reply, which may contain prose on the lines around the items.</param>
+		/// <param name="expectedCount">The number of input items.</param>
+		/// <param name="segments">The parsed segments, which are trimmed.</param>
+		/// <returns><see langword="true"/> when the reply contains exactly one segment per expected item.</returns>
+		public static bool TryParseDelimited(string reply, int expectedCount, out IReadOnlyList<string> segments)
+		{
+			segments = [];
+
+			if (string.IsNullOrEmpty(reply))
+				return false;
+
+			var parsed = StripProseLines(reply)
+				.Split(AiPrompts.Separator, StringSplitOptions.None)
+				.Select(segment => segment.Trim())
+				.ToList();
+
+			// An empty segment around the reply is not an item.
+			while (parsed.Count > 0 && parsed[0].Length is 0)
+				parsed.RemoveAt(0);
+
+			while (parsed.Count > 0 && parsed[^1].Length is 0)
+				parsed.RemoveAt(parsed.Count - 1);
+
+			if (parsed.Count != expectedCount)
+				return false;
+
+			segments = parsed;
+			return true;
+		}
+
+		// Text on lines that carry no delimiter is prose the prompt asked not to send.
+		private static string StripProseLines(string reply)
+		{
+			int first = reply.IndexOf(AiPrompts.Separator, StringComparison.Ordinal);
+
+			if (first < 0)
+				return reply;
+
+			int last = reply.LastIndexOf(AiPrompts.Separator, StringComparison.Ordinal);
+			int start = reply.LastIndexOf('\n', first) + 1;
+			int end = reply.IndexOf('\n', last);
+
+			return end < 0 ? reply[start..] : reply[start..end];
+		}
+
 		private static string? GetString(JsonElement element, string propertyName)
 			=> element.TryGetProperty(propertyName, out var value) && value.ValueKind is JsonValueKind.String
 				? value.GetString()

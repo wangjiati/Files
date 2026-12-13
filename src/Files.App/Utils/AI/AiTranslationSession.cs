@@ -14,7 +14,8 @@ namespace Files.App.Utils.AI
 		private const int MaxChildren = 50;
 
 		private readonly IReadOnlyList<ListedItem> _items;
-		private readonly IAiClient _client;
+		private readonly IAiClient _translationClient;
+		private readonly IAiClient? _summaryClient;
 		private readonly IAiTranslationCache _cache;
 		private readonly string _language;
 		private readonly Func<bool> _isCurrent;
@@ -22,10 +23,11 @@ namespace Files.App.Utils.AI
 		private CancellationTokenSource? _translationCts;
 		private CancellationTokenSource? _summaryCts;
 
-		public AiTranslationSession(IReadOnlyList<ListedItem> items, IAiClient client, IAiTranslationCache cache, string language, Func<bool> isCurrent)
+		public AiTranslationSession(IReadOnlyList<ListedItem> items, IAiClient translationClient, IAiClient? summaryClient, IAiTranslationCache cache, string language, Func<bool> isCurrent)
 		{
 			_items = items;
-			_client = client;
+			_translationClient = translationClient;
+			_summaryClient = summaryClient;
 			_cache = cache;
 			_language = language;
 			_isCurrent = isCurrent;
@@ -36,6 +38,11 @@ namespace Files.App.Utils.AI
 		/// </summary>
 		public bool IsRunning
 			=> Volatile.Read(ref _translationCts) is not null || Volatile.Read(ref _summaryCts) is not null;
+
+		/// <summary>
+		/// Gets a value that indicates whether the session summarizes folders and files.
+		/// </summary>
+		public bool CanSummarize => _summaryClient is not null;
 
 		/// <summary>
 		/// Gets the number of items that have a translated name.
@@ -112,6 +119,9 @@ namespace Files.App.Utils.AI
 		/// <param name="cancellationToken">The token to cancel the summaries.</param>
 		public async Task SummarizeFilesAsync(IReadOnlyList<ListedItem> files, CancellationToken cancellationToken = default)
 		{
+			if (_summaryClient is null)
+				return;
+
 			// One request at a time, so a translation run keeps the session until it ends.
 			if (Volatile.Read(ref _translationCts) is not null)
 				return;
@@ -136,7 +146,9 @@ namespace Files.App.Utils.AI
 
 		private async Task RunBatchesAsync(CancellationToken cancellationToken)
 		{
-			foreach (var batch in _items.Where(NeedsRequest).Chunk(BatchSize))
+			int batchSize = Math.Min(BatchSize, _translationClient.MaxBatchSize);
+
+			foreach (var batch in _items.Where(NeedsRequest).Chunk(batchSize))
 			{
 				if (cancellationToken.IsCancellationRequested)
 					break;
@@ -181,7 +193,7 @@ namespace Files.App.Utils.AI
 				catch (Exception ex)
 				{
 					App.Logger?.LogWarning(ex, "The AI request for the summary of '{ItemPath}' failed.", file.ItemPath);
-					file.AiSummaryError = Strings.AiRequestFailed.GetLocalizedResource();
+					file.AiSummaryError = GetErrorMessage(ex);
 				}
 				finally
 				{
@@ -192,29 +204,25 @@ namespace Files.App.Utils.AI
 
 		private async Task<bool> TranslateBatchAsync(IReadOnlyList<ListedItem> batch, CancellationToken cancellationToken)
 		{
-			var promptItems = new AiPromptItem[batch.Count];
-
-			for (int index = 0; index < batch.Count; index++)
-				promptItems[index] = CreatePromptItem(batch[index]);
+			var names = batch.Select(item => item.ItemNameRaw ?? string.Empty).ToArray();
 
 			try
 			{
-				var replies = await _client.CompleteAsync(AiPromptKind.TranslateAndSummarizeFolders, promptItems, cancellationToken);
+				var translations = await _translationClient.TranslateNamesAsync(names, _language, cancellationToken);
 
 				// The list can be replaced while the request is in flight, so a cancelled reply must not be written back.
 				if (cancellationToken.IsCancellationRequested)
 					return false;
 
-				if (replies.Count == batch.Count)
-				{
-					ApplyReplies(batch, replies);
-				}
-				else
+				if (translations.Count != batch.Count)
 				{
 					// A reply that does not cover the batch must not write back any item of it.
-					App.Logger?.LogWarning("The AI reply contained {ReplyCount} items for {BatchCount} requested items.", replies.Count, batch.Count);
-					MarkBatchFailed(batch);
+					App.Logger?.LogWarning("The AI reply contained {ReplyCount} translations for {BatchCount} requested items.", translations.Count, batch.Count);
+					MarkBatchFailed(batch, Strings.AiReplyMismatch.GetLocalizedResource());
+					return true;
 				}
+
+				ApplyTranslations(batch, translations);
 			}
 			catch (Exception) when (cancellationToken.IsCancellationRequested)
 			{
@@ -223,55 +231,96 @@ namespace Files.App.Utils.AI
 			}
 			catch (Exception ex)
 			{
-				App.Logger?.LogWarning(ex, "The AI request for {Count} items failed.", batch.Count);
-				MarkBatchFailed(batch);
+				App.Logger?.LogWarning(ex, "The AI translation request for {Count} items failed.", batch.Count);
+				MarkBatchFailed(batch, GetErrorMessage(ex));
+				return true;
+			}
+
+			return _summaryClient is null || await SummarizeBatchAsync(batch, cancellationToken);
+		}
+
+		private async Task<bool> SummarizeBatchAsync(IReadOnlyList<ListedItem> batch, CancellationToken cancellationToken)
+		{
+			var folders = batch.Where(item => item.IsFolder).ToArray();
+
+			if (folders.Length is 0)
+				return true;
+
+			var descriptors = folders
+				.Select(folder => new AiFolderDescriptor(folder.ItemNameRaw ?? string.Empty, GetChildNames(folder.ItemPath)))
+				.ToArray();
+
+			try
+			{
+				var summaries = await _summaryClient!.SummarizeFoldersAsync(descriptors, _language, cancellationToken);
+
+				// The list can be replaced while the request is in flight, so a cancelled reply must not be written back.
+				if (cancellationToken.IsCancellationRequested)
+					return false;
+
+				if (summaries.Count != folders.Length)
+				{
+					App.Logger?.LogWarning("The AI reply contained {ReplyCount} summaries for {FolderCount} requested folders.", summaries.Count, folders.Length);
+					MarkSummariesFailed(folders, Strings.AiReplyMismatch.GetLocalizedResource());
+					return true;
+				}
+
+				ApplySummaries(folders, summaries);
+			}
+			catch (Exception) when (cancellationToken.IsCancellationRequested)
+			{
+				return false;
+			}
+			catch (Exception ex)
+			{
+				App.Logger?.LogWarning(ex, "The AI summary request for {Count} folders failed.", folders.Length);
+				MarkSummariesFailed(folders, GetErrorMessage(ex));
 			}
 
 			return true;
 		}
 
-		private void ApplyReplies(IReadOnlyList<ListedItem> batch, IReadOnlyList<AiReplyItem?> replies)
+		private void ApplyTranslations(IReadOnlyList<ListedItem> batch, IReadOnlyList<string?> translations)
 		{
 			for (int index = 0; index < batch.Count; index++)
 			{
 				var item = batch[index];
-				var reply = replies[index];
-
-				string? translation = reply?.Translation;
+				string? translation = translations[index];
 
 				// A name the reply leaves out stays untranslated and reports why.
 				if (string.IsNullOrEmpty(translation))
 				{
 					item.TranslatedNameError = Strings.AiReplyMissingItem.GetLocalizedResource();
+					continue;
 				}
-				else
-				{
-					item.TranslatedName = translation;
-					item.TranslatedNameError = null;
-					CacheTranslation(item, translation);
-				}
+
+				item.TranslatedName = translation;
+				item.TranslatedNameError = null;
+				CacheTranslation(item, translation);
+			}
+		}
+
+		private void ApplySummaries(IReadOnlyList<ListedItem> folders, IReadOnlyList<string?> summaries)
+		{
+			for (int index = 0; index < folders.Count; index++)
+			{
+				var folder = folders[index];
+				string? summary = summaries[index];
 
 				// An earlier failed request must not keep its summary error on a folder that this batch answered.
-				if (!item.IsFolder)
-					continue;
-
-				item.AiSummaryError = null;
-
-				string? summary = reply?.Summary;
+				folder.AiSummaryError = null;
 
 				// A folder summary that the reply leaves out stays blank instead of showing an error.
 				if (string.IsNullOrEmpty(summary))
 					continue;
 
-				item.AiSummary = summary;
-				CacheSummary(item, summary);
+				folder.AiSummary = summary;
+				CacheSummary(folder, summary);
 			}
 		}
 
-		private static void MarkBatchFailed(IReadOnlyList<ListedItem> batch)
+		private static void MarkBatchFailed(IReadOnlyList<ListedItem> batch, string message)
 		{
-			string message = Strings.AiRequestFailed.GetLocalizedResource();
-
 			foreach (var item in batch)
 			{
 				item.TranslatedNameError = message;
@@ -282,6 +331,24 @@ namespace Files.App.Utils.AI
 			}
 		}
 
+		private static void MarkSummariesFailed(IReadOnlyList<ListedItem> folders, string message)
+		{
+			foreach (var folder in folders)
+				folder.AiSummaryError = message;
+		}
+
+		private static string GetErrorMessage(Exception exception)
+			=> exception is not AiClientException clientException
+				? Strings.AiRequestFailed.GetLocalizedResource()
+				: clientException.Kind switch
+				{
+					AiFailureKind.Unauthorized => Strings.AiRequestUnauthorized.GetLocalizedResource(),
+					AiFailureKind.RateLimited => Strings.AiRequestRateLimited.GetLocalizedResource(),
+					AiFailureKind.Expired => Strings.AiBuiltInExpired.GetLocalizedResource(),
+					AiFailureKind.ReplyMismatch => Strings.AiReplyMismatch.GetLocalizedResource(),
+					_ => Strings.AiRequestFailed.GetLocalizedResource(),
+				};
+
 		private async Task SummarizeFileAsync(ListedItem file, CancellationToken cancellationToken)
 		{
 			string? path = file.ItemPath;
@@ -289,16 +356,14 @@ namespace Files.App.Utils.AI
 				? await AiFileHeadReader.ReadHeadAsync(path, cancellationToken)
 				: null;
 
-			var replies = await _client.CompleteAsync(
-				AiPromptKind.SummarizeFiles,
-				new[] { new AiPromptItem(file.ItemNameRaw ?? string.Empty, file.FileSize, null, head) },
+			string summary = await _summaryClient!.SummarizeFileAsync(
+				new AiFileDescriptor(file.ItemNameRaw ?? string.Empty, file.FileSize, head),
+				_language,
 				cancellationToken);
 
 			// The list can be replaced while the request is in flight, so a cancelled reply must not be written back.
 			if (cancellationToken.IsCancellationRequested)
 				return;
-
-			string? summary = replies[0]?.Summary;
 
 			if (string.IsNullOrEmpty(summary))
 				return;
@@ -343,11 +408,8 @@ namespace Files.App.Utils.AI
 		private int CountTranslated()
 			=> _items.Count(item => !string.IsNullOrEmpty(item.TranslatedName));
 
-		private static bool NeedsRequest(ListedItem item)
-			=> string.IsNullOrEmpty(item.TranslatedName) || (item.IsFolder && string.IsNullOrEmpty(item.AiSummary));
-
-		private static AiPromptItem CreatePromptItem(ListedItem item)
-			=> new(item.ItemNameRaw ?? string.Empty, item.FileSize, item.IsFolder ? GetChildNames(item.ItemPath) : null, null);
+		private bool NeedsRequest(ListedItem item)
+			=> string.IsNullOrEmpty(item.TranslatedName) || (CanSummarize && item.IsFolder && string.IsNullOrEmpty(item.AiSummary));
 
 		private static IReadOnlyList<string> GetChildNames(string? path)
 		{

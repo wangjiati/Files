@@ -11,7 +11,7 @@ namespace Files.App.Services
 	/// </summary>
 	internal sealed class AiTranslationService : IAiTranslationService
 	{
-		private readonly IAiClient _client;
+		private readonly Func<AiServiceSlot, IAiClient> _clientFactory;
 		private readonly IAiTranslationCache _cache;
 		private readonly IAiSettingsService _settings;
 		private readonly IAiServiceResolver _resolver;
@@ -19,12 +19,12 @@ namespace Files.App.Services
 		// A page that is no longer used must not keep its session and item snapshot alive.
 		private readonly ConditionalWeakTable<IShellPage, PageSession> _sessions = new();
 
-		public AiTranslationService(IAiClient client, IAiTranslationCache cache, IAiSettingsService settings, IAiServiceResolver resolver)
+		public AiTranslationService(IAiTranslationCache cache, IAiSettingsService settings, IAiServiceResolver resolver, Func<AiServiceSlot, IAiClient> clientFactory)
 		{
-			_client = client;
 			_cache = cache;
 			_settings = settings;
 			_resolver = resolver;
+			_clientFactory = clientFactory;
 		}
 
 		/// <inheritdoc/>
@@ -77,6 +77,10 @@ namespace Files.App.Services
 		/// <inheritdoc/>
 		public Task GenerateFileSummariesAsync(IShellPage page, IReadOnlyList<ListedItem> files)
 		{
+			// The summary service can become unavailable between the check of the action and this call.
+			if (!CanSummarize)
+				return Task.CompletedTask;
+
 			var weakPage = new WeakReference<IShellPage>(page);
 
 			// A run that is still in progress keeps its session; one that ended still points at the folder it started in.
@@ -120,7 +124,8 @@ namespace Files.App.Services
 
 			var session = new AiTranslationSession(
 				page.ShellViewModel?.GetFullItemListSnapshot() ?? [],
-				_client,
+				_clientFactory(AiServiceSlot.Translation),
+				CanSummarize ? _clientFactory(AiServiceSlot.Summary) : null,
 				_cache,
 				_settings.ResolveTargetLanguage(),
 				// A page that cannot be reached anymore is no longer the target of the session.

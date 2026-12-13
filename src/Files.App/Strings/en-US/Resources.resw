@@ -6230,4 +6230,16 @@
   <data name="GenerateAiSummaryDescription" xml:space="preserve">
     <value>Summarize the selected files with the configured AI service</value>
   </data>
+  <data name="AiRequestUnauthorized" xml:space="preserve">
+    <value>The AI service rejected the API key, or the built-in free quota is used up.</value>
+  </data>
+  <data name="AiRequestRateLimited" xml:space="preserve">
+    <value>The AI service is rate limiting requests. Try again later.</value>
+  </data>
+  <data name="AiBuiltInExpired" xml:space="preserve">
+    <value>The built-in free quota expired on 2027-12-13. Configure your own AI service.</value>
+  </data>
+  <data name="AiReplyMismatch" xml:space="preserve">
+    <value>The AI service returned an unexpected number of results.</value>
+  </data>
 </root>

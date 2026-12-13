@@ -4,6 +4,7 @@
 using Files.App.Utils.AI;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Files.App.UnitTests.AI
 {
@@ -96,6 +97,36 @@ namespace Files.App.UnitTests.AI
 			Assert.IsFalse(AiReplyParser.TryParseBatchReply(reply, 2, out var items));
 
 			Assert.AreEqual(0, items.Count);
+		}
+
+		[TestMethod]
+		public void TryParseDelimited_ExactCount_ReturnsSegments()
+		{
+			Assert.IsTrue(AiReplyParser.TryParseDelimited("文档<SEP>设计书", 2, out var segments));
+
+			CollectionAssert.AreEqual(new[] { "文档", "设计书" }, segments.ToArray());
+		}
+
+		[TestMethod]
+		public void TryParseDelimited_CountMismatch_ReturnsFalse()
+		{
+			Assert.IsFalse(AiReplyParser.TryParseDelimited("文档<SEP>设计书", 3, out var segments));
+
+			Assert.AreEqual(0, segments.Count);
+
+			Assert.IsFalse(AiReplyParser.TryParseDelimited("文档", 2, out var single));
+
+			Assert.AreEqual(0, single.Count);
+		}
+
+		[TestMethod]
+		public void TryParseDelimited_IgnoresSurroundingWhitespaceAndProse()
+		{
+			const string reply = "  好的：\n  文档 <SEP> 设计书  \n以上。  ";
+
+			Assert.IsTrue(AiReplyParser.TryParseDelimited(reply, 2, out var segments));
+
+			CollectionAssert.AreEqual(new[] { "文档", "设计书" }, segments.ToArray());
 		}
 	}
 }

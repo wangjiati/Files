@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -38,8 +39,45 @@ namespace Files.App.Utils.AI
 	{
 	}
 
-	internal sealed class AiClientException(string message) : Exception(message)
+	/// <summary>
+	/// Defines constants that specify why an AI request failed.
+	/// </summary>
+	internal enum AiFailureKind
 	{
+		/// <summary>
+		/// The request could not be sent, or its reply could not be read.
+		/// </summary>
+		RequestFailed,
+
+		/// <summary>
+		/// The service rejected the key, or the built-in quota is used up.
+		/// </summary>
+		Unauthorized,
+
+		/// <summary>
+		/// The service is rate limiting the requests.
+		/// </summary>
+		RateLimited,
+
+		/// <summary>
+		/// The built-in service is past its expiry day.
+		/// </summary>
+		Expired,
+
+		/// <summary>
+		/// The reply does not hold one result per requested item.
+		/// </summary>
+		ReplyMismatch,
+
+		/// <summary>
+		/// The service has no endpoint URL or model name.
+		/// </summary>
+		NotAvailable,
+	}
+
+	internal sealed class AiClientException(string message, AiFailureKind kind, Exception? innerException = null) : Exception(message, innerException)
+	{
+		public AiFailureKind Kind { get; } = kind;
 	}
 
 	internal sealed class AiClient : IAiClient
@@ -51,54 +89,85 @@ namespace Files.App.Utils.AI
 		private const string AnthropicVersion = "2023-06-01";
 
 		private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(500);
+		private static readonly AiThinkingOptions DisabledThinking = new("disabled");
 
 		// A redirect is not followed, so that the API key header cannot reach another host.
-		private static readonly HttpClient SharedHttpClient = new(CreateSharedHandler()) { Timeout = TimeSpan.FromSeconds(60) };
+		internal static readonly HttpClient SharedHttpClient = new(CreateSharedHandler()) { Timeout = TimeSpan.FromSeconds(60) };
 
-		private readonly IAiSettingsService _settings;
-		private readonly IAiServiceResolver _resolver;
+		private readonly AiServiceConfig _config;
 		private readonly HttpClient _httpClient;
 
-		public AiClient(IAiSettingsService settings, IAiServiceResolver resolver)
-			: this(settings, resolver, SharedHttpClient)
+		public AiClient(AiServiceConfig config, HttpClient httpClient)
 		{
-		}
-
-		internal AiClient(IAiSettingsService settings, IAiServiceResolver resolver, HttpClient httpClient)
-		{
-			_settings = settings;
-			_resolver = resolver;
+			_config = config;
 			_httpClient = httpClient;
 		}
 
 		/// <inheritdoc/>
-		public async Task<IReadOnlyList<AiReplyItem?>> CompleteAsync(AiPromptKind kind, IReadOnlyList<AiPromptItem> items, CancellationToken cancellationToken)
+		public bool SupportsSummary => _config.Preset.SupportsSummary;
+
+		/// <inheritdoc/>
+		public int MaxBatchSize => _config.Preset.MaxBatchSize;
+
+		/// <inheritdoc/>
+		public async Task<IReadOnlyList<string?>> TranslateNamesAsync(IReadOnlyList<string> names, string targetLanguage, CancellationToken cancellationToken)
 		{
-			AiServiceConfig config = _resolver.Resolve(AiServiceSlot.Translation);
+			string languageName = GetLanguageName(targetLanguage);
 
-			if (string.IsNullOrWhiteSpace(config.EndpointUrl) || string.IsNullOrWhiteSpace(config.ModelName))
-				throw new AiClientException("The AI endpoint URL and the model name must be set.");
+			if (_config.Preset.PromptStyle is AiPromptStyle.Delimited)
+			{
+				string delimitedReply = await SendAsync(AiPrompts.BuildDelimitedTranslation(languageName, names), cancellationToken);
 
-			AiApiType apiType = config.Preset.ApiType;
-			string requestUri = BuildRequestUri(apiType, config.EndpointUrl);
-			IReadOnlyList<AiChatMessage> messages = AiPrompts.BuildMessages(kind, GetLanguageName(config.Preset.LanguageStyle), items);
-			string body = apiType is AiApiType.AnthropicMessages
-				? BuildAnthropicBody(config.ModelName, messages)
-				: BuildOpenAiBody(config.ModelName, messages);
+				if (!AiReplyParser.TryParseDelimited(delimitedReply, names.Count, out var segments))
+					throw new AiClientException("The AI reply did not contain one translation per item.", AiFailureKind.ReplyMismatch);
 
-			string response = await SendAsync(apiType, requestUri, body, config.ApiKey, cancellationToken);
+				return segments;
+			}
 
-			if (!AiReplyParser.TryParseBatchReply(ExtractReply(apiType, response), items.Count, out var result))
-				throw new AiClientException("The AI reply could not be parsed.");
+			string reply = await SendAsync(AiPrompts.BuildJsonTranslation(languageName, names), cancellationToken);
 
-			return result;
+			if (!AiReplyParser.TryParseBatchReply(reply, names.Count, out var items))
+				throw new AiClientException("The AI reply could not be parsed.", AiFailureKind.RequestFailed);
+
+			return [.. items.Select(item => item?.Translation)];
 		}
+
+		/// <inheritdoc/>
+		public async Task<IReadOnlyList<string?>> SummarizeFoldersAsync(IReadOnlyList<AiFolderDescriptor> folders, string targetLanguage, CancellationToken cancellationToken)
+		{
+			string reply = await SendAsync(
+				AiPrompts.BuildFolderSummary(GetLanguageName(targetLanguage), folders, _config.Preset.MaxFolderChildren),
+				cancellationToken);
+
+			if (!AiReplyParser.TryParseBatchReply(reply, folders.Count, out var items))
+				throw new AiClientException("The AI reply could not be parsed.", AiFailureKind.RequestFailed);
+
+			return [.. items.Select(item => item?.Summary)];
+		}
+
+		/// <inheritdoc/>
+		public async Task<string> SummarizeFileAsync(AiFileDescriptor file, string targetLanguage, CancellationToken cancellationToken)
+		{
+			string reply = await SendAsync(AiPrompts.BuildFileSummary(GetLanguageName(targetLanguage), file), cancellationToken);
+
+			if (!AiReplyParser.TryParseBatchReply(reply, 1, out var items))
+				throw new AiClientException("The AI reply could not be parsed.", AiFailureKind.RequestFailed);
+
+			return items[0]?.Summary ?? string.Empty;
+		}
+
+		/// <inheritdoc/>
+		public Task TestAsync(string targetLanguage, CancellationToken cancellationToken)
+			=> TranslateNamesAsync(["test"], targetLanguage, cancellationToken);
+
+		internal static HttpMessageHandler CreateSharedHandler()
+			=> new HttpClientHandler { AllowAutoRedirect = false };
+
+		private string GetLanguageName(string targetLanguage)
+			=> AiLanguage.ToLanguageName(targetLanguage, _config.Preset.LanguageStyle);
 
 		private static string BuildRequestUri(AiApiType type, string baseUrl)
 		{
-			if (string.IsNullOrWhiteSpace(baseUrl))
-				throw new AiClientException("The AI endpoint URL is not set.");
-
 			string path = type is AiApiType.AnthropicMessages ? "/v1/messages" : "/chat/completions";
 			string url = baseUrl.TrimEnd('/');
 			string requestUri;
@@ -112,7 +181,7 @@ namespace Files.App.Utils.AI
 				requestUri = url + path;
 
 			if (!Uri.TryCreate(requestUri, UriKind.Absolute, out _))
-				throw new AiClientException($"The AI endpoint URL '{baseUrl}' is not a valid absolute URL.");
+				throw new AiClientException("The AI endpoint URL is not a valid absolute URL.", AiFailureKind.NotAvailable);
 
 			return requestUri;
 		}
@@ -125,7 +194,7 @@ namespace Files.App.Utils.AI
 				var root = document.RootElement;
 
 				if (root.ValueKind is not JsonValueKind.Object)
-					throw new AiClientException("The AI response is not a JSON object.");
+					throw new AiClientException("The AI response is not a JSON object.", AiFailureKind.RequestFailed);
 
 				if (type is AiApiType.AnthropicMessages)
 				{
@@ -156,12 +225,12 @@ namespace Files.App.Utils.AI
 					}
 				}
 			}
-			catch (JsonException)
+			catch (JsonException ex)
 			{
-				throw new AiClientException("The AI response could not be read.");
+				throw new AiClientException("The AI response could not be read.", AiFailureKind.RequestFailed, ex);
 			}
 
-			throw new AiClientException("The AI response did not contain a reply.");
+			throw new AiClientException("The AI response did not contain a reply.", AiFailureKind.RequestFailed);
 		}
 
 		private static async Task<string> ReadErrorBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
@@ -174,25 +243,45 @@ namespace Files.App.Utils.AI
 		private static bool IsRetryable(HttpStatusCode statusCode)
 			=> (int)statusCode >= 500 || statusCode is HttpStatusCode.TooManyRequests;
 
-		internal static HttpMessageHandler CreateSharedHandler()
-			=> new HttpClientHandler { AllowAutoRedirect = false };
+		private static AiFailureKind GetFailureKind(HttpStatusCode statusCode)
+			=> statusCode switch
+			{
+				HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AiFailureKind.Unauthorized,
+				HttpStatusCode.TooManyRequests => AiFailureKind.RateLimited,
+				_ => AiFailureKind.RequestFailed,
+			};
 
-		private string GetLanguageName(AiLanguageStyle style)
-			=> AiLanguage.ToLanguageName(_settings.ResolveTargetLanguage(), style);
-
-		private static string BuildOpenAiBody(string modelName, IReadOnlyList<AiChatMessage> messages)
+		private string BuildBody(AiApiType type, IReadOnlyList<AiChatMessage> messages, bool withTuning)
 		{
-			var request = new AiChatRequest(modelName, [.. messages], Temperature, MaxTokens);
+			AiRequestTuning tuning = _config.Preset.Tuning;
+			AiThinkingOptions? thinking = withTuning && tuning.DisableThinking ? DisabledThinking : null;
+			string? reasoningEffort = withTuning ? tuning.ReasoningEffort : null;
 
-			return JsonSerializer.Serialize(request, AiJsonContext.Default.AiChatRequest);
-		}
+			if (type is AiApiType.AnthropicMessages)
+			{
+				string system = messages.FirstOrDefault(message => message.Role is "system")?.Content ?? string.Empty;
+				var request = new AiAnthropicRequest(
+					_config.ModelName,
+					system,
+					[.. messages.Where(message => message.Role is not "system")],
+					MaxTokens,
+					Temperature,
+					Stream: false,
+					Thinking: thinking);
 
-		private static string BuildAnthropicBody(string modelName, IReadOnlyList<AiChatMessage> messages)
-		{
-			string system = messages.FirstOrDefault(message => message.Role is "system")?.Content ?? string.Empty;
-			var request = new AiAnthropicRequest(modelName, system, [.. messages.Where(message => message.Role is not "system")], MaxTokens, Temperature);
+				return JsonSerializer.Serialize(request, AiJsonContext.Default.AiAnthropicRequest);
+			}
 
-			return JsonSerializer.Serialize(request, AiJsonContext.Default.AiAnthropicRequest);
+			var chatRequest = new AiChatRequest(
+				_config.ModelName,
+				[.. messages],
+				Temperature,
+				MaxTokens,
+				Stream: false,
+				Thinking: thinking,
+				ReasoningEffort: reasoningEffort);
+
+			return JsonSerializer.Serialize(chatRequest, AiJsonContext.Default.AiChatRequest);
 		}
 
 		private HttpRequestMessage CreateRequest(AiApiType type, string requestUri, string body, string apiKey)
@@ -217,8 +306,20 @@ namespace Files.App.Utils.AI
 			return request;
 		}
 
-		private async Task<string> SendAsync(AiApiType type, string requestUri, string body, string apiKey, CancellationToken cancellationToken)
+		private async Task<string> SendAsync(IReadOnlyList<AiChatMessage> messages, CancellationToken cancellationToken)
 		{
+			// An expired built-in key must not reach the network.
+			if (_config.IsExpired)
+				throw new AiClientException("The built-in AI service expired.", AiFailureKind.Expired);
+
+			if (string.IsNullOrWhiteSpace(_config.EndpointUrl) || string.IsNullOrWhiteSpace(_config.ModelName))
+				throw new AiClientException("The AI endpoint URL and the model name must be set.", AiFailureKind.NotAvailable);
+
+			AiApiType apiType = _config.Preset.ApiType;
+			string requestUri = BuildRequestUri(apiType, _config.EndpointUrl);
+			AiRequestTuning tuning = _config.Preset.Tuning;
+			bool withTuning = tuning.DisableThinking || !string.IsNullOrEmpty(tuning.ReasoningEffort);
+
 			for (int attempt = 1; ; attempt++)
 			{
 				cancellationToken.ThrowIfCancellationRequested();
@@ -228,11 +329,19 @@ namespace Files.App.Utils.AI
 
 				try
 				{
-					using var request = CreateRequest(type, requestUri, body, apiKey);
+					using var request = CreateRequest(apiType, requestUri, BuildBody(apiType, messages, withTuning), _config.ApiKey);
 					using var response = await _httpClient.SendAsync(request, cancellationToken);
 
 					if (response.IsSuccessStatusCode)
-						return await response.Content.ReadAsStringAsync(cancellationToken);
+						return ExtractReply(apiType, await response.Content.ReadAsStringAsync(cancellationToken));
+
+					if (response.StatusCode is HttpStatusCode.BadRequest && withTuning)
+					{
+						// A service that rejects the tuning fields still works without them.
+						App.Logger?.LogWarning("The AI service rejected the request tuning; sending the request again without it.");
+						withTuning = false;
+						continue;
+					}
 
 					if (attempt < MaxAttempts && IsRetryable(response.StatusCode))
 					{
@@ -243,8 +352,9 @@ namespace Files.App.Utils.AI
 					isFinal = true;
 
 					string errorBody = await ReadErrorBodyAsync(response, cancellationToken);
+					App.Logger?.LogWarning("The AI request to {RequestUri} failed with status code {StatusCode}. Response: {ErrorBody}", requestUri, (int)response.StatusCode, errorBody);
 
-					throw new AiClientException($"The AI request to {requestUri} failed with status code {(int)response.StatusCode}. Response: {errorBody}");
+					throw new AiClientException($"The AI request failed with status code {(int)response.StatusCode}.", GetFailureKind(response.StatusCode));
 				}
 				catch (HttpRequestException) when (attempt < MaxAttempts && !isFinal)
 				{
@@ -254,6 +364,14 @@ namespace Files.App.Utils.AI
 				catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < MaxAttempts && !isFinal)
 				{
 					await Task.Delay(RetryDelay, cancellationToken);
+				}
+				catch (HttpRequestException ex)
+				{
+					throw new AiClientException("The AI request could not be sent.", AiFailureKind.RequestFailed, ex);
+				}
+				catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+				{
+					throw new AiClientException("The AI request timed out.", AiFailureKind.RequestFailed, ex);
 				}
 			}
 		}
