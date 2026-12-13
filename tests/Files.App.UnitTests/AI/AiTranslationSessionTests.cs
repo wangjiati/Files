@@ -277,6 +277,42 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
+		public async Task StartAsync_TranslationClientWithoutBatchLimit_SendsOneItemPerRequest()
+		{
+			var items = CreateFiles(3);
+			var client = new FakeAiClient { MaxBatchSize = 0 };
+			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
+
+			await session.StartAsync();
+
+			Assert.AreEqual(3, client.Batches.Count);
+
+			foreach (var batch in client.Batches)
+				Assert.AreEqual(1, batch.Count);
+
+			Assert.AreEqual(3, session.Done);
+		}
+
+		[TestMethod]
+		public async Task StartAsync_SummaryClientBatchLimit_SplitsFolderSummaries()
+		{
+			var folders = Enumerable.Range(0, 5)
+				.Select(index => CreateFolder($@"C:\items\folder{index}", $"folder{index}"))
+				.ToArray();
+			var translationClient = new FakeAiClient();
+			var summaryClient = new FakeAiClient { MaxBatchSize = 2 };
+			var session = new AiTranslationSession(folders, translationClient, summaryClient, new FakeAiTranslationCache(), Language, () => true);
+
+			await session.StartAsync();
+
+			Assert.AreEqual(1, translationClient.Batches.Count);
+			Assert.AreEqual(5, translationClient.Batches[0].Count);
+			Assert.AreEqual(3, summaryClient.FolderBatches.Count);
+			CollectionAssert.AreEqual(new[] { 2, 2, 1 }, summaryClient.FolderBatches.Select(batch => batch.Count).ToArray());
+			CollectionAssert.AreEqual(new[] { "s0", "s1", "s0", "s1", "s0" }, folders.Select(folder => folder.AiSummary).ToArray());
+		}
+
+		[TestMethod]
 		public async Task StartAsync_TimeoutWithoutCancellation_MarksBatchAndContinues()
 		{
 			var items = CreateFiles(25);

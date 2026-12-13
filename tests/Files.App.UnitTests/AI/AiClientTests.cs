@@ -22,10 +22,14 @@ namespace Files.App.UnitTests.AI
 		private const string DelimitedReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"文档<SEP>设计书"}}]}""";
 		private const string PaddedDelimitedReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"  文档 <SEP> 设计书 <SEP>"}}]}""";
 		private const string SummaryReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"[{\"i\":0,\"s\":\"项目文档\"},{\"i\":2,\"s\":\"依赖包\"}]"}}]}""";
+		private const string TranslationReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"[{\"i\":0,\"t\":\"文档\"}]"}}]}""";
+		private const string IndexedTranslationReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"[{\"i\":0,\"t\":\"文档\"},{\"i\":2,\"t\":\"源码\"}]"}}]}""";
+		private const string AnthropicTranslationReplyResponse = """{"content":[{"type":"tool_use","id":"tool_1"},{"type":"text","text":"[{\"i\":0,\"t\":\"文档\"}]"}]}""";
 
 		private static readonly AiServicePreset DelimitedPreset = AiServicePresets.Get("tencent-hy-mt");
 		private static readonly AiServicePreset JsonPreset = AiServicePresets.Get("tencent-hy4-flash");
 		private static readonly AiServicePreset PlainPreset = AiServicePresets.Get("openai-chat");
+		private static readonly AiServicePreset AnthropicPreset = AiServicePresets.Get("anthropic-messages");
 
 		private static readonly AiFolderDescriptor[] Folders =
 		[
@@ -81,6 +85,26 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
+		public async Task TranslateNamesAsync_JsonPreset_SendsJsonPromptAndParsesIndex()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, IndexedTranslationReplyResponse));
+			var client = CreateClient(handler, PlainPreset);
+
+			var translations = await client.TranslateNamesAsync(["a.txt", "b.txt", "c.txt"], Language, CancellationToken.None);
+
+			CollectionAssert.AreEqual(new string?[] { "文档", null, "源码" }, translations.ToArray());
+
+			using var body = JsonDocument.Parse(handler.Bodies[0]);
+			var messages = body.RootElement.GetProperty("messages");
+			string languageName = AiLanguage.ToLanguageName(Language, PlainPreset.LanguageStyle);
+
+			Assert.AreEqual(
+				$"You translate file and folder names into {languageName}. Reply with JSON only: an array of objects `{{\"i\": <index>, \"t\": <translated name>}}`, one per input item, in the same order. Keep the file extension and separators such as ., _ and - unchanged. If a name is already in {languageName}, or is a technical identifier that should not be translated (for example .gitignore, LICENSE, package.json), return it unchanged. Do not add explanations.",
+				messages[0].GetProperty("content").GetString());
+			StringAssert.Contains(messages[1].GetProperty("content").GetString()!, "\"name\":\"a.txt\"");
+		}
+
+		[TestMethod]
 		public async Task SummarizeFoldersAsync_JsonPreset_ParsesIndexAndSummary()
 		{
 			var handler = new StubHandler(Json(HttpStatusCode.OK, SummaryReplyResponse));
@@ -119,6 +143,24 @@ namespace Files.App.UnitTests.AI
 			Assert.IsTrue(rejected.RootElement.TryGetProperty("thinking", out _));
 
 			using var retried = JsonDocument.Parse(handler.Bodies[1]);
+			Assert.IsFalse(retried.RootElement.TryGetProperty("thinking", out _));
+		}
+
+		[TestMethod]
+		public async Task SummarizeFoldersAsync_TuningRejected400_KeepsRetryBudgetAfterFallback()
+		{
+			var handler = new StubHandler(
+				Json(HttpStatusCode.BadRequest, "{}"),
+				Json(HttpStatusCode.InternalServerError, string.Empty),
+				Json(HttpStatusCode.OK, SummaryReplyResponse));
+			var client = CreateClient(handler, JsonPreset);
+
+			var summaries = await client.SummarizeFoldersAsync(Folders, Language, CancellationToken.None);
+
+			Assert.AreEqual(3, handler.Requests);
+			Assert.AreEqual("项目文档", summaries[0]);
+
+			using var retried = JsonDocument.Parse(handler.Bodies[2]);
 			Assert.IsFalse(retried.RootElement.TryGetProperty("thinking", out _));
 		}
 
@@ -214,14 +256,200 @@ namespace Files.App.UnitTests.AI
 			Assert.AreEqual(0, handler.Requests);
 		}
 
+		[TestMethod]
+		public async Task Complete_ServerError_RetriesOnceThenThrows()
+		{
+			var recovering = new StubHandler(
+				Json(HttpStatusCode.InternalServerError, string.Empty),
+				Json(HttpStatusCode.OK, TranslationReplyResponse));
+
+			var translations = await CreateClient(recovering, PlainPreset).TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
+
+			Assert.AreEqual(2, recovering.Requests);
+			Assert.AreEqual("文档", translations[0]);
+
+			var failing = new StubHandler(
+				Json(HttpStatusCode.InternalServerError, string.Empty),
+				Json(HttpStatusCode.InternalServerError, string.Empty));
+
+			var error = await Assert.ThrowsExactlyAsync<AiClientException>(
+				() => CreateClient(failing, PlainPreset).TranslateNamesAsync(["a.txt"], Language, CancellationToken.None));
+
+			Assert.AreEqual(2, failing.Requests);
+			Assert.AreEqual(AiFailureKind.RequestFailed, error.Kind);
+		}
+
+		[TestMethod]
+		public async Task Complete_TransportFailure_RetriesOnceThenThrows()
+		{
+			var recovering = new StubHandler(
+				() => throw new HttpRequestException("connection reset"),
+				Json(HttpStatusCode.OK, TranslationReplyResponse));
+
+			var translations = await CreateClient(recovering, PlainPreset).TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
+
+			Assert.AreEqual(2, recovering.Requests);
+			Assert.AreEqual("文档", translations[0]);
+
+			var failing = new StubHandler(
+				() => throw new HttpRequestException("connection reset"),
+				() => throw new HttpRequestException("connection reset"));
+
+			var error = await Assert.ThrowsExactlyAsync<AiClientException>(
+				() => CreateClient(failing, PlainPreset).TranslateNamesAsync(["a.txt"], Language, CancellationToken.None));
+
+			Assert.AreEqual(2, failing.Requests);
+			Assert.AreEqual(AiFailureKind.RequestFailed, error.Kind);
+		}
+
+		[TestMethod]
+		public async Task Complete_Timeout_RetriesOnceThenThrows()
+		{
+			var handler = new StubHandler(
+				() => throw new TaskCanceledException("timed out"),
+				() => throw new TaskCanceledException("timed out"));
+			var client = CreateClient(handler, PlainPreset);
+
+			var error = await Assert.ThrowsExactlyAsync<AiClientException>(
+				() => client.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None));
+
+			Assert.AreEqual(2, handler.Requests);
+			Assert.AreEqual(AiFailureKind.RequestFailed, error.Kind);
+		}
+
+		[TestMethod]
+		public async Task Complete_BaseUrlWithTrailingSlashOrFullPath_IsNotDoubled()
+		{
+			var trailingSlash = new StubHandler(Json(HttpStatusCode.OK, TranslationReplyResponse));
+			await CreateClient(trailingSlash, PlainPreset, endpointUrl: "https://api.openai.com/v1/")
+				.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
+
+			Assert.AreEqual("https://api.openai.com/v1/chat/completions", trailingSlash.LastRequestUri!.ToString());
+
+			var fullPath = new StubHandler(Json(HttpStatusCode.OK, TranslationReplyResponse));
+			await CreateClient(fullPath, PlainPreset, endpointUrl: "https://api.openai.com/v1/chat/completions")
+				.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
+
+			Assert.AreEqual("https://api.openai.com/v1/chat/completions", fullPath.LastRequestUri!.ToString());
+
+			var anthropicFullPath = new StubHandler(Json(HttpStatusCode.OK, AnthropicTranslationReplyResponse));
+			await CreateClient(anthropicFullPath, AnthropicPreset, endpointUrl: "https://api.anthropic.com/v1/messages/")
+				.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
+
+			Assert.AreEqual("https://api.anthropic.com/v1/messages", anthropicFullPath.LastRequestUri!.ToString());
+		}
+
+		[TestMethod]
+		public async Task Complete_Anthropic_BaseEndingWithV1_AppendsOnlyMessages()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, AnthropicTranslationReplyResponse));
+			await CreateClient(handler, AnthropicPreset, endpointUrl: "https://api.anthropic.com/v1")
+				.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
+
+			Assert.AreEqual("https://api.anthropic.com/v1/messages", handler.LastRequestUri!.ToString());
+		}
+
+		[TestMethod]
+		public async Task Complete_EmptyKey_OmitsAuthorizationHeader()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, TranslationReplyResponse));
+			await CreateClient(handler, PlainPreset, apiKey: string.Empty)
+				.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
+
+			Assert.IsNull(handler.LastAuthorization);
+		}
+
+		[TestMethod]
+		public async Task Complete_Anthropic_SendsApiKeyAndVersionHeaders()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, AnthropicTranslationReplyResponse));
+			await CreateClient(handler, AnthropicPreset, endpointUrl: "https://api.anthropic.com", modelName: "claude-3-5-haiku-latest")
+				.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
+
+			Assert.AreEqual("https://api.anthropic.com/v1/messages", handler.LastRequestUri!.ToString());
+			Assert.AreEqual("k", handler.LastApiKeyHeader);
+			Assert.AreEqual("2023-06-01", handler.LastAnthropicVersion);
+			Assert.IsNull(handler.LastAuthorization);
+
+			using var body = JsonDocument.Parse(handler.Bodies[0]);
+			Assert.AreEqual("claude-3-5-haiku-latest", body.RootElement.GetProperty("model").GetString());
+			Assert.IsFalse(body.RootElement.GetProperty("stream").GetBoolean());
+			Assert.IsFalse(body.RootElement.TryGetProperty("thinking", out _));
+			StringAssert.Contains(body.RootElement.GetProperty("system").GetString()!, "You translate file and folder names into");
+
+			var messages = body.RootElement.GetProperty("messages");
+			Assert.AreEqual(1, messages.GetArrayLength());
+			Assert.AreEqual("user", messages[0].GetProperty("role").GetString());
+		}
+
+		[TestMethod]
+		public async Task Complete_Anthropic_DisableThinking_SendsThinkingDisabled()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, AnthropicTranslationReplyResponse));
+			var preset = AnthropicPreset with { Tuning = new AiRequestTuning(DisableThinking: true) };
+			await CreateClient(handler, preset, endpointUrl: "https://api.anthropic.com")
+				.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
+
+			using var body = JsonDocument.Parse(handler.Bodies[0]);
+			Assert.AreEqual("disabled", body.RootElement.GetProperty("thinking").GetProperty("type").GetString());
+		}
+
+		[TestMethod]
+		public async Task Complete_Anthropic_ReadsTextBlock()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, AnthropicTranslationReplyResponse));
+
+			var translations = await CreateClient(handler, AnthropicPreset, endpointUrl: "https://api.anthropic.com")
+				.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
+
+			Assert.AreEqual(1, translations.Count);
+			Assert.AreEqual("文档", translations[0]);
+		}
+
+		[TestMethod]
+		public async Task Complete_NonObjectJsonRoot_Throws()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, "[]"));
+
+			var error = await Assert.ThrowsExactlyAsync<AiClientException>(
+				() => CreateClient(handler, PlainPreset).TranslateNamesAsync(["a.txt"], Language, CancellationToken.None));
+
+			Assert.AreEqual(AiFailureKind.RequestFailed, error.Kind);
+			Assert.AreEqual(1, handler.Requests);
+		}
+
+		[TestMethod]
+		[DataRow("http://")]
+		[DataRow("api.openai.com/v1")]
+		public async Task Complete_InvalidEndpointUrl_ThrowsNotAvailable(string endpointUrl)
+		{
+			var handler = new StubHandler();
+
+			var error = await Assert.ThrowsExactlyAsync<AiClientException>(
+				() => CreateClient(handler, PlainPreset, endpointUrl: endpointUrl).TranslateNamesAsync(["a.txt"], Language, CancellationToken.None));
+
+			Assert.AreEqual(AiFailureKind.NotAvailable, error.Kind);
+			Assert.AreEqual(0, handler.Requests);
+		}
+
+		[TestMethod]
+		public void CreateSharedHandler_DoesNotFollowRedirects()
+		{
+			// Following a redirect could send the API key header to another host.
+			using var handler = (HttpClientHandler)AiClient.CreateSharedHandler();
+
+			Assert.IsFalse(handler.AllowAutoRedirect);
+		}
+
 		private static AiClient CreateClient(
 			StubHandler handler,
 			AiServicePreset preset,
 			bool isExpired = false,
 			string endpointUrl = "https://api.example.com/v1",
-			string modelName = "model")
+			string modelName = "model",
+			string apiKey = "k")
 			=> new(
-				new AiServiceConfig(preset, endpointUrl, modelName, "k", IsBuiltIn: false, IsExpired: isExpired),
+				new AiServiceConfig(preset, endpointUrl, modelName, apiKey, IsBuiltIn: false, IsExpired: isExpired),
 				new HttpClient(handler));
 
 		private static Func<HttpResponseMessage> Json(HttpStatusCode statusCode, string body)
@@ -241,9 +469,21 @@ namespace Files.App.UnitTests.AI
 
 			public List<string> Bodies { get; } = [];
 
+			public Uri? LastRequestUri { get; private set; }
+
+			public string? LastAuthorization { get; private set; }
+
+			public string? LastApiKeyHeader { get; private set; }
+
+			public string? LastAnthropicVersion { get; private set; }
+
 			protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
 			{
 				Requests++;
+				LastRequestUri = request.RequestUri;
+				LastAuthorization = request.Headers.Authorization?.ToString();
+				LastApiKeyHeader = GetHeader(request, "x-api-key");
+				LastAnthropicVersion = GetHeader(request, "anthropic-version");
 				Bodies.Add(request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync());
 
 				if (_responses.Count is 0)
@@ -251,6 +491,9 @@ namespace Files.App.UnitTests.AI
 
 				return _responses.Dequeue()();
 			}
+
+			private static string? GetHeader(HttpRequestMessage request, string name)
+				=> request.Headers.TryGetValues(name, out var values) ? string.Join(",", values) : null;
 		}
 	}
 }

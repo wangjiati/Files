@@ -52,7 +52,7 @@ namespace Files.App.Utils.AI
 		/// <param name="names">The names to translate.</param>
 		public static IReadOnlyList<AiChatMessage> BuildJsonTranslation(string languageName, IReadOnlyList<string> names)
 		{
-			string system = $"You translate file and folder names into {languageName}. Reply with JSON only: an array of objects {{\"i\": <index>, \"t\": <translated name>}}, one per input item, in the same order. Keep the file extension and separators such as ., _ and - unchanged. If a name is already in {languageName}, or is a technical identifier that should not be translated (for example .gitignore, LICENSE, package.json), return it unchanged. Do not add explanations.";
+			string system = $"You translate file and folder names into {languageName}. Reply with JSON only: an array of objects `{{\"i\": <index>, \"t\": <translated name>}}`, one per input item, in the same order. Keep the file extension and separators such as ., _ and - unchanged. If a name is already in {languageName}, or is a technical identifier that should not be translated (for example .gitignore, LICENSE, package.json), return it unchanged. Do not add explanations.";
 			string user = JsonSerializer.Serialize(names.Select(name => new AiPromptItem(name, null, null, null)).ToArray(), AiJsonContext.Default.AiPromptItemArray);
 
 			return [new AiChatMessage(SystemRole, system), new AiChatMessage(UserRole, user)];

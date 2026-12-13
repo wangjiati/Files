@@ -320,7 +320,10 @@ namespace Files.App.Utils.AI
 			AiRequestTuning tuning = _config.Preset.Tuning;
 			bool withTuning = tuning.DisableThinking || !string.IsNullOrEmpty(tuning.ReasoningEffort);
 
-			for (int attempt = 1; ; attempt++)
+			// Only a retry counts as an attempt, so that sending the request again without its tuning does not use up the retry.
+			int attempt = 1;
+
+			while (true)
 			{
 				cancellationToken.ThrowIfCancellationRequested();
 
@@ -346,6 +349,7 @@ namespace Files.App.Utils.AI
 					if (attempt < MaxAttempts && IsRetryable(response.StatusCode))
 					{
 						await Task.Delay(RetryDelay, cancellationToken);
+						attempt++;
 						continue;
 					}
 
@@ -359,11 +363,13 @@ namespace Files.App.Utils.AI
 				catch (HttpRequestException) when (attempt < MaxAttempts && !isFinal)
 				{
 					await Task.Delay(RetryDelay, cancellationToken);
+					attempt++;
 				}
 				// A cancellation that the caller did not request is an HTTP timeout.
 				catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < MaxAttempts && !isFinal)
 				{
 					await Task.Delay(RetryDelay, cancellationToken);
+					attempt++;
 				}
 				catch (HttpRequestException ex)
 				{

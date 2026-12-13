@@ -146,9 +146,7 @@ namespace Files.App.Utils.AI
 
 		private async Task RunBatchesAsync(CancellationToken cancellationToken)
 		{
-			int batchSize = Math.Min(BatchSize, _translationClient.MaxBatchSize);
-
-			foreach (var batch in _items.Where(NeedsRequest).Chunk(batchSize))
+			foreach (var batch in _items.Where(NeedsRequest).Chunk(GetBatchSize(_translationClient)))
 			{
 				if (cancellationToken.IsCancellationRequested)
 					break;
@@ -243,9 +241,21 @@ namespace Files.App.Utils.AI
 		{
 			var folders = batch.Where(item => item.IsFolder).ToArray();
 
-			if (folders.Length is 0)
-				return true;
+			// The summary service has a limit of its own, which can be lower than the one the translation batch was built with.
+			foreach (var chunk in folders.Chunk(GetBatchSize(_summaryClient!)))
+			{
+				if (cancellationToken.IsCancellationRequested)
+					return false;
 
+				if (!await SummarizeFoldersAsync(chunk, cancellationToken))
+					return false;
+			}
+
+			return true;
+		}
+
+		private async Task<bool> SummarizeFoldersAsync(IReadOnlyList<ListedItem> folders, CancellationToken cancellationToken)
+		{
 			var descriptors = folders
 				.Select(folder => new AiFolderDescriptor(folder.ItemNameRaw ?? string.Empty, GetChildNames(folder.ItemPath)))
 				.ToArray();
@@ -258,9 +268,9 @@ namespace Files.App.Utils.AI
 				if (cancellationToken.IsCancellationRequested)
 					return false;
 
-				if (summaries.Count != folders.Length)
+				if (summaries.Count != folders.Count)
 				{
-					App.Logger?.LogWarning("The AI reply contained {ReplyCount} summaries for {FolderCount} requested folders.", summaries.Count, folders.Length);
+					App.Logger?.LogWarning("The AI reply contained {ReplyCount} summaries for {FolderCount} requested folders.", summaries.Count, folders.Count);
 					MarkSummariesFailed(folders, Strings.AiReplyMismatch.GetLocalizedResource());
 					return true;
 				}
@@ -273,7 +283,7 @@ namespace Files.App.Utils.AI
 			}
 			catch (Exception ex)
 			{
-				App.Logger?.LogWarning(ex, "The AI summary request for {Count} folders failed.", folders.Length);
+				App.Logger?.LogWarning(ex, "The AI summary request for {Count} folders failed.", folders.Count);
 				MarkSummariesFailed(folders, GetErrorMessage(ex));
 			}
 
@@ -410,6 +420,10 @@ namespace Files.App.Utils.AI
 
 		private bool NeedsRequest(ListedItem item)
 			=> string.IsNullOrEmpty(item.TranslatedName) || (CanSummarize && item.IsFolder && string.IsNullOrEmpty(item.AiSummary));
+
+		// A service without a limit of its own still gets one item at a time, so that a batch never has no size.
+		private static int GetBatchSize(IAiClient client)
+			=> Math.Max(1, Math.Min(BatchSize, client.MaxBatchSize));
 
 		private static IReadOnlyList<string> GetChildNames(string? path)
 		{
