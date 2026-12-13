@@ -6159,7 +6159,7 @@
     <value>Endpoint URL</value>
   </data>
   <data name="SettingsAiEndpointUrlDescription" xml:space="preserve">
-    <value>Base address; the request path is appended for the selected API type</value>
+    <value>Base address of the service; the request path is appended according to the preset.</value>
   </data>
   <data name="SettingsAiApiKey" xml:space="preserve">
     <value>API key</value>
@@ -6195,7 +6195,7 @@
     <value>Cached translations and summaries are keyed by path, name and target language</value>
   </data>
   <data name="SettingsAiPrivacyNote" xml:space="preserve">
-    <value>Item names, and the beginning of text files you explicitly summarize, are sent to the endpoint above. Nothing is sent until you start a translation or generate a summary.</value>
+    <value>Item names, and the beginning of text files you explicitly summarize, are sent to the configured endpoints. Nothing is sent until you start a translation or generate a summary.</value>
   </data>
   <data name="StartTranslating" xml:space="preserve">
     <value>Start translating</value>
@@ -6264,6 +6264,9 @@
     <value>Anthropic Messages</value>
   </data>
   <data name="SettingsAiSummaryUnavailable" xml:space="preserve">
-    <value>No summary service is configured, so folder and file summaries are unavailable.</value>
+    <value>No summary service is available, so folder and file summaries are unavailable. Configure a summary service that supports summaries.</value>
+  </data>
+  <data name="SettingsAiUsesOtherServiceNote" xml:space="preserve">
+    <value>This service uses the other service's configuration.</value>
   </data>
 </root>

@@ -15,6 +15,14 @@
 	<Page.Resources>
 		<ResourceDictionary>
 			<converters:BoolNegationConverter x:Key="BoolNegationConverter" />
+			<converters:BoolToVisibilityConverter
+				x:Key="BoolVisibilityConverter"
+				FalseValue="Collapsed"
+				TrueValue="Visible" />
+			<converters:BoolToVisibilityConverter
+				x:Key="InvertedBoolVisibilityConverter"
+				FalseValue="Visible"
+				TrueValue="Collapsed" />
 		</ResourceDictionary>
 	</Page.Resources>
 
@@ -59,6 +67,13 @@
 				SelectedItem="{x:Bind ViewModel.Translation.SelectedPreset, Mode=TwoWay}" />
 		</wctcontrols:SettingsCard>
 
+		<!--  Shared service note  -->
+		<TextBlock
+			Padding="0,4,0,4"
+			Text="{helpers:ResourceString Name=SettingsAiUsesOtherServiceNote}"
+			TextWrapping="WrapWholeWords"
+			Visibility="{x:Bind ViewModel.Translation.UsesOtherService, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+
 		<!--  Built-in service  -->
 		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiUseBuiltInService}">
 			<ToggleSwitch
@@ -70,7 +85,8 @@
 		<!--  Endpoint URL  -->
 		<wctcontrols:SettingsCard
 			Description="{helpers:ResourceString Name=SettingsAiEndpointUrlDescription}"
-			Header="{helpers:ResourceString Name=SettingsAiEndpointUrl}">
+			Header="{helpers:ResourceString Name=SettingsAiEndpointUrl}"
+			Visibility="{x:Bind ViewModel.Translation.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
 			<TextBox
 				Width="300"
 				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiEndpointUrl}"
@@ -80,7 +96,9 @@
 		</wctcontrols:SettingsCard>
 
 		<!--  Model name  -->
-		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiModelName}">
+		<wctcontrols:SettingsCard
+			Header="{helpers:ResourceString Name=SettingsAiModelName}"
+			Visibility="{x:Bind ViewModel.Translation.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
 			<TextBox
 				Width="300"
 				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiModelName}"
@@ -90,7 +108,9 @@
 		</wctcontrols:SettingsCard>
 
 		<!--  API key  -->
-		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiApiKey}">
+		<wctcontrols:SettingsCard
+			Header="{helpers:ResourceString Name=SettingsAiApiKey}"
+			Visibility="{x:Bind ViewModel.Translation.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
 			<wctcontrols:SettingsCard.Description>
 				<StackPanel Spacing="4">
 					<TextBlock Text="{helpers:ResourceString Name=SettingsAiApiKeyDescription}" TextWrapping="WrapWholeWords" />
@@ -136,6 +156,13 @@
 				SelectedItem="{x:Bind ViewModel.Summary.SelectedPreset, Mode=TwoWay}" />
 		</wctcontrols:SettingsCard>
 
+		<!--  Shared service note  -->
+		<TextBlock
+			Padding="0,4,0,4"
+			Text="{helpers:ResourceString Name=SettingsAiUsesOtherServiceNote}"
+			TextWrapping="WrapWholeWords"
+			Visibility="{x:Bind ViewModel.Summary.UsesOtherService, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+
 		<!--  Built-in service  -->
 		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiUseBuiltInService}">
 			<ToggleSwitch
@@ -147,7 +174,8 @@
 		<!--  Endpoint URL  -->
 		<wctcontrols:SettingsCard
 			Description="{helpers:ResourceString Name=SettingsAiEndpointUrlDescription}"
-			Header="{helpers:ResourceString Name=SettingsAiEndpointUrl}">
+			Header="{helpers:ResourceString Name=SettingsAiEndpointUrl}"
+			Visibility="{x:Bind ViewModel.Summary.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
 			<TextBox
 				Width="300"
 				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiEndpointUrl}"
@@ -157,7 +185,9 @@
 		</wctcontrols:SettingsCard>
 
 		<!--  Model name  -->
-		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiModelName}">
+		<wctcontrols:SettingsCard
+			Header="{helpers:ResourceString Name=SettingsAiModelName}"
+			Visibility="{x:Bind ViewModel.Summary.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
 			<TextBox
 				Width="300"
 				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiModelName}"
@@ -167,7 +197,9 @@
 		</wctcontrols:SettingsCard>
 
 		<!--  API key  -->
-		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiApiKey}">
+		<wctcontrols:SettingsCard
+			Header="{helpers:ResourceString Name=SettingsAiApiKey}"
+			Visibility="{x:Bind ViewModel.Summary.UsesOtherService, Mode=OneWay, Converter={StaticResource InvertedBoolVisibilityConverter}}">
 			<wctcontrols:SettingsCard.Description>
 				<StackPanel Spacing="4">
 					<TextBlock Text="{helpers:ResourceString Name=SettingsAiApiKeyDescription}" TextWrapping="WrapWholeWords" />

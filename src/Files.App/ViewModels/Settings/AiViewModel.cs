@@ -121,7 +121,6 @@ namespace Files.App.ViewModels.Settings
 			// The own values of the slot, which the resolver ignores while the slot is not used on its own.
 			private AiServicePreset? preset;
 			private bool usesOtherService;
-			private bool isBuiltInMode;
 
 			private AiPresetItem? selectedPreset;
 			private bool usesBuiltInService;
@@ -161,6 +160,15 @@ namespace Files.App.ViewModels.Settings
 					WriteUsesOtherService(false);
 					WritePresetId(value.Id);
 				}
+			}
+
+			/// <summary>
+			/// Gets a value that indicates whether the slot shares the other service.
+			/// </summary>
+			public bool UsesOtherService
+			{
+				get => usesOtherService;
+				private set => SetProperty(ref usesOtherService, value);
 			}
 
 			/// <summary>
@@ -282,20 +290,20 @@ namespace Files.App.ViewModels.Settings
 				bool usesOther = ReadUsesOtherService();
 				bool usesBuiltIn = ReadUsesBuiltInService();
 				bool hasBuiltInService = currentPreset is not null && HasBuiltInService(currentPreset);
+				// A slot that shares the other service does not use its own values, whatever they say.
 				bool builtIn = hasBuiltInService && usesBuiltIn && !usesOther;
 
 				// The key is only read from the credential vault when what is shown can change.
 				bool refreshKey = full
 					|| !ReferenceEquals(currentPreset, preset)
 					|| usesOther != usesOtherService
-					|| builtIn != isBuiltInMode;
+					|| builtIn != usesBuiltInService;
 
 				preset = currentPreset;
-				usesOtherService = usesOther;
-				isBuiltInMode = builtIn;
+				UsesOtherService = usesOther;
 
 				SetProperty(ref selectedPreset, ResolveSelectedPreset(), nameof(SelectedPreset));
-				SetProperty(ref usesBuiltInService, hasBuiltInService && usesBuiltIn, nameof(UsesBuiltInService));
+				SetProperty(ref usesBuiltInService, builtIn, nameof(UsesBuiltInService));
 				SetProperty(ref isBuiltInToggleEnabled, hasBuiltInService && !usesOther, nameof(IsBuiltInToggleEnabled));
 				SetProperty(ref areValuesEditable, !builtIn && !usesOther, nameof(AreValuesEditable));
 				SetProperty(ref endpointUrl, builtIn ? currentPreset?.DefaultEndpointUrl ?? string.Empty : ReadEndpointUrl(), nameof(EndpointUrl));
@@ -308,7 +316,7 @@ namespace Files.App.ViewModels.Settings
 			private void RefreshKeyState()
 			{
 				// The key of the user is never shown while the built-in service is used.
-				string key = isBuiltInMode ? preset?.BuiltInApiKey ?? string.Empty : ApiKeyStore.GetApiKey(slot);
+				string key = usesBuiltInService ? preset?.BuiltInApiKey ?? string.Empty : ApiKeyStore.GetApiKey(slot);
 
 				DisplayedApiKey = key;
 				ShowKeyNotPersistedNotice = areValuesEditable && !string.IsNullOrEmpty(key) && !ApiKeyStore.IsPersisted(slot);
