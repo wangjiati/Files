@@ -18,10 +18,7 @@ namespace Files.App.Utils.AI
 		private const string AnthropicTextFrame = "content_block_delta";
 		private const int MaxLoggedFrameLength = 512;
 
-		/// <summary>
-		/// Gets or sets the time one line of a stream may take to arrive.
-		/// </summary>
-		internal static TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(60);
+		private static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromSeconds(60);
 
 		/// <summary>
 		/// Reads the text deltas of a server-sent event stream.
@@ -29,15 +26,16 @@ namespace Files.App.Utils.AI
 		/// <param name="stream">The stream that holds the reply.</param>
 		/// <param name="type">The API the service speaks.</param>
 		/// <param name="cancellationToken">The token to cancel the read.</param>
+		/// <param name="idleTimeout">The time one line may take to arrive, or null for 60 seconds.</param>
 		/// <returns>The text of every frame that carries a piece of the reply.</returns>
-		public static async IAsyncEnumerable<string> ReadTextDeltasAsync(Stream stream, AiApiType type, [EnumeratorCancellation] CancellationToken cancellationToken)
+		public static async IAsyncEnumerable<string> ReadTextDeltasAsync(Stream stream, AiApiType type, [EnumeratorCancellation] CancellationToken cancellationToken, TimeSpan? idleTimeout = null)
 		{
 			// A byte sequence the service did not send as UTF-8 must not end the reply.
 			using var reader = new StreamReader(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false), detectEncodingFromByteOrderMarks: false, leaveOpen: true);
 
 			while (true)
 			{
-				string? line = await ReadLineAsync(reader, cancellationToken);
+				string? line = await ReadLineAsync(reader, idleTimeout ?? DefaultIdleTimeout, cancellationToken);
 
 				if (line is null)
 					yield break;
@@ -60,10 +58,10 @@ namespace Files.App.Utils.AI
 		}
 
 		// A stream that stops sending is cancelled the way a caller cancels a request.
-		private static async Task<string?> ReadLineAsync(StreamReader reader, CancellationToken cancellationToken)
+		private static async Task<string?> ReadLineAsync(StreamReader reader, TimeSpan idleTimeout, CancellationToken cancellationToken)
 		{
 			using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-			timeout.CancelAfter(IdleTimeout);
+			timeout.CancelAfter(idleTimeout);
 
 			return await reader.ReadLineAsync(timeout.Token);
 		}

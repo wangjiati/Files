@@ -90,6 +90,23 @@ namespace Files.App.UnitTests.AI
 			StringAssert.Contains(deltas[0], "\uFFFD");
 		}
 
+		[TestMethod]
+		public async Task ReadTextDeltas_IdleTimeout_Cancels()
+		{
+			using var stream = new StalledStream();
+
+			try
+			{
+				await foreach (var _ in AiSseReader.ReadTextDeltasAsync(stream, AiApiType.OpenAiCompatible, CancellationToken.None, idleTimeout: TimeSpan.FromMilliseconds(50)))
+					Assert.Fail("A stream that stalls must not hand out a delta.");
+
+				Assert.Fail("A stream that stalls must not complete.");
+			}
+			catch (OperationCanceledException)
+			{
+			}
+		}
+
 		private static byte[] Sse(params string[] lines)
 			=> Encoding.UTF8.GetBytes(string.Join("\n", lines) + "\n");
 
@@ -156,6 +173,54 @@ namespace Files.App.UnitTests.AI
 				cancellationToken.ThrowIfCancellationRequested();
 
 				return ValueTask.FromResult(Read(buffer.Span));
+			}
+
+			public override void Flush()
+			{
+			}
+
+			public override long Seek(long offset, SeekOrigin origin)
+				=> throw new NotSupportedException();
+
+			public override void SetLength(long value)
+				=> throw new NotSupportedException();
+
+			public override void Write(byte[] buffer, int offset, int count)
+				=> throw new NotSupportedException();
+		}
+
+		// A stream that never hands out a byte, like a service that stops sending.
+		private sealed class StalledStream : Stream
+		{
+			public override bool CanRead => true;
+
+			public override bool CanSeek => false;
+
+			public override bool CanWrite => false;
+
+			public override long Length => 0;
+
+			public override long Position
+			{
+				get => 0;
+				set => throw new NotSupportedException();
+			}
+
+			public override int Read(byte[] buffer, int offset, int count)
+				=> throw new NotSupportedException();
+
+			public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+			{
+				await Task.Delay(Timeout.Infinite, cancellationToken);
+
+				return 0;
+			}
+
+			public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+			{
+				await Task.Delay(Timeout.Infinite, cancellationToken);
+
+				return 0;
 			}
 
 			public override void Flush()

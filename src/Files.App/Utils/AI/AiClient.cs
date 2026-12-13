@@ -274,7 +274,7 @@ namespace Files.App.Utils.AI
 				_ => AiFailureKind.RequestFailed,
 			};
 
-		private string BuildBody(AiApiType type, IReadOnlyList<AiChatMessage> messages, bool withTuning, bool stream = false)
+		private string BuildBody(AiApiType type, IReadOnlyList<AiChatMessage> messages, bool withTuning, bool? stream = false)
 		{
 			AiRequestTuning tuning = _config.Preset.Tuning;
 			AiThinkingOptions? thinking = withTuning && tuning.DisableThinking ? DisabledThinking : null;
@@ -420,6 +420,9 @@ namespace Files.App.Utils.AI
 			AiRequestTuning tuning = _config.Preset.Tuning;
 			bool withTuning = tuning.DisableThinking || !string.IsNullOrEmpty(tuning.ReasoningEffort);
 
+			// A service that cannot stream is asked for the whole reply, and one that rejects the field is asked again without it.
+			bool? stream = _config.Preset.SupportsStreaming;
+
 			// Only a retry counts as an attempt, so that sending the request again without its tuning does not use up the retry.
 			int attempt = 1;
 			bool produced = false;
@@ -428,7 +431,7 @@ namespace Files.App.Utils.AI
 			{
 				cancellationToken.ThrowIfCancellationRequested();
 
-				using var request = CreateRequest(apiType, requestUri, BuildBody(apiType, messages, withTuning, stream: true), _config.ApiKey);
+				using var request = CreateRequest(apiType, requestUri, BuildBody(apiType, messages, withTuning, stream), _config.ApiKey);
 
 				HttpResponseMessage response;
 
@@ -467,11 +470,24 @@ namespace Files.App.Utils.AI
 						string errorBody = await ReadErrorBodyAsync(response, cancellationToken);
 						HttpStatusCode statusCode = response.StatusCode;
 
-						if (statusCode is HttpStatusCode.BadRequest && withTuning)
+						// A service that rejects the fields it does not know still works without them.
+						bool dropsTuning = withTuning && statusCode is HttpStatusCode.BadRequest;
+						bool dropsStream = stream is true && (int)statusCode is >= 400 and < 500;
+
+						if (dropsTuning || dropsStream)
 						{
-							// A service that rejects the tuning fields still works without them.
-							App.Logger?.LogWarning("The AI service rejected the request tuning; sending the request again without it.");
-							withTuning = false;
+							if (dropsTuning)
+							{
+								App.Logger?.LogWarning("The AI service rejected the request tuning; sending the request again without it.");
+								withTuning = false;
+							}
+
+							if (dropsStream)
+							{
+								App.Logger?.LogWarning("The AI service rejected the streaming request; sending the request again without it.");
+								stream = null;
+							}
+
 							sendAgain = true;
 						}
 						else if (attempt < MaxAttempts && IsRetryable(statusCode))

@@ -23,9 +23,13 @@ namespace Files.App.UnitTests.AI
 	{
 		private const string Language = "zh-CN";
 		private const string TranslationReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"[{\"i\":0,\"t\":\"文档\"},{\"i\":2,\"t\":\"源码\"}]"}}]}""";
+		private const string DelimitedReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"文档<SEP>设计书"}}]}""";
 
 		private static readonly AiServicePreset DelimitedPreset = AiServicePresets.Get("tencent-hy-mt");
 		private static readonly AiServicePreset JsonPreset = AiServicePresets.Get("tencent-hy4-flash");
+		private static readonly AiServicePreset PlainPreset = AiServicePresets.Get("openai-chat");
+
+		private static readonly Exception ConnectionReset = new IOException("The connection was reset.");
 
 		private static readonly AiFolderDescriptor[] Folders =
 		[
@@ -108,7 +112,7 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
-		public async Task Streaming_TuningRejected400_ResendsWithoutTuning()
+		public async Task Streaming_TuningRejected400_ResendsWithoutTuningAndStream()
 		{
 			var handler = new StubHandler(
 				() => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{}") },
@@ -122,15 +126,69 @@ namespace Files.App.UnitTests.AI
 
 			using var rejected = JsonDocument.Parse(handler.Bodies[0]);
 			Assert.IsTrue(rejected.RootElement.TryGetProperty("thinking", out _));
+			Assert.IsTrue(rejected.RootElement.GetProperty("stream").GetBoolean());
 
 			using var retried = JsonDocument.Parse(handler.Bodies[1]);
 			Assert.IsFalse(retried.RootElement.TryGetProperty("thinking", out _));
+			Assert.IsFalse(retried.RootElement.TryGetProperty("stream", out _));
+		}
+
+		[TestMethod]
+		public async Task Streaming_StreamRejected4xx_ResendsWithoutStream()
+		{
+			// A service that does not take the stream field answers the second request with the whole reply.
+			var handler = new StubHandler(
+				() => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{}") },
+				() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(TranslationReplyResponse) });
+			var client = CreateClient(handler, PlainPreset);
+
+			var items = await Collect(client.TranslateNamesStreamingAsync(["a.txt", "b.txt", "c.txt"], Language, CancellationToken.None));
+
+			CollectionAssert.AreEqual(new[] { "文档", "源码" }, Texts(items));
+			CollectionAssert.AreEqual(new[] { 0, 2 }, Indexes(items));
+			Assert.AreEqual(2, handler.Requests);
+
+			using var rejected = JsonDocument.Parse(handler.Bodies[0]);
+			Assert.IsTrue(rejected.RootElement.GetProperty("stream").GetBoolean());
+
+			using var retried = JsonDocument.Parse(handler.Bodies[1]);
+			Assert.IsFalse(retried.RootElement.TryGetProperty("stream", out _));
+		}
+
+		[TestMethod]
+		public async Task Streaming_PresetWithoutStreaming_AsksForTheWholeReply()
+		{
+			var handler = new StubHandler(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(DelimitedReplyResponse) });
+			var client = CreateClient(handler, DelimitedPreset with { SupportsStreaming = false });
+
+			var items = await Collect(client.TranslateNamesStreamingAsync(["a.txt", "b.txt"], Language, CancellationToken.None));
+
+			CollectionAssert.AreEqual(new[] { "文档", "设计书" }, Texts(items));
+			Assert.AreEqual(1, handler.Requests);
+
+			using var body = JsonDocument.Parse(handler.Bodies[0]);
+			Assert.IsFalse(body.RootElement.GetProperty("stream").GetBoolean());
+		}
+
+		[TestMethod]
+		public async Task Streaming_StreamErrorBeforeFirstItem_RetriesOnce()
+		{
+			// The reply arrives with its headers and breaks before its first frame.
+			var handler = new StubHandler(
+				() => EventStream(new TailStream([], ConnectionReset)),
+				() => EventStream(Frame("文档<SEP>设计书"), "data: [DONE]"));
+			var client = CreateClient(handler, DelimitedPreset);
+
+			var items = await Collect(client.TranslateNamesStreamingAsync(["a.txt", "b.txt"], Language, CancellationToken.None));
+
+			CollectionAssert.AreEqual(new[] { "文档", "设计书" }, Texts(items));
+			Assert.AreEqual(2, handler.Requests);
 		}
 
 		[TestMethod]
 		public async Task Streaming_ErrorAfterFirstItem_DoesNotRetry()
 		{
-			var stream = new TailStream(Encoding.UTF8.GetBytes(Frame("文档<SEP>") + "\n"), block: false);
+			var stream = new TailStream(Encoding.UTF8.GetBytes(Frame("文档<SEP>") + "\n"), ConnectionReset);
 			var handler = new StubHandler(() => EventStream(stream));
 			var client = CreateClient(handler, DelimitedPreset);
 			var items = new List<AiStreamItem>();
@@ -145,6 +203,30 @@ namespace Files.App.UnitTests.AI
 			catch (AiClientException ex)
 			{
 				Assert.AreEqual(AiFailureKind.RequestFailed, ex.Kind);
+			}
+
+			CollectionAssert.AreEqual(new[] { "文档" }, Texts(items));
+			Assert.AreEqual(1, handler.Requests);
+		}
+
+		[TestMethod]
+		public async Task Streaming_StreamCancelledAfterFirstItem_DoesNotRetry()
+		{
+			// The reader cancels a stream that stalls, which must not be sent again once an item arrived.
+			var stream = new TailStream(Encoding.UTF8.GetBytes(Frame("文档<SEP>") + "\n"), new OperationCanceledException());
+			var handler = new StubHandler(() => EventStream(stream));
+			var client = CreateClient(handler, DelimitedPreset);
+			var items = new List<AiStreamItem>();
+
+			try
+			{
+				await foreach (var item in client.TranslateNamesStreamingAsync(["a.txt", "b.txt"], Language, CancellationToken.None))
+					items.Add(item);
+
+				Assert.Fail("A stream that stalls must not complete.");
+			}
+			catch (OperationCanceledException)
+			{
 			}
 
 			CollectionAssert.AreEqual(new[] { "文档" }, Texts(items));
@@ -177,39 +259,6 @@ namespace Files.App.UnitTests.AI
 
 			Assert.AreEqual(0, items.Count);
 			Assert.AreEqual(1, handler.Requests);
-		}
-
-		[TestMethod]
-		public async Task Streaming_IdleTimeout_Cancels()
-		{
-			TimeSpan idleTimeout = AiSseReader.IdleTimeout;
-			AiSseReader.IdleTimeout = TimeSpan.FromMilliseconds(500);
-
-			try
-			{
-				var stream = new TailStream(Encoding.UTF8.GetBytes(Frame("文档<SEP>") + "\n"), block: true);
-				var handler = new StubHandler(() => EventStream(stream));
-				var client = CreateClient(handler, DelimitedPreset);
-				var items = new List<AiStreamItem>();
-
-				try
-				{
-					await foreach (var item in client.TranslateNamesStreamingAsync(["a.txt", "b.txt"], Language, CancellationToken.None))
-						items.Add(item);
-
-					Assert.Fail("A stream that stalls must not complete.");
-				}
-				catch (OperationCanceledException)
-				{
-				}
-
-				CollectionAssert.AreEqual(new[] { "文档" }, Texts(items));
-				Assert.AreEqual(1, handler.Requests);
-			}
-			finally
-			{
-				AiSseReader.IdleTimeout = idleTimeout;
-			}
 		}
 
 		private static AiClient CreateClient(
@@ -285,17 +334,17 @@ namespace Files.App.UnitTests.AI
 			}
 		}
 
-		// Hands out the given bytes and then ends the read the way the test asks for.
+		// Hands out the given bytes and then ends the read with the given failure, like a connection that breaks.
 		private sealed class TailStream : Stream
 		{
 			private readonly byte[] _head;
-			private readonly bool _block;
+			private readonly Exception _failure;
 			private int _position;
 
-			public TailStream(byte[] head, bool block)
+			public TailStream(byte[] head, Exception failure)
 			{
 				_head = head;
-				_block = block;
+				_failure = failure;
 			}
 
 			public override bool CanRead => true;
@@ -316,20 +365,14 @@ namespace Files.App.UnitTests.AI
 			{
 				int read = ReadHead(buffer.AsSpan(offset, count));
 
-				return read > 0 ? read : throw new IOException("The connection was reset.");
+				return read > 0 ? read : throw _failure;
 			}
 
-			public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+			public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 			{
 				int read = ReadHead(buffer.Span);
 
-				if (read > 0)
-					return read;
-
-				if (_block)
-					await Task.Delay(Timeout.Infinite, cancellationToken);
-
-				throw new IOException("The connection was reset.");
+				return read > 0 ? ValueTask.FromResult(read) : ValueTask.FromException<int>(_failure);
 			}
 
 			public override void Flush()

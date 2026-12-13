@@ -13,6 +13,9 @@ namespace Files.App.Utils.AI
 		private const int BatchSize = 20;
 		private const int MaxChildren = 50;
 
+		// The progress event follows the writes, but not more often than this.
+		private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(100);
+
 		private readonly IReadOnlyList<ListedItem> _items;
 		private readonly IAiClient _translationClient;
 		private readonly IAiClient? _summaryClient;
@@ -163,16 +166,26 @@ namespace Files.App.Utils.AI
 
 		private async Task RunTranslationChainAsync(CancellationToken cancellationToken)
 		{
-			foreach (var batch in _items.Where(NeedsTranslation).Chunk(GetBatchSize(_translationClient)))
+			var progress = new ProgressThrottle(ProgressInterval, RaiseProgress);
+
+			try
 			{
-				if (cancellationToken.IsCancellationRequested)
-					break;
+				foreach (var batch in _items.Where(NeedsTranslation).Chunk(GetBatchSize(_translationClient)))
+				{
+					if (cancellationToken.IsCancellationRequested)
+						break;
 
-				if (!IsCurrent())
-					break;
+					if (!IsCurrent())
+						break;
 
-				if (!await TranslateBatchAsync(batch, cancellationToken))
-					break;
+					if (!await TranslateBatchAsync(batch, cancellationToken, progress))
+						break;
+				}
+			}
+			finally
+			{
+				// A chain that ends or stops still reports the count it reached.
+				progress.Flush();
 			}
 		}
 
@@ -226,7 +239,7 @@ namespace Files.App.Utils.AI
 			}
 		}
 
-		private async Task<bool> TranslateBatchAsync(IReadOnlyList<ListedItem> batch, CancellationToken cancellationToken)
+		private async Task<bool> TranslateBatchAsync(IReadOnlyList<ListedItem> batch, CancellationToken cancellationToken, ProgressThrottle progress)
 		{
 			var names = batch.Select(item => item.ItemNameRaw ?? string.Empty).ToArray();
 			var written = new bool[batch.Count];
@@ -239,18 +252,27 @@ namespace Files.App.Utils.AI
 					if (cancellationToken.IsCancellationRequested || !IsCurrent())
 						return false;
 
+					if (!IsIndexOf(reply.Index, batch.Count))
+						continue;
+
 					// A name the reply leaves empty stays untranslated and reports why.
 					if (string.IsNullOrEmpty(reply.Text))
 						continue;
 
 					var item = batch[reply.Index];
+
+					// An item that already holds a translation is not counted again.
+					bool isNew = string.IsNullOrEmpty(item.TranslatedName);
+
 					item.TranslatedName = reply.Text;
 					item.TranslatedNameError = null;
 					CacheTranslation(item, reply.Text);
 					written[reply.Index] = true;
 
-					Done = CountTranslated();
-					ProgressChanged?.Invoke(this, EventArgs.Empty);
+					if (isNew)
+						Done++;
+
+					progress.Report();
 				}
 			}
 			catch (Exception) when (cancellationToken.IsCancellationRequested)
@@ -288,6 +310,9 @@ namespace Files.App.Utils.AI
 				{
 					if (cancellationToken.IsCancellationRequested || !IsCurrent())
 						return false;
+
+					if (!IsIndexOf(reply.Index, folders.Count))
+						continue;
 
 					// A summary the reply leaves empty stays blank instead of showing an error.
 					if (string.IsNullOrEmpty(reply.Text))
@@ -341,6 +366,20 @@ namespace Files.App.Utils.AI
 				if (!written[index])
 					folders[index].AiSummaryError = null;
 		}
+
+		// A reply that names an item the request did not carry cannot be written back.
+		private static bool IsIndexOf(int index, int count)
+		{
+			if (index >= 0 && index < count)
+				return true;
+
+			App.Logger?.LogWarning("The AI reply held an item for index {Index} of a batch of {Count} items.", index, count);
+
+			return false;
+		}
+
+		private void RaiseProgress()
+			=> ProgressChanged?.Invoke(this, EventArgs.Empty);
 
 		// The target that started the run is gone, so neither chain may write to it anymore.
 		private bool IsCurrent()
@@ -449,6 +488,40 @@ namespace Files.App.Utils.AI
 			catch (Exception ex) when (ex is SystemIO.IOException or UnauthorizedAccessException or ArgumentException)
 			{
 				return [];
+			}
+		}
+
+		// Raises the progress event at most once per interval, and once more when the run ends.
+		private sealed class ProgressThrottle(TimeSpan interval, Action raise)
+		{
+			private readonly Stopwatch _sinceRaise = Stopwatch.StartNew();
+			private bool _raised;
+			private bool _pending;
+
+			public void Report()
+			{
+				if (_raised && _sinceRaise.Elapsed < interval)
+				{
+					_pending = true;
+					return;
+				}
+
+				Raise();
+			}
+
+			public void Flush()
+			{
+				if (_pending)
+					Raise();
+			}
+
+			private void Raise()
+			{
+				_raised = true;
+				_pending = false;
+				_sinceRaise.Restart();
+
+				raise();
 			}
 		}
 	}

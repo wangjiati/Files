@@ -48,6 +48,8 @@ namespace Files.App.Utils.AI
 
 		// A delimited reply.
 		private bool _separatorSeen;
+		private bool _started;
+		private int _pendingEmpties;
 		private int _count;
 
 		// A reply of JSON objects.
@@ -117,32 +119,51 @@ namespace Files.App.Utils.AI
 				string segment = _buffer[..index];
 				_buffer = _buffer[(index + AiPrompts.Separator.Length)..];
 
-				if (TakeSegment(segment) is { } item)
-					items.Add(item);
+				// Text on the lines before the first item is prose the prompt asked not to send.
+				if (!_separatorSeen)
+				{
+					segment = segment[(segment.LastIndexOf('\n') + 1)..];
+					_separatorSeen = true;
+				}
+
+				AddSegment(segment, items);
 			}
 
 			return items;
 		}
 
-		private AiStreamItem? TakeSegment(string segment)
+		private void AddSegment(string segment, List<AiStreamItem> items)
 		{
-			// Text on the lines before the first item is prose the prompt asked not to send.
-			if (!_separatorSeen)
-			{
-				segment = segment[(segment.LastIndexOf('\n') + 1)..];
-				_separatorSeen = true;
-			}
-
 			segment = segment.Trim();
 
-			// An empty segment before the first item is not an item.
-			if (segment.Length is 0 && _count is 0)
-				return null;
+			if (segment.Length is 0)
+			{
+				// An empty segment before the first item is not an item, and one that no segment follows is not either.
+				if (_started)
+					_pendingEmpties++;
 
+				return;
+			}
+
+			_started = true;
+
+			// The empty segments that a segment follows are items of their own.
+			while (_pendingEmpties > 0)
+			{
+				_pendingEmpties--;
+				AddItem(string.Empty, items);
+			}
+
+			AddItem(segment, items);
+		}
+
+		private void AddItem(string text, List<AiStreamItem> items)
+		{
 			int index = _count++;
 
-			// A segment beyond the requested items cannot be written back.
-			return index < _expectedCount ? new AiStreamItem(index, segment) : null;
+			// An item beyond the requested ones cannot be written back.
+			if (index < _expectedCount)
+				items.Add(new AiStreamItem(index, text));
 		}
 
 		private AiStreamCompletion CompleteDelimited()
@@ -156,19 +177,11 @@ namespace Files.App.Utils.AI
 			if (_separatorSeen && lineEnd >= 0)
 				tail = tail[..lineEnd];
 
-			tail = tail.Trim();
-
 			var items = new List<AiStreamItem>();
+			AddSegment(tail, items);
 
-			// An empty segment after the last item is not an item.
-			if (tail.Length > 0)
-			{
-				int index = _count++;
-
-				// A segment beyond the requested items cannot be written back.
-				if (index < _expectedCount)
-					items.Add(new AiStreamItem(index, tail));
-			}
+			// The empty segments that no segment follows are not items.
+			_pendingEmpties = 0;
 
 			return new AiStreamCompletion(items, _count == _expectedCount);
 		}

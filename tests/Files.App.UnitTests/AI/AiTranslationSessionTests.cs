@@ -532,7 +532,7 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
-		public async Task StartAsync_RaisesProgressForEveryWrittenItem()
+		public async Task StartAsync_ThrottlesProgressAndReportsTheFinalCount()
 		{
 			var items = CreateFiles(45);
 			var session = new AiTranslationSession(items, new FakeAiClient(), null, new FakeAiTranslationCache(), Language, () => true);
@@ -541,7 +541,9 @@ namespace Files.App.UnitTests.AI
 
 			await session.StartAsync();
 
-			CollectionAssert.AreEqual(Enumerable.Range(1, 45).ToArray(), done);
+			Assert.IsTrue(done.Count < items.Length, $"The progress event fired {done.Count} times for {items.Length} items.");
+			Assert.AreEqual(items.Length, done[^1]);
+			Assert.AreEqual(items.Length, session.Done);
 		}
 
 		[TestMethod]
@@ -560,17 +562,40 @@ namespace Files.App.UnitTests.AI
 			}
 
 			client.Handler = Handler;
-			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
-			var written = new List<string[]>();
-			session.ProgressChanged += (_, _) => written.Add(items.Select(item => item.TranslatedName ?? string.Empty).ToArray());
+			var cache = new FakeAiTranslationCache();
+			var session = new AiTranslationSession(items, client, null, cache, Language, () => true);
 
 			await session.StartAsync();
 
-			Assert.AreEqual(3, written.Count);
-			CollectionAssert.AreEqual(new[] { string.Empty, string.Empty, "t2" }, written[0]);
-			CollectionAssert.AreEqual(new[] { "t0", string.Empty, "t2" }, written[1]);
-			CollectionAssert.AreEqual(new[] { "t0", "t1", "t2" }, written[2]);
+			// The cache is written as each item arrives, so it holds the order of the write-back.
+			CollectionAssert.AreEqual(new[] { "t2", "t0", "t1" }, cache.Written.ToArray());
+			CollectionAssert.AreEqual(new[] { "t0", "t1", "t2" }, items.Select(item => item.TranslatedName).ToArray());
 			Assert.AreEqual(3, session.Done);
+		}
+
+		[TestMethod]
+		public async Task StartAsync_OutOfRangeReplyIndex_IsSkipped()
+		{
+			var items = CreateFiles(2);
+			var client = new FakeAiClient();
+
+			async IAsyncEnumerable<AiStreamItem> Handler(IReadOnlyList<string> names, [EnumeratorCancellation] CancellationToken cancellationToken)
+			{
+				yield return new AiStreamItem(7, "越界");
+				yield return new AiStreamItem(-1, "越界");
+				yield return new AiStreamItem(1, "t1");
+			}
+
+			client.Handler = Handler;
+			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
+
+			await session.StartAsync();
+
+			Assert.AreEqual("t1", items[1].TranslatedName);
+			Assert.IsNull(items[1].TranslatedNameError);
+			Assert.IsNull(items[0].TranslatedName);
+			Assert.AreEqual(Strings.AiReplyMissingItem.GetLocalizedResource(), items[0].TranslatedNameError);
+			Assert.AreEqual(1, session.Done);
 		}
 
 		[TestMethod]
@@ -1029,6 +1054,8 @@ namespace Files.App.UnitTests.AI
 		{
 			private readonly Dictionary<string, string> _entries = [];
 
+			public List<string> Written { get; } = [];
+
 			public int SaveCount { get; private set; }
 
 			public int Count => _entries.Count;
@@ -1037,7 +1064,10 @@ namespace Files.App.UnitTests.AI
 				=> _entries.TryGetValue(key, out var value) ? value : null;
 
 			public void Set(string key, string value)
-				=> _entries[key] = value;
+			{
+				_entries[key] = value;
+				Written.Add(value);
+			}
 
 			public Task SaveAsync(CancellationToken cancellationToken = default)
 			{

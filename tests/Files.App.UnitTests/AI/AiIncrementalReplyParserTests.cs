@@ -70,6 +70,30 @@ namespace Files.App.UnitTests.AI
 			Assert.IsTrue(completion.IsValid);
 		}
 
+		// The stream and the whole reply must agree on which segments are items.
+		[TestMethod]
+		[DataRow("A<SEP>B", 2)]
+		[DataRow("A<SEP><SEP>", 1)]
+		[DataRow("<SEP><SEP>A<SEP>", 1)]
+		[DataRow("A<SEP><SEP>B", 3)]
+		[DataRow("<SEP>A<SEP>B<SEP><SEP>", 2)]
+		[DataRow("A", 1)]
+		public void Delimited_AgreesWithTheWholeBodyParser(string reply, int expectedCount)
+		{
+			var parser = AiIncrementalReplyParser.CreateDelimited(expectedCount);
+
+			var items = new List<AiStreamItem>(parser.Feed(reply));
+			var completion = parser.Complete();
+			items.AddRange(completion.Items);
+
+			bool isWholeBodyValid = AiReplyParser.TryParseDelimited(reply, expectedCount, out var segments);
+
+			Assert.AreEqual(isWholeBodyValid, completion.IsValid);
+
+			if (isWholeBodyValid)
+				CollectionAssert.AreEqual(segments.ToArray(), Texts(items));
+		}
+
 		[TestMethod]
 		public void Json_EmitsObjectWhenBraceCloses()
 		{
