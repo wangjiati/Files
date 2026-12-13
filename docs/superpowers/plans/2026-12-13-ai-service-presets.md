@@ -109,7 +109,7 @@ internal static class AiServicePresets { /* All 四个预设；Get(id) 未知抛
 
 `IAiApiKeyStore` 分槽：`GetApiKey(AiServiceSlot)` / `SetApiKey(AiServiceSlot, string)` / `IsPersisted(AiServiceSlot)`，`AiServiceSlot { Translation, Summary }`；凭据名 `Files:AiApiKey`（翻译）、`Files:AiApiKey:Summary`（摘要），user `ApiKey`。
 
-`AiServiceResolver`（单例，注入 `IAiSettingsService` + `IAiApiKeyStore`）：`AiServiceConfig Resolve(AiServiceSlot slot)`、`bool IsAvailable(AiServiceSlot slot)`。`AiServiceConfig(AiServicePreset Preset, string EndpointUrl, string ModelName, string ApiKey, bool IsBuiltIn, bool IsExpired)`。规则：`UsesOtherService` 为真 → 解析另一个槽；端点 = 用户值非空 ? 用户值 : 预设默认，模型同理；密钥 = 用户密钥非空 ? 用户密钥 : （端点与模型都等于预设默认 ? 预设内置密钥 : 空）；`IsBuiltIn` = 用了内置密钥；`IsExpired = IsBuiltIn && BuiltInExpiresOn < DateOnly.FromDateTime(DateTime.UtcNow)`；无端点或无模型 → 不可用。
+`AiServiceResolver`（单例，注入 `IAiSettingsService` + `IAiApiKeyStore`）：`AiServiceConfig Resolve(AiServiceSlot slot)`、`bool IsAvailable(AiServiceSlot slot)`。`AiServiceConfig(AiServicePreset Preset, string EndpointUrl, string ModelName, string ApiKey, bool IsBuiltIn, bool IsExpired)`。规则：`UsesOtherService` 为真 → 解析另一个槽；**内置模式**（预设带内置默认值且该槽 `*UsesBuiltInService` 为真）：端点 = 预设默认、模型 = 预设默认、密钥 = 预设内置密钥、`IsBuiltIn = true`，并**忽略**用户保存的密钥与填写的端点 / 模型；**自定义模式**：端点与模型取用户填写的值（必须非空，不回退预设默认）、密钥取用户保存的（可空）、`IsBuiltIn = false`；`IsExpired = IsBuiltIn && BuiltInExpiresOn < DateOnly.FromDateTime(DateTime.UtcNow)`；无端点或无模型 → 不可用。（执行时此项按裁决改过：原计划的"用户密钥优先、空值回退预设默认"会让用户已保存的密钥被发往内置端点，见文末裁决表。）
 
 `AiLanguage.ToLanguageName(string? code, AiLanguageStyle style)`：中文风格用内置映射表（`zh-CN`/`zh-TW`/`en`/`ja`/`ko`/`de`/`fr`/`es`/`ru`/`pt`/`it`/`ar`），未知代码回退 `CultureInfo.NativeName`；英文风格用 `EnglishName`。
 
@@ -369,4 +369,10 @@ git commit -m "feat: configure translation and summary services separately in se
 
 | # | 裁决 / 偏差 | 原因 |
 | --- | --- | --- |
-| | | |
+| 1 | 槽解析改为显式「使用内置示例服务」开关（默认开）：内置模式全取预设内置值并忽略用户密钥与端点；自定义模式端点 / 模型必须用户填写 | 原规则的"用户密钥优先、空值回退预设默认"会把用户已保存的密钥（如试用的 DeepSeek 密钥）发往内置腾讯端点 |
+| 2 | 未知预设 id 视为不可用，不抛异常 | 设置文件被手改或来自更新版本时，按钮与右键菜单求值会崩 |
+| 3 | 目标语言改为方法参数传入客户端；语言名查表按「精确代码 → 两字母 ISO → `NativeName`」 | 客户端用服务定位器会带来隐藏依赖与跨机器不确定的测试；原映射表对应用实际产生的代码几乎全不命中 |
+| 4 | Hy4 flash 预设发 `thinking: {"type":"disabled"}` | 实测默认深度思考 3.4 s、关闭后 1.8 s |
+| 5 | 400 / 422 时去掉 `stream` 或调参重发一次，不占重试预算；429 仍走退避重试 | 共享免费密钥下 429 是常态 |
+| 6 | 会话双链并行、逐条写回、`Done` 增量自增、进度事件每链 100 ms 节流 | 万级目录逐条全量重扫与逐条 UI 事件不可接受 |
+| 7 | 设置页：共用槽隐藏三张卡并给说明；摘要不可用文案覆盖"预设不支持摘要"；改写两条旧文案 | 避免展示不生效的值与自相矛盾的提示 |
