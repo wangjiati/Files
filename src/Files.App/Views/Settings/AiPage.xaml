@@ -70,7 +70,7 @@
 		<!--  Shared service note  -->
 		<TextBlock
 			Padding="0,4,0,4"
-			Text="{helpers:ResourceString Name=SettingsAiUsesOtherServiceNote}"
+			Text="{helpers:ResourceString Name=SettingsAiUsesSummaryServiceNote}"
 			TextWrapping="WrapWholeWords"
 			Visibility="{x:Bind ViewModel.Translation.UsesOtherService, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
 
@@ -186,7 +186,7 @@
 		<!--  Shared service note  -->
 		<TextBlock
 			Padding="0,4,0,4"
-			Text="{helpers:ResourceString Name=SettingsAiUsesOtherServiceNote}"
+			Text="{helpers:ResourceString Name=SettingsAiUsesTranslationServiceNote}"
 			TextWrapping="WrapWholeWords"
 			Visibility="{x:Bind ViewModel.Summary.UsesOtherService, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
 
@@ -293,6 +293,13 @@
 			IsOpen="True"
 			Message="{helpers:ResourceString Name=SettingsAiSummaryUnavailable}"
 			Severity="Warning" />
+
+		<!--  General  -->
+		<TextBlock
+			Padding="0,16,0,4"
+			FontSize="16"
+			FontWeight="Medium"
+			Text="{helpers:ResourceString Name=SettingsAiGeneral}" />
 
 		<!--  Target language  -->
 		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiTargetLanguage}">

@@ -106,15 +106,12 @@ namespace Files.App.ViewModels.Settings
 		/// </summary>
 		public sealed class AiServiceSlotViewModel : ObservableObject
 		{
-			private static readonly AiPresetItem OtherServiceItem = new(null, Strings.SettingsAiUseOtherService.GetLocalizedResource());
+			// The entry that shares the other service names it, so that the slot it belongs to is not left to guess.
+			private readonly AiPresetItem otherServiceItem;
 
 			// The items source of the preset list rejects the read-only list a collection expression builds for
 			// IReadOnlyList<T> with E_INVALIDARG, so the presets use the collection of the other settings lists.
-			private static readonly ObservableCollection<AiPresetItem> AllPresets =
-			[
-				.. AiServicePresets.All.Select(preset => new AiPresetItem(preset.Id, GetPresetName(preset.Id))),
-				OtherServiceItem,
-			];
+			private readonly ObservableCollection<AiPresetItem> allPresets;
 
 			private readonly IAiSettingsService AiSettingsService = Ioc.Default.GetRequiredService<IAiSettingsService>();
 			private readonly IAiApiKeyStore ApiKeyStore = Ioc.Default.GetRequiredService<IAiApiKeyStore>();
@@ -145,7 +142,7 @@ namespace Files.App.ViewModels.Settings
 			/// <summary>
 			/// Gets the presets the slot can be set to, ending with the entry that shares the other service.
 			/// </summary>
-			public ObservableCollection<AiPresetItem> Presets => AllPresets;
+			public ObservableCollection<AiPresetItem> Presets => allPresets;
 
 			/// <summary>
 			/// Gets or sets the selected entry of the preset list.
@@ -282,6 +279,16 @@ namespace Files.App.ViewModels.Settings
 			{
 				this.slot = slot;
 
+				otherServiceItem = new(null, slot is AiServiceSlot.Translation
+					? Strings.SettingsAiUseSummaryServiceOption.GetLocalizedResource()
+					: Strings.SettingsAiUseTranslationServiceOption.GetLocalizedResource());
+
+				allPresets =
+				[
+					.. AiServicePresets.All.Select(preset => new AiPresetItem(preset.Id, GetPresetName(preset.Id))),
+					otherServiceItem,
+				];
+
 				TestConnectionCommand = new RelayCommand(DoTestConnectionAsync);
 
 				RefreshState(true);
@@ -351,8 +358,8 @@ namespace Files.App.ViewModels.Settings
 
 			private AiPresetItem? ResolveSelectedPreset()
 				=> usesOtherService
-					? OtherServiceItem
-					: AllPresets.FirstOrDefault(item => item.Id == ReadPresetId());
+					? otherServiceItem
+					: allPresets.FirstOrDefault(item => item.Id == ReadPresetId());
 
 			private AiServicePreset? GetOwnPreset()
 				=> AiServicePresets.TryGet(ReadPresetId(), out var found) ? found : null;

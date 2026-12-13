@@ -6075,8 +6075,14 @@
   <data name="SettingsAiPreset" xml:space="preserve">
     <value>预设</value>
   </data>
-  <data name="SettingsAiUseOtherService" xml:space="preserve">
-    <value>使用另一个服务</value>
+  <data name="SettingsAiUseSummaryServiceOption" xml:space="preserve">
+    <value>与摘要服务相同</value>
+  </data>
+  <data name="SettingsAiUseTranslationServiceOption" xml:space="preserve">
+    <value>与名称翻译服务相同</value>
+  </data>
+  <data name="SettingsAiGeneral" xml:space="preserve">
+    <value>常规</value>
   </data>
   <data name="SettingsAiUseBuiltInKey" xml:space="preserve">
     <value>使用内置示例密钥</value>
@@ -6150,7 +6156,10 @@
   <data name="SettingsAiSummaryUnavailable" xml:space="preserve">
     <value>没有可用的摘要服务，因此无法生成文件夹和文件摘要。请配置一个支持摘要的服务。</value>
   </data>
-  <data name="SettingsAiUsesOtherServiceNote" xml:space="preserve">
-    <value>此服务使用另一个服务的配置。</value>
+  <data name="SettingsAiUsesSummaryServiceNote" xml:space="preserve">
+    <value>此服务使用摘要服务的配置。</value>
+  </data>
+  <data name="SettingsAiUsesTranslationServiceNote" xml:space="preserve">
+    <value>此服务使用名称翻译服务的配置。</value>
   </data>
 </root>
