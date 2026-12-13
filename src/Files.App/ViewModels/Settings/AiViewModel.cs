@@ -10,35 +10,25 @@ namespace Files.App.ViewModels.Settings
 	public sealed partial class AiViewModel : ObservableObject
 	{
 		private readonly IAiSettingsService AiSettingsService = Ioc.Default.GetRequiredService<IAiSettingsService>();
-		private readonly IAiApiKeyStore ApiKeyStore = Ioc.Default.GetRequiredService<IAiApiKeyStore>();
-		private readonly Func<AiServiceSlot, IAiClient> AiClientFactory = Ioc.Default.GetRequiredService<Func<AiServiceSlot, IAiClient>>();
+		private readonly IAiTranslationService TranslationService = Ioc.Default.GetRequiredService<IAiTranslationService>();
 		private readonly IAiTranslationCache TranslationCache = Ioc.Default.GetRequiredService<IAiTranslationCache>();
 
-		public ICommand TestConnectionCommand { get; }
-		public ICommand ClearCacheCommand { get; }
+		/// <summary>
+		/// Gets the settings of the service that translates item names.
+		/// </summary>
+		public AiServiceSlotViewModel Translation { get; }
 
 		/// <summary>
-		/// Gets the identifiers of the presets the name translation service can be set to.
+		/// Gets the settings of the service that summarizes folders and files.
 		/// </summary>
-		public IReadOnlyList<string> Presets { get; } = AiServicePresets.All.Select(preset => preset.Id).ToArray();
+		public AiServiceSlotViewModel Summary { get; }
+
+		public ICommand ClearCacheCommand { get; }
 
 		/// <summary>
 		/// Gets the reply languages, starting with the entry that follows the interface language.
 		/// </summary>
 		public ObservableCollection<AppLanguageItem> Languages { get; }
-
-		private string selectedPreset = null!;
-		public string SelectedPreset
-		{
-			get => selectedPreset;
-			set
-			{
-				if (value is null || !SetProperty(ref selectedPreset, value))
-					return;
-
-				AiSettingsService.TranslationPresetId = value;
-			}
-		}
 
 		private AppLanguageItem selectedLanguage = null!;
 		public AppLanguageItem SelectedLanguage
@@ -53,57 +43,14 @@ namespace Files.App.ViewModels.Settings
 			}
 		}
 
-		private string endpointUrl = null!;
-		public string EndpointUrl
-		{
-			get => endpointUrl;
-			set
-			{
-				if (SetProperty(ref endpointUrl, value))
-					AiSettingsService.TranslationEndpointUrl = value;
-			}
-		}
-
-		private string modelName = null!;
-		public string ModelName
-		{
-			get => modelName;
-			set
-			{
-				if (SetProperty(ref modelName, value))
-					AiSettingsService.TranslationModelName = value;
-			}
-		}
-
-		private bool isKeyPersisted;
-		public bool IsKeyPersisted
-		{
-			get => isKeyPersisted;
-			private set => SetProperty(ref isKeyPersisted, value);
-		}
-
-		private bool showKeyNotPersistedNotice;
+		private bool showSummaryUnavailableNotice;
 		/// <summary>
-		/// Gets a value that indicates whether a key is entered but not stored in the credential vault.
+		/// Gets a value that indicates whether the summary service cannot summarize folders and files.
 		/// </summary>
-		public bool ShowKeyNotPersistedNotice
+		public bool ShowSummaryUnavailableNotice
 		{
-			get => showKeyNotPersistedNotice;
-			private set => SetProperty(ref showKeyNotPersistedNotice, value);
-		}
-
-		private bool isTesting;
-		public bool IsTesting
-		{
-			get => isTesting;
-			private set => SetProperty(ref isTesting, value);
-		}
-
-		private string testResult = string.Empty;
-		public string TestResult
-		{
-			get => testResult;
-			private set => SetProperty(ref testResult, value);
+			get => showSummaryUnavailableNotice;
+			private set => SetProperty(ref showSummaryUnavailableNotice, value);
 		}
 
 		public AiViewModel()
@@ -115,13 +62,11 @@ namespace Files.App.ViewModels.Settings
 			};
 			Languages = new(AppLanguageHelper.SupportedLanguages.Prepend(followAppLanguage));
 
-			selectedPreset = AiSettingsService.TranslationPresetId;
 			selectedLanguage = ResolveLanguage(AiSettingsService.TargetLanguage);
-			endpointUrl = AiSettingsService.TranslationEndpointUrl;
-			modelName = AiSettingsService.TranslationModelName;
-			RefreshKeyState(ApiKeyStore.GetApiKey(AiServiceSlot.Translation));
 
-			TestConnectionCommand = new RelayCommand(DoTestConnectionAsync);
+			Translation = new(AiServiceSlot.Translation);
+			Summary = new(AiServiceSlot.Summary);
+
 			ClearCacheCommand = new RelayCommand(DoClearCache);
 		}
 
@@ -134,46 +79,19 @@ namespace Files.App.ViewModels.Settings
 
 		internal void StopListening() => AiSettingsService.PropertyChanged -= OnSharedSettingChanged;
 
-		internal string GetApiKey()
-		{
-			string key = ApiKeyStore.GetApiKey(AiServiceSlot.Translation);
-			RefreshKeyState(key);
-
-			return key;
-		}
-
-		internal void SetApiKey(string key)
-		{
-			// Writing the stored key again would remove and re-add its credential.
-			if (key == GetApiKey())
-				return;
-
-			ApiKeyStore.SetApiKey(AiServiceSlot.Translation, key);
-			RefreshKeyState(ApiKeyStore.GetApiKey(AiServiceSlot.Translation));
-		}
-
 		private void OnSharedSettingChanged(object? sender, PropertyChangedEventArgs e) => RefreshSettings(e.PropertyName);
 
 		// Reads the shared settings without writing them back through the property setters.
 		private void RefreshSettings(string? name = null)
 		{
-			if (name is null or nameof(IAiSettingsService.TranslationPresetId))
-				SetProperty(ref selectedPreset, AiSettingsService.TranslationPresetId, nameof(SelectedPreset));
-			if (name is null or nameof(IAiSettingsService.TranslationEndpointUrl))
-				SetProperty(ref endpointUrl, AiSettingsService.TranslationEndpointUrl, nameof(EndpointUrl));
-			if (name is null or nameof(IAiSettingsService.TranslationModelName))
-				SetProperty(ref modelName, AiSettingsService.TranslationModelName, nameof(ModelName));
+			Translation.Refresh(name);
+			Summary.Refresh(name);
+
 			if (name is null or nameof(IAiSettingsService.TargetLanguage))
 				SetProperty(ref selectedLanguage, ResolveLanguage(AiSettingsService.TargetLanguage), nameof(SelectedLanguage));
-			if (name is null)
-				RefreshKeyState(ApiKeyStore.GetApiKey(AiServiceSlot.Translation));
-		}
 
-		// The notice only applies to a key that exists and could not be stored.
-		private void RefreshKeyState(string key)
-		{
-			IsKeyPersisted = ApiKeyStore.IsPersisted(AiServiceSlot.Translation);
-			ShowKeyNotPersistedNotice = !string.IsNullOrEmpty(key) && !ApiKeyStore.IsPersisted(AiServiceSlot.Translation);
+			// A slot that shares the other service depends on the settings of both slots.
+			ShowSummaryUnavailableNotice = !TranslationService.CanSummarize;
 		}
 
 		private AppLanguageItem ResolveLanguage(string code)
@@ -181,30 +99,359 @@ namespace Files.App.ViewModels.Settings
 				? Languages[0]
 				: Languages.FirstOrDefault(language => language.Code == code) ?? Languages[0];
 
-		private async void DoTestConnectionAsync()
+		private void DoClearCache() => TranslationCache.Clear();
+
+		/// <summary>
+		/// Holds the settings of one AI service slot.
+		/// </summary>
+		public sealed class AiServiceSlotViewModel : ObservableObject
 		{
-			IsTesting = true;
-			TestResult = string.Empty;
+			private static readonly AiPresetItem OtherServiceItem = new(null, Strings.SettingsAiUseOtherService.GetLocalizedResource());
+			private static readonly IReadOnlyList<AiPresetItem> AllPresets =
+			[
+				.. AiServicePresets.All.Select(preset => new AiPresetItem(preset.Id, GetPresetName(preset.Id))),
+				OtherServiceItem,
+			];
 
-			try
+			private readonly IAiSettingsService AiSettingsService = Ioc.Default.GetRequiredService<IAiSettingsService>();
+			private readonly IAiApiKeyStore ApiKeyStore = Ioc.Default.GetRequiredService<IAiApiKeyStore>();
+			private readonly Func<AiServiceSlot, IAiClient> AiClientFactory = Ioc.Default.GetRequiredService<Func<AiServiceSlot, IAiClient>>();
+			private readonly AiServiceSlot slot;
+
+			// The own values of the slot, which the resolver ignores while the slot is not used on its own.
+			private AiServicePreset? preset;
+			private bool usesOtherService;
+			private bool isBuiltInMode;
+
+			private AiPresetItem? selectedPreset;
+			private bool usesBuiltInService;
+			private bool isBuiltInToggleEnabled;
+			private bool areValuesEditable;
+			private string endpointUrl = string.Empty;
+			private string modelName = string.Empty;
+			private string displayedApiKey = string.Empty;
+			private bool showKeyNotPersistedNotice;
+			private bool isTesting;
+			private string testResult = string.Empty;
+
+			public ICommand TestConnectionCommand { get; }
+
+			/// <summary>
+			/// Gets the presets the slot can be set to, ending with the entry that shares the other service.
+			/// </summary>
+			public IReadOnlyList<AiPresetItem> Presets => AllPresets;
+
+			/// <summary>
+			/// Gets or sets the selected entry of the preset list.
+			/// </summary>
+			public AiPresetItem? SelectedPreset
 			{
-				using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+				get => selectedPreset;
+				set
+				{
+					if (value is null || !SetProperty(ref selectedPreset, value))
+						return;
 
-				await AiClientFactory(AiServiceSlot.Translation).TestAsync(AiSettingsService.ResolveTargetLanguage(), timeout.Token);
+					if (value.Id is null)
+					{
+						WriteUsesOtherService(true);
+						return;
+					}
 
-				TestResult = Strings.SettingsAiTestSucceeded.GetLocalizedResource();
+					WriteUsesOtherService(false);
+					WritePresetId(value.Id);
+				}
 			}
-			catch (Exception ex)
+
+			/// <summary>
+			/// Gets or sets a value that indicates whether the built-in service of the preset is used.
+			/// </summary>
+			public bool UsesBuiltInService
 			{
-				App.Logger?.LogWarning(ex, "The AI connection test failed.");
-				TestResult = Strings.SettingsAiTestFailed.GetLocalizedResource();
+				get => usesBuiltInService;
+				set
+				{
+					if (SetProperty(ref usesBuiltInService, value))
+						WriteUsesBuiltInService(value);
+				}
 			}
-			finally
+
+			/// <summary>
+			/// Gets a value that indicates whether the preset has a built-in service that can be turned on.
+			/// </summary>
+			public bool IsBuiltInToggleEnabled
 			{
-				IsTesting = false;
+				get => isBuiltInToggleEnabled;
+				private set => SetProperty(ref isBuiltInToggleEnabled, value);
+			}
+
+			/// <summary>
+			/// Gets a value that indicates whether the endpoint, the model and the key of the slot are used and can be edited.
+			/// </summary>
+			public bool AreValuesEditable
+			{
+				get => areValuesEditable;
+				private set => SetProperty(ref areValuesEditable, value);
+			}
+
+			public string EndpointUrl
+			{
+				get => endpointUrl;
+				set
+				{
+					if (SetProperty(ref endpointUrl, value) && areValuesEditable)
+						WriteEndpointUrl(value);
+				}
+			}
+
+			public string ModelName
+			{
+				get => modelName;
+				set
+				{
+					if (SetProperty(ref modelName, value) && areValuesEditable)
+						WriteModelName(value);
+				}
+			}
+
+			/// <summary>
+			/// Gets the key the page shows, which is the built-in key while the built-in service is used.
+			/// </summary>
+			public string DisplayedApiKey
+			{
+				get => displayedApiKey;
+				private set => SetProperty(ref displayedApiKey, value);
+			}
+
+			/// <summary>
+			/// Gets a value that indicates whether a key is entered but not stored in the credential vault.
+			/// </summary>
+			public bool ShowKeyNotPersistedNotice
+			{
+				get => showKeyNotPersistedNotice;
+				private set => SetProperty(ref showKeyNotPersistedNotice, value);
+			}
+
+			public bool IsTesting
+			{
+				get => isTesting;
+				private set => SetProperty(ref isTesting, value);
+			}
+
+			public string TestResult
+			{
+				get => testResult;
+				private set => SetProperty(ref testResult, value);
+			}
+
+			public AiServiceSlotViewModel(AiServiceSlot slot)
+			{
+				this.slot = slot;
+
+				TestConnectionCommand = new RelayCommand(DoTestConnectionAsync);
+
+				RefreshState(true);
+			}
+
+			internal void Refresh(string? name)
+			{
+				// The settings of the other slot do not change what this one shows.
+				if (name is not null && !IsOwnSetting(name))
+					return;
+
+				RefreshState(name is null);
+			}
+
+			internal void SetApiKey(string key)
+			{
+				// A slot that is not used on its own keeps the key it has.
+				if (!areValuesEditable)
+					return;
+
+				// Writing the stored key again would remove and re-add its credential.
+				if (key == ApiKeyStore.GetApiKey(slot))
+					return;
+
+				ApiKeyStore.SetApiKey(slot, key);
+				RefreshKeyState();
+			}
+
+			private void RefreshState(bool full)
+			{
+				AiServicePreset? currentPreset = GetOwnPreset();
+				bool usesOther = ReadUsesOtherService();
+				bool usesBuiltIn = ReadUsesBuiltInService();
+				bool hasBuiltInService = currentPreset is not null && HasBuiltInService(currentPreset);
+				bool builtIn = hasBuiltInService && usesBuiltIn && !usesOther;
+
+				// The key is only read from the credential vault when what is shown can change.
+				bool refreshKey = full
+					|| !ReferenceEquals(currentPreset, preset)
+					|| usesOther != usesOtherService
+					|| builtIn != isBuiltInMode;
+
+				preset = currentPreset;
+				usesOtherService = usesOther;
+				isBuiltInMode = builtIn;
+
+				SetProperty(ref selectedPreset, ResolveSelectedPreset(), nameof(SelectedPreset));
+				SetProperty(ref usesBuiltInService, hasBuiltInService && usesBuiltIn, nameof(UsesBuiltInService));
+				SetProperty(ref isBuiltInToggleEnabled, hasBuiltInService && !usesOther, nameof(IsBuiltInToggleEnabled));
+				SetProperty(ref areValuesEditable, !builtIn && !usesOther, nameof(AreValuesEditable));
+				SetProperty(ref endpointUrl, builtIn ? currentPreset?.DefaultEndpointUrl ?? string.Empty : ReadEndpointUrl(), nameof(EndpointUrl));
+				SetProperty(ref modelName, builtIn ? currentPreset?.DefaultModel ?? string.Empty : ReadModelName(), nameof(ModelName));
+
+				if (refreshKey)
+					RefreshKeyState();
+			}
+
+			private void RefreshKeyState()
+			{
+				// The key of the user is never shown while the built-in service is used.
+				string key = isBuiltInMode ? preset?.BuiltInApiKey ?? string.Empty : ApiKeyStore.GetApiKey(slot);
+
+				DisplayedApiKey = key;
+				ShowKeyNotPersistedNotice = areValuesEditable && !string.IsNullOrEmpty(key) && !ApiKeyStore.IsPersisted(slot);
+			}
+
+			private AiPresetItem? ResolveSelectedPreset()
+				=> usesOtherService
+					? OtherServiceItem
+					: AllPresets.FirstOrDefault(item => item.Id == ReadPresetId());
+
+			private AiServicePreset? GetOwnPreset()
+				=> AiServicePresets.TryGet(ReadPresetId(), out var found) ? found : null;
+
+			// Mirrors the built-in check of the resolver, which stays the only place that decides what is sent.
+			private static bool HasBuiltInService(AiServicePreset servicePreset)
+				=> !string.IsNullOrEmpty(servicePreset.DefaultEndpointUrl)
+					&& !string.IsNullOrEmpty(servicePreset.DefaultModel)
+					&& !string.IsNullOrEmpty(servicePreset.BuiltInApiKey);
+
+			private static string GetPresetName(string id) => id switch
+			{
+				"tencent-hy-mt" => Strings.SettingsAiPresetTencentHyMt.GetLocalizedResource(),
+				"tencent-hy4-flash" => Strings.SettingsAiPresetTencentHy4Flash.GetLocalizedResource(),
+				"openai-chat" => Strings.SettingsAiPresetOpenAi.GetLocalizedResource(),
+				"anthropic-messages" => Strings.SettingsAiPresetAnthropic.GetLocalizedResource(),
+				_ => id,
+			};
+
+			private bool IsOwnSetting(string name)
+				=> slot is AiServiceSlot.Translation
+					? name is nameof(IAiSettingsService.TranslationPresetId)
+						or nameof(IAiSettingsService.TranslationUsesBuiltInService)
+						or nameof(IAiSettingsService.TranslationUsesSummaryService)
+						or nameof(IAiSettingsService.TranslationEndpointUrl)
+						or nameof(IAiSettingsService.TranslationModelName)
+					: name is nameof(IAiSettingsService.SummaryPresetId)
+						or nameof(IAiSettingsService.SummaryUsesBuiltInService)
+						or nameof(IAiSettingsService.SummaryUsesTranslationService)
+						or nameof(IAiSettingsService.SummaryEndpointUrl)
+						or nameof(IAiSettingsService.SummaryModelName);
+
+			private string ReadPresetId()
+				=> slot is AiServiceSlot.Translation ? AiSettingsService.TranslationPresetId : AiSettingsService.SummaryPresetId;
+
+			private bool ReadUsesBuiltInService()
+				=> slot is AiServiceSlot.Translation ? AiSettingsService.TranslationUsesBuiltInService : AiSettingsService.SummaryUsesBuiltInService;
+
+			private bool ReadUsesOtherService()
+				=> slot is AiServiceSlot.Translation ? AiSettingsService.TranslationUsesSummaryService : AiSettingsService.SummaryUsesTranslationService;
+
+			private string ReadEndpointUrl()
+				=> slot is AiServiceSlot.Translation ? AiSettingsService.TranslationEndpointUrl : AiSettingsService.SummaryEndpointUrl;
+
+			private string ReadModelName()
+				=> slot is AiServiceSlot.Translation ? AiSettingsService.TranslationModelName : AiSettingsService.SummaryModelName;
+
+			private void WritePresetId(string value)
+			{
+				if (slot is AiServiceSlot.Translation)
+					AiSettingsService.TranslationPresetId = value;
+				else
+					AiSettingsService.SummaryPresetId = value;
+			}
+
+			private void WriteUsesBuiltInService(bool value)
+			{
+				if (slot is AiServiceSlot.Translation)
+					AiSettingsService.TranslationUsesBuiltInService = value;
+				else
+					AiSettingsService.SummaryUsesBuiltInService = value;
+			}
+
+			private void WriteUsesOtherService(bool value)
+			{
+				if (slot is AiServiceSlot.Translation)
+					AiSettingsService.TranslationUsesSummaryService = value;
+				else
+					AiSettingsService.SummaryUsesTranslationService = value;
+			}
+
+			private void WriteEndpointUrl(string value)
+			{
+				if (slot is AiServiceSlot.Translation)
+					AiSettingsService.TranslationEndpointUrl = value;
+				else
+					AiSettingsService.SummaryEndpointUrl = value;
+			}
+
+			private void WriteModelName(string value)
+			{
+				if (slot is AiServiceSlot.Translation)
+					AiSettingsService.TranslationModelName = value;
+				else
+					AiSettingsService.SummaryModelName = value;
+			}
+
+			private async void DoTestConnectionAsync()
+			{
+				IsTesting = true;
+				TestResult = string.Empty;
+
+				try
+				{
+					using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+					await AiClientFactory(slot).TestAsync(AiSettingsService.ResolveTargetLanguage(), timeout.Token);
+
+					TestResult = Strings.SettingsAiTestSucceeded.GetLocalizedResource();
+				}
+				catch (Exception ex)
+				{
+					App.Logger?.LogWarning(ex, "The AI connection test failed.");
+					TestResult = Strings.SettingsAiTestFailed.GetLocalizedResource();
+				}
+				finally
+				{
+					IsTesting = false;
+				}
 			}
 		}
 
-		private void DoClearCache() => TranslationCache.Clear();
+		/// <summary>
+		/// Holds one entry of the preset list of a service slot.
+		/// </summary>
+		public sealed class AiPresetItem
+		{
+			/// <summary>
+			/// Gets the identifier of the preset, or null for the entry that shares the other service.
+			/// </summary>
+			public string? Id { get; }
+
+			/// <summary>
+			/// Gets the name shown in the list.
+			/// </summary>
+			public string Name { get; }
+
+			public AiPresetItem(string? id, string name)
+			{
+				Id = id;
+				Name = name;
+			}
+
+			public override string ToString() => Name;
+		}
 	}
 }

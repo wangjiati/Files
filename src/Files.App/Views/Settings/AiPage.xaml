@@ -33,20 +33,38 @@
 			Style="{StaticResource App.Theme.SubtitleTextBlockStyle}"
 			Text="{helpers:ResourceString Name=Ai}" />
 
-		<!--  Privacy note  -->
+		<!--  Built-in service notice  -->
+		<TextBlock Padding="0,0,0,12" TextWrapping="WrapWholeWords">
+			<Run Text="{helpers:ResourceString Name=SettingsAiBuiltInNotice}" />
+			<Run Text=" " />
+			<Hyperlink NavigateUri="https://cloud.tencent.com/document/product/1823/132252">
+				<Run Text="{helpers:ResourceString Name=SettingsAiBuiltInDocs}" />
+			</Hyperlink>
+			<LineBreak />
+			<Run Text="{helpers:ResourceString Name=SettingsAiPrivacyNote}" />
+		</TextBlock>
+
+		<!--  Name translation service  -->
 		<TextBlock
-			Padding="0,0,0,12"
-			Text="{helpers:ResourceString Name=SettingsAiPrivacyNote}"
-			TextWrapping="WrapWholeWords" />
+			Padding="0,16,0,4"
+			FontSize="16"
+			FontWeight="Medium"
+			Text="{helpers:ResourceString Name=SettingsAiTranslationService}" />
 
 		<!--  Preset  -->
-		<wctcontrols:SettingsCard
-			Description="{helpers:ResourceString Name=SettingsAiApiTypeDescription}"
-			Header="{helpers:ResourceString Name=SettingsAiApiType}">
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiPreset}">
 			<uc:ComboBoxEx
-				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiApiType}"
-				ItemsSource="{x:Bind ViewModel.Presets}"
-				SelectedItem="{x:Bind ViewModel.SelectedPreset, Mode=TwoWay}" />
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiPreset}"
+				ItemsSource="{x:Bind ViewModel.Translation.Presets}"
+				SelectedItem="{x:Bind ViewModel.Translation.SelectedPreset, Mode=TwoWay}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Built-in service  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiUseBuiltInService}">
+			<ToggleSwitch
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiUseBuiltInService}"
+				IsEnabled="{x:Bind ViewModel.Translation.IsBuiltInToggleEnabled, Mode=OneWay}"
+				IsOn="{x:Bind ViewModel.Translation.UsesBuiltInService, Mode=TwoWay}" />
 		</wctcontrols:SettingsCard>
 
 		<!--  Endpoint URL  -->
@@ -56,8 +74,19 @@
 			<TextBox
 				Width="300"
 				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiEndpointUrl}"
+				IsReadOnly="{x:Bind ViewModel.Translation.AreValuesEditable, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
 				PlaceholderText="http://localhost:11434/v1"
-				Text="{x:Bind ViewModel.EndpointUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+				Text="{x:Bind ViewModel.Translation.EndpointUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Model name  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiModelName}">
+			<TextBox
+				Width="300"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiModelName}"
+				IsReadOnly="{x:Bind ViewModel.Translation.AreValuesEditable, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
+				PlaceholderText="qwen2.5:7b"
+				Text="{x:Bind ViewModel.Translation.ModelName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 		</wctcontrols:SettingsCard>
 
 		<!--  API key  -->
@@ -66,18 +95,65 @@
 				<StackPanel Spacing="4">
 					<TextBlock Text="{helpers:ResourceString Name=SettingsAiApiKeyDescription}" TextWrapping="WrapWholeWords" />
 					<TextBlock
-						x:Name="ApiKeyNotPersistedTextBlock"
-						x:Load="{x:Bind ViewModel.ShowKeyNotPersistedNotice, Mode=OneWay}"
+						x:Name="TranslationApiKeyNotPersistedTextBlock"
+						x:Load="{x:Bind ViewModel.Translation.ShowKeyNotPersistedNotice, Mode=OneWay}"
 						FontWeight="SemiBold"
 						Text="{helpers:ResourceString Name=SettingsAiApiKeyNotPersisted}"
 						TextWrapping="WrapWholeWords" />
 				</StackPanel>
 			</wctcontrols:SettingsCard.Description>
 			<PasswordBox
-				x:Name="ApiKeyPasswordBox"
+				x:Name="TranslationApiKeyPasswordBox"
 				Width="300"
 				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiApiKey}"
-				PasswordChanged="ApiKeyPasswordBox_PasswordChanged" />
+				IsEnabled="{x:Bind ViewModel.Translation.AreValuesEditable, Mode=OneWay}"
+				PasswordChanged="TranslationApiKeyPasswordBox_PasswordChanged" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Test connection  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiTestConnection}">
+			<wctcontrols:SettingsCard.Description>
+				<TextBlock Text="{x:Bind ViewModel.Translation.TestResult, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+			</wctcontrols:SettingsCard.Description>
+			<Button
+				Command="{x:Bind ViewModel.Translation.TestConnectionCommand, Mode=OneWay}"
+				Content="{helpers:ResourceString Name=SettingsAiTestConnection}"
+				IsEnabled="{x:Bind ViewModel.Translation.IsTesting, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Summary service  -->
+		<TextBlock
+			Padding="0,16,0,4"
+			FontSize="16"
+			FontWeight="Medium"
+			Text="{helpers:ResourceString Name=SettingsAiSummaryService}" />
+
+		<!--  Preset  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiPreset}">
+			<uc:ComboBoxEx
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiPreset}"
+				ItemsSource="{x:Bind ViewModel.Summary.Presets}"
+				SelectedItem="{x:Bind ViewModel.Summary.SelectedPreset, Mode=TwoWay}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Built-in service  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiUseBuiltInService}">
+			<ToggleSwitch
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiUseBuiltInService}"
+				IsEnabled="{x:Bind ViewModel.Summary.IsBuiltInToggleEnabled, Mode=OneWay}"
+				IsOn="{x:Bind ViewModel.Summary.UsesBuiltInService, Mode=TwoWay}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Endpoint URL  -->
+		<wctcontrols:SettingsCard
+			Description="{helpers:ResourceString Name=SettingsAiEndpointUrlDescription}"
+			Header="{helpers:ResourceString Name=SettingsAiEndpointUrl}">
+			<TextBox
+				Width="300"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiEndpointUrl}"
+				IsReadOnly="{x:Bind ViewModel.Summary.AreValuesEditable, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
+				PlaceholderText="http://localhost:11434/v1"
+				Text="{x:Bind ViewModel.Summary.EndpointUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 		</wctcontrols:SettingsCard>
 
 		<!--  Model name  -->
@@ -85,9 +161,52 @@
 			<TextBox
 				Width="300"
 				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiModelName}"
+				IsReadOnly="{x:Bind ViewModel.Summary.AreValuesEditable, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
 				PlaceholderText="qwen2.5:7b"
-				Text="{x:Bind ViewModel.ModelName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+				Text="{x:Bind ViewModel.Summary.ModelName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 		</wctcontrols:SettingsCard>
+
+		<!--  API key  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiApiKey}">
+			<wctcontrols:SettingsCard.Description>
+				<StackPanel Spacing="4">
+					<TextBlock Text="{helpers:ResourceString Name=SettingsAiApiKeyDescription}" TextWrapping="WrapWholeWords" />
+					<TextBlock
+						x:Name="SummaryApiKeyNotPersistedTextBlock"
+						x:Load="{x:Bind ViewModel.Summary.ShowKeyNotPersistedNotice, Mode=OneWay}"
+						FontWeight="SemiBold"
+						Text="{helpers:ResourceString Name=SettingsAiApiKeyNotPersisted}"
+						TextWrapping="WrapWholeWords" />
+				</StackPanel>
+			</wctcontrols:SettingsCard.Description>
+			<PasswordBox
+				x:Name="SummaryApiKeyPasswordBox"
+				Width="300"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiApiKey}"
+				IsEnabled="{x:Bind ViewModel.Summary.AreValuesEditable, Mode=OneWay}"
+				PasswordChanged="SummaryApiKeyPasswordBox_PasswordChanged" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Test connection  -->
+		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiTestConnection}">
+			<wctcontrols:SettingsCard.Description>
+				<TextBlock Text="{x:Bind ViewModel.Summary.TestResult, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+			</wctcontrols:SettingsCard.Description>
+			<Button
+				Command="{x:Bind ViewModel.Summary.TestConnectionCommand, Mode=OneWay}"
+				Content="{helpers:ResourceString Name=SettingsAiTestConnection}"
+				IsEnabled="{x:Bind ViewModel.Summary.IsTesting, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}" />
+		</wctcontrols:SettingsCard>
+
+		<!--  Summary unavailable  -->
+		<InfoBar
+			x:Name="SummaryUnavailableInfoBar"
+			x:Load="{x:Bind ViewModel.ShowSummaryUnavailableNotice, Mode=OneWay}"
+			IsClosable="False"
+			IsIconVisible="True"
+			IsOpen="True"
+			Message="{helpers:ResourceString Name=SettingsAiSummaryUnavailable}"
+			Severity="Warning" />
 
 		<!--  Target language  -->
 		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiTargetLanguage}">
@@ -95,17 +214,6 @@
 				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiTargetLanguage}"
 				ItemsSource="{x:Bind ViewModel.Languages}"
 				SelectedItem="{x:Bind ViewModel.SelectedLanguage, Mode=TwoWay}" />
-		</wctcontrols:SettingsCard>
-
-		<!--  Test connection  -->
-		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiTestConnection}">
-			<wctcontrols:SettingsCard.Description>
-				<TextBlock Text="{x:Bind ViewModel.TestResult, Mode=OneWay}" TextWrapping="WrapWholeWords" />
-			</wctcontrols:SettingsCard.Description>
-			<Button
-				Command="{x:Bind ViewModel.TestConnectionCommand, Mode=OneWay}"
-				Content="{helpers:ResourceString Name=SettingsAiTestConnection}"
-				IsEnabled="{x:Bind ViewModel.IsTesting, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}" />
 		</wctcontrols:SettingsCard>
 
 		<!--  Clear translation cache  -->

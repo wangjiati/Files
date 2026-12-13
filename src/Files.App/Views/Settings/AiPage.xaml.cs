@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.ViewModels.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -12,19 +13,52 @@ namespace Files.App.Views.Settings
 		{
 			InitializeComponent();
 			Loaded += AiPage_Loaded;
-			Unloaded += (_, _) => ViewModel.StopListening();
+			Unloaded += AiPage_Unloaded;
 		}
 
 		private void AiPage_Loaded(object sender, RoutedEventArgs e)
 		{
 			ViewModel.StartListening();
 
-			// PasswordBox.Password cannot be bound, so the stored key is copied into the control.
-			if (ViewModel.GetApiKey() is { Length: > 0 } apiKey)
-				ApiKeyPasswordBox.Password = apiKey;
+			ViewModel.Translation.PropertyChanged += TranslationSlot_PropertyChanged;
+			ViewModel.Summary.PropertyChanged += SummarySlot_PropertyChanged;
+
+			// PasswordBox.Password cannot be bound, so the key the view model shows is copied into the control.
+			FillApiKey(TranslationApiKeyPasswordBox, ViewModel.Translation.DisplayedApiKey);
+			FillApiKey(SummaryApiKeyPasswordBox, ViewModel.Summary.DisplayedApiKey);
 		}
 
-		private void ApiKeyPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
-			=> ViewModel.SetApiKey(ApiKeyPasswordBox.Password);
+		private void AiPage_Unloaded(object sender, RoutedEventArgs e)
+		{
+			ViewModel.StopListening();
+
+			ViewModel.Translation.PropertyChanged -= TranslationSlot_PropertyChanged;
+			ViewModel.Summary.PropertyChanged -= SummarySlot_PropertyChanged;
+		}
+
+		private void TranslationSlot_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == nameof(AiViewModel.AiServiceSlotViewModel.DisplayedApiKey))
+				FillApiKey(TranslationApiKeyPasswordBox, ViewModel.Translation.DisplayedApiKey);
+		}
+
+		private void SummarySlot_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == nameof(AiViewModel.AiServiceSlotViewModel.DisplayedApiKey))
+				FillApiKey(SummaryApiKeyPasswordBox, ViewModel.Summary.DisplayedApiKey);
+		}
+
+		private void TranslationApiKeyPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+			=> ViewModel.Translation.SetApiKey(TranslationApiKeyPasswordBox.Password);
+
+		private void SummaryApiKeyPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+			=> ViewModel.Summary.SetApiKey(SummaryApiKeyPasswordBox.Password);
+
+		private static void FillApiKey(PasswordBox passwordBox, string apiKey)
+		{
+			// Writing the same password again would only raise PasswordChanged again.
+			if (passwordBox.Password != apiKey)
+				passwordBox.Password = apiKey;
+		}
 	}
 }

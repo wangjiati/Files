@@ -6155,18 +6155,6 @@
   <data name="Ai" xml:space="preserve">
     <value>AI</value>
   </data>
-  <data name="SettingsAiApiType" xml:space="preserve">
-    <value>API type</value>
-  </data>
-  <data name="SettingsAiApiTypeDescription" xml:space="preserve">
-    <value>OpenAI-compatible covers cloud services and local model servers such as Ollama, LM Studio and llama.cpp</value>
-  </data>
-  <data name="SettingsAiApiTypeOpenAi" xml:space="preserve">
-    <value>OpenAI compatible</value>
-  </data>
-  <data name="SettingsAiApiTypeAnthropic" xml:space="preserve">
-    <value>Anthropic Messages</value>
-  </data>
   <data name="SettingsAiEndpointUrl" xml:space="preserve">
     <value>Endpoint URL</value>
   </data>
@@ -6241,5 +6229,41 @@
   </data>
   <data name="AiReplyMismatch" xml:space="preserve">
     <value>The AI service returned an unexpected number of results.</value>
+  </data>
+  <data name="SettingsAiTranslationService" xml:space="preserve">
+    <value>Name translation service</value>
+  </data>
+  <data name="SettingsAiSummaryService" xml:space="preserve">
+    <value>Summary service</value>
+  </data>
+  <data name="SettingsAiPreset" xml:space="preserve">
+    <value>Preset</value>
+  </data>
+  <data name="SettingsAiUseOtherService" xml:space="preserve">
+    <value>Use the other service</value>
+  </data>
+  <data name="SettingsAiUseBuiltInService" xml:space="preserve">
+    <value>Use the built-in example service</value>
+  </data>
+  <data name="SettingsAiBuiltInNotice" xml:space="preserve">
+    <value>The built-in services use Tencent's free trial package. The app author has not paid for it, so availability is not guaranteed. The free trial expires on 2027-12-13.</value>
+  </data>
+  <data name="SettingsAiBuiltInDocs" xml:space="preserve">
+    <value>Tencent documentation</value>
+  </data>
+  <data name="SettingsAiPresetTencentHyMt" xml:space="preserve">
+    <value>Tencent Hunyuan Hy MT (built-in example)</value>
+  </data>
+  <data name="SettingsAiPresetTencentHy4Flash" xml:space="preserve">
+    <value>Tencent Hunyuan Hy4 flash (built-in example)</value>
+  </data>
+  <data name="SettingsAiPresetOpenAi" xml:space="preserve">
+    <value>OpenAI compatible</value>
+  </data>
+  <data name="SettingsAiPresetAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
+  <data name="SettingsAiSummaryUnavailable" xml:space="preserve">
+    <value>No summary service is configured, so folder and file summaries are unavailable.</value>
   </data>
 </root>
