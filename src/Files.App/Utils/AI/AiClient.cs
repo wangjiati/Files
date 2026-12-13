@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Files.App.Utils.AI
@@ -160,6 +161,28 @@ namespace Files.App.Utils.AI
 		public Task TestAsync(string targetLanguage, CancellationToken cancellationToken)
 			=> TranslateNamesAsync(["test"], targetLanguage, cancellationToken);
 
+		/// <inheritdoc/>
+		public IAsyncEnumerable<AiStreamItem> TranslateNamesStreamingAsync(IReadOnlyList<string> names, string targetLanguage, CancellationToken cancellationToken)
+		{
+			string languageName = GetLanguageName(targetLanguage);
+
+			return StreamAsync(
+				_config.Preset.PromptStyle is AiPromptStyle.Delimited
+					? AiPrompts.BuildDelimitedTranslation(languageName, names)
+					: AiPrompts.BuildJsonTranslation(languageName, names),
+				AiReplyText.Translation,
+				names.Count,
+				cancellationToken);
+		}
+
+		/// <inheritdoc/>
+		public IAsyncEnumerable<AiStreamItem> SummarizeFoldersStreamingAsync(IReadOnlyList<AiFolderDescriptor> folders, string targetLanguage, CancellationToken cancellationToken)
+			=> StreamAsync(
+				AiPrompts.BuildFolderSummary(GetLanguageName(targetLanguage), folders, _config.Preset.MaxFolderChildren),
+				AiReplyText.Summary,
+				folders.Count,
+				cancellationToken);
+
 		internal static HttpMessageHandler CreateSharedHandler()
 			=> new HttpClientHandler { AllowAutoRedirect = false };
 
@@ -251,7 +274,7 @@ namespace Files.App.Utils.AI
 				_ => AiFailureKind.RequestFailed,
 			};
 
-		private string BuildBody(AiApiType type, IReadOnlyList<AiChatMessage> messages, bool withTuning)
+		private string BuildBody(AiApiType type, IReadOnlyList<AiChatMessage> messages, bool withTuning, bool stream = false)
 		{
 			AiRequestTuning tuning = _config.Preset.Tuning;
 			AiThinkingOptions? thinking = withTuning && tuning.DisableThinking ? DisabledThinking : null;
@@ -266,7 +289,7 @@ namespace Files.App.Utils.AI
 					[.. messages.Where(message => message.Role is not "system")],
 					MaxTokens,
 					Temperature,
-					Stream: false,
+					Stream: stream,
 					Thinking: thinking);
 
 				return JsonSerializer.Serialize(request, AiJsonContext.Default.AiAnthropicRequest);
@@ -277,7 +300,7 @@ namespace Files.App.Utils.AI
 				[.. messages],
 				Temperature,
 				MaxTokens,
-				Stream: false,
+				Stream: stream,
 				Thinking: thinking,
 				ReasoningEffort: reasoningEffort);
 
@@ -381,5 +404,200 @@ namespace Files.App.Utils.AI
 				}
 			}
 		}
+
+		// The items of one request that streams its reply. A request is sent again only while no item has been handed out.
+		private async IAsyncEnumerable<AiStreamItem> StreamAsync(IReadOnlyList<AiChatMessage> messages, AiReplyText text, int expectedCount, [EnumeratorCancellation] CancellationToken cancellationToken)
+		{
+			// An expired built-in key must not reach the network.
+			if (_config.IsExpired)
+				throw new AiClientException("The built-in AI service expired.", AiFailureKind.Expired);
+
+			if (string.IsNullOrWhiteSpace(_config.EndpointUrl) || string.IsNullOrWhiteSpace(_config.ModelName))
+				throw new AiClientException("The AI endpoint URL and the model name must be set.", AiFailureKind.NotAvailable);
+
+			AiApiType apiType = _config.Preset.ApiType;
+			string requestUri = BuildRequestUri(apiType, _config.EndpointUrl);
+			AiRequestTuning tuning = _config.Preset.Tuning;
+			bool withTuning = tuning.DisableThinking || !string.IsNullOrEmpty(tuning.ReasoningEffort);
+
+			// Only a retry counts as an attempt, so that sending the request again without its tuning does not use up the retry.
+			int attempt = 1;
+			bool produced = false;
+
+			while (true)
+			{
+				cancellationToken.ThrowIfCancellationRequested();
+
+				using var request = CreateRequest(apiType, requestUri, BuildBody(apiType, messages, withTuning, stream: true), _config.ApiKey);
+
+				HttpResponseMessage response;
+
+				try
+				{
+					response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+				}
+				catch (HttpRequestException) when (attempt < MaxAttempts)
+				{
+					await Task.Delay(RetryDelay, cancellationToken);
+					attempt++;
+					continue;
+				}
+				// A cancellation that the caller did not request is an HTTP timeout.
+				catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < MaxAttempts)
+				{
+					await Task.Delay(RetryDelay, cancellationToken);
+					attempt++;
+					continue;
+				}
+				catch (HttpRequestException ex)
+				{
+					throw new AiClientException("The AI request could not be sent.", AiFailureKind.RequestFailed, ex);
+				}
+				catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+				{
+					throw new AiClientException("The AI request timed out.", AiFailureKind.RequestFailed, ex);
+				}
+
+				bool sendAgain = false;
+
+				try
+				{
+					if (!response.IsSuccessStatusCode)
+					{
+						string errorBody = await ReadErrorBodyAsync(response, cancellationToken);
+						HttpStatusCode statusCode = response.StatusCode;
+
+						if (statusCode is HttpStatusCode.BadRequest && withTuning)
+						{
+							// A service that rejects the tuning fields still works without them.
+							App.Logger?.LogWarning("The AI service rejected the request tuning; sending the request again without it.");
+							withTuning = false;
+							sendAgain = true;
+						}
+						else if (attempt < MaxAttempts && IsRetryable(statusCode))
+						{
+							await Task.Delay(RetryDelay, cancellationToken);
+							attempt++;
+							sendAgain = true;
+						}
+						else
+						{
+							App.Logger?.LogWarning("The AI request to {RequestUri} failed with status code {StatusCode}. Response: {ErrorBody}", requestUri, (int)statusCode, errorBody);
+
+							throw new AiClientException($"The AI request failed with status code {(int)statusCode}.", GetFailureKind(statusCode));
+						}
+					}
+					else
+					{
+						// Pulling the items by hand keeps them out of the catch blocks that decide whether the request is sent again.
+						await using var items = ReadItemsAsync(response, text, expectedCount, cancellationToken).GetAsyncEnumerator(cancellationToken);
+
+						while (true)
+						{
+							AiStreamItem item;
+
+							try
+							{
+								if (!await items.MoveNextAsync())
+									break;
+
+								item = items.Current;
+							}
+							// A reply that breaks before its first item may be asked for again.
+							catch (Exception ex) when (!produced && attempt < MaxAttempts && IsTransportFailure(ex))
+							{
+								await Task.Delay(RetryDelay, cancellationToken);
+								attempt++;
+								sendAgain = true;
+								break;
+							}
+							catch (Exception ex) when (IsTransportFailure(ex))
+							{
+								throw new AiClientException("The AI reply could not be read.", AiFailureKind.RequestFailed, ex);
+							}
+
+							produced = true;
+
+							yield return item;
+						}
+					}
+				}
+				finally
+				{
+					// A reply that is not read to its end must not keep its response alive.
+					response.Dispose();
+				}
+
+				if (!sendAgain)
+					break;
+			}
+		}
+
+		// The items of one reply, read from the stream the service answers with.
+		private async IAsyncEnumerable<AiStreamItem> ReadItemsAsync(HttpResponseMessage response, AiReplyText text, int expectedCount, [EnumeratorCancellation] CancellationToken cancellationToken)
+		{
+			AiApiType apiType = _config.Preset.ApiType;
+			bool delimited = _config.Preset.PromptStyle is AiPromptStyle.Delimited;
+
+			if (IsEventStream(response))
+			{
+				var parser = delimited
+					? AiIncrementalReplyParser.CreateDelimited(expectedCount)
+					: AiIncrementalReplyParser.CreateJsonObjects(text, expectedCount);
+				using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+
+				await foreach (var delta in AiSseReader.ReadTextDeltasAsync(stream, apiType, cancellationToken))
+					foreach (var item in parser.Feed(delta))
+						yield return item;
+
+				var completion = parser.Complete();
+
+				foreach (var item in completion.Items)
+					yield return item;
+
+				if (!completion.IsValid)
+					throw new AiClientException(
+						delimited ? "The AI reply did not contain one translation per item." : "The AI reply could not be parsed.",
+						delimited ? AiFailureKind.ReplyMismatch : AiFailureKind.RequestFailed);
+
+				yield break;
+			}
+
+			// A service that answers without a stream sends its whole reply at once.
+			string reply = ExtractReply(apiType, await response.Content.ReadAsStringAsync(cancellationToken));
+
+			if (delimited)
+			{
+				if (!AiReplyParser.TryParseDelimited(reply, expectedCount, out var segments))
+					throw new AiClientException("The AI reply did not contain one translation per item.", AiFailureKind.ReplyMismatch);
+
+				for (int index = 0; index < segments.Count; index++)
+					yield return new AiStreamItem(index, segments[index]);
+
+				yield break;
+			}
+
+			if (!AiReplyParser.TryParseBatchReply(reply, expectedCount, out var items))
+				throw new AiClientException("The AI reply could not be parsed.", AiFailureKind.RequestFailed);
+
+			for (int index = 0; index < items.Count; index++)
+			{
+				// An entry the reply leaves out is not an item.
+				if (items[index] is not { } item)
+					continue;
+
+				string? value = text is AiReplyText.Summary ? item.Summary : item.Translation;
+
+				yield return new AiStreamItem(index, value ?? string.Empty);
+			}
+		}
+
+		private static bool IsEventStream(HttpResponseMessage response)
+			=> response.Content.Headers.ContentType?.MediaType is { } mediaType
+				&& mediaType.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase);
+
+		// A stream that breaks before it ends is a failure of the connection, which a new request may get past.
+		private static bool IsTransportFailure(Exception exception)
+			=> exception is HttpRequestException or SystemIO.IOException;
 	}
 }

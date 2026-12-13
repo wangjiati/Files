@@ -15,6 +15,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Storage;
@@ -144,12 +145,11 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
-		public async Task StartAsync_NullTranslation_MarksItemError()
+		public async Task StartAsync_EmptyTranslation_MarksItemError()
 		{
 			var items = CreateFiles(2);
 			var client = new FakeAiClient();
-			client.Handler = (names, _) => Task.FromResult(
-				names.Select((_, index) => index == 0 ? null : (string?)$"t{index}").ToArray());
+			client.Handler = (_, cancellationToken) => Items([string.Empty, "t1"], cancellationToken);
 			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
 
 			await session.StartAsync();
@@ -167,9 +167,9 @@ namespace Files.App.UnitTests.AI
 		{
 			var items = CreateFiles(25);
 			var client = new FakeAiClient();
-			client.Handler = (names, _) => client.Batches.Count == 1
+			client.Handler = (names, cancellationToken) => client.Batches.Count == 1
 				? throw new AiClientException("The AI request to https://example.invalid/v1/chat/completions failed with status code 503.", AiFailureKind.RequestFailed)
-				: Task.FromResult(names.Select((_, index) => (string?)$"t{index}").ToArray());
+				: Items(names.Select((_, index) => (string?)$"t{index}"), cancellationToken);
 			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
 
 			await session.StartAsync();
@@ -194,17 +194,20 @@ namespace Files.App.UnitTests.AI
 			var translationClient = new FakeAiClient();
 			var summaryClient = new FakeAiClient();
 			translationClient.Handler = (_, _) => throw new AiClientException("The AI request to https://example.invalid/v1/chat/completions failed with status code 503.", AiFailureKind.RequestFailed);
+			summaryClient.FolderHandler = (_, _) => throw new AiClientException("The AI request to https://example.invalid/v1/chat/completions failed with status code 503.", AiFailureKind.RequestFailed);
 			var session = new AiTranslationSession(new[] { file, folder }, translationClient, summaryClient, new FakeAiTranslationCache(), Language, () => true);
 
 			await session.StartAsync();
 
 			Assert.AreEqual(Strings.AiRequestFailed.GetLocalizedResource(), file.TranslatedNameError);
 			Assert.IsNull(file.AiSummaryError);
+			Assert.AreEqual(Strings.AiRequestFailed.GetLocalizedResource(), folder.TranslatedNameError);
 			Assert.AreEqual(Strings.AiRequestFailed.GetLocalizedResource(), folder.AiSummaryError);
-			Assert.AreEqual(0, summaryClient.FolderBatches.Count);
+			// The summary chain asks for its own results, so a failed translation does not hide the summary request.
+			Assert.AreEqual(1, summaryClient.FolderBatches.Count);
 
-			translationClient.Handler = (names, _) => Task.FromResult(
-				names.Select((_, index) => (string?)$"t{index}").ToArray());
+			translationClient.Handler = (names, cancellationToken) => Items(names.Select((_, index) => (string?)$"t{index}"), cancellationToken);
+			summaryClient.FolderHandler = (folders, cancellationToken) => Items(folders.Select((_, index) => (string?)$"s{index}"), cancellationToken);
 
 			await session.StartAsync();
 
@@ -222,15 +225,15 @@ namespace Files.App.UnitTests.AI
 			var translationClient = new FakeAiClient();
 			var summaryClient = new FakeAiClient();
 			translationClient.Handler = (_, _) => throw new AiClientException("The AI request failed with status code 503.", AiFailureKind.RequestFailed);
+			summaryClient.FolderHandler = (_, _) => throw new AiClientException("The AI request failed with status code 503.", AiFailureKind.RequestFailed);
 			var session = new AiTranslationSession(new[] { folder }, translationClient, summaryClient, new FakeAiTranslationCache(), Language, () => true);
 
 			await session.StartAsync();
 
 			Assert.AreEqual(Strings.AiRequestFailed.GetLocalizedResource(), folder.AiSummaryError);
 
-			translationClient.Handler = (names, _) => Task.FromResult(
-				names.Select((_, index) => (string?)$"t{index}").ToArray());
-			summaryClient.FolderHandler = (_, _) => Task.FromResult<string?[]>([null]);
+			translationClient.Handler = (names, cancellationToken) => Items(names.Select((_, index) => (string?)$"t{index}"), cancellationToken);
+			summaryClient.FolderHandler = (_, cancellationToken) => Items([], cancellationToken);
 
 			await session.StartAsync();
 
@@ -317,9 +320,9 @@ namespace Files.App.UnitTests.AI
 		{
 			var items = CreateFiles(25);
 			var client = new FakeAiClient();
-			client.Handler = (names, _) => client.Batches.Count == 1
-				? Task.FromException<string?[]>(new TaskCanceledException("The request timed out."))
-				: Task.FromResult(names.Select((_, index) => (string?)$"t{index}").ToArray());
+			client.Handler = (names, cancellationToken) => client.Batches.Count == 1
+				? throw new TaskCanceledException("The request timed out.")
+				: Items(names.Select((_, index) => (string?)$"t{index}"), cancellationToken);
 			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
 
 			await session.StartAsync();
@@ -349,25 +352,29 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
-		public async Task StartAsync_ReplyShorterThanBatch_MarksBatchWithoutPartialWriteBack()
+		public async Task StartAsync_ReplyShorterThanBatch_KeepsDeliveredItemsAndMarksTheRest()
 		{
 			var items = CreateFiles(3);
 			var client = new FakeAiClient();
-			client.Handler = (names, _) => Task.FromResult(
-				names.Take(1).Select((_, index) => (string?)$"t{index}").ToArray());
+			client.Handler = (_, cancellationToken) => ItemsThenThrow(
+				["t0"],
+				new AiClientException("The AI reply did not contain one translation per item.", AiFailureKind.ReplyMismatch),
+				cancellationToken);
 			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
 
 			await session.StartAsync();
 
 			Assert.AreEqual(1, client.Batches.Count);
+			Assert.AreEqual("t0", items[0].TranslatedName);
+			Assert.IsNull(items[0].TranslatedNameError);
 
-			foreach (var item in items)
+			foreach (var item in items.Skip(1))
 			{
 				Assert.IsNull(item.TranslatedName);
 				Assert.AreEqual(Strings.AiReplyMismatch.GetLocalizedResource(), item.TranslatedNameError);
 			}
 
-			Assert.AreEqual(0, session.Done);
+			Assert.AreEqual(1, session.Done);
 		}
 
 		[TestMethod]
@@ -376,15 +383,22 @@ namespace Files.App.UnitTests.AI
 			var items = CreateFiles(45);
 			var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			var client = new FakeAiClient();
-			client.Handler = async (names, cancellationToken) =>
+
+			async IAsyncEnumerable<AiStreamItem> Handler(IReadOnlyList<string> names, [EnumeratorCancellation] CancellationToken cancellationToken)
 			{
 				if (client.Batches.Count == 1)
-					return names.Select((_, index) => (string?)$"t{index}").ToArray();
+				{
+					await foreach (var item in Items(names.Select((_, index) => (string?)$"t{index}"), cancellationToken))
+						yield return item;
+
+					yield break;
+				}
 
 				started.TrySetResult();
 				await Task.Delay(Timeout.Infinite, cancellationToken);
-				return [];
-			};
+			}
+
+			client.Handler = Handler;
 			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
 
 			var run = session.StartAsync();
@@ -408,9 +422,16 @@ namespace Files.App.UnitTests.AI
 			var items = CreateFiles(40);
 			var isCurrent = true;
 			var client = new FakeAiClient();
-			client.OnCall = () => isCurrent = false;
-			client.Handler = (names, _) => Task.FromResult(
-				names.Select((_, index) => (string?)$"t{index}").ToArray());
+
+			async IAsyncEnumerable<AiStreamItem> Handler(IReadOnlyList<string> names, [EnumeratorCancellation] CancellationToken cancellationToken)
+			{
+				await foreach (var item in Items(names.Select((_, index) => (string?)$"t{index}"), cancellationToken))
+					yield return item;
+
+				isCurrent = false;
+			}
+
+			client.Handler = Handler;
 			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => isCurrent);
 
 			await session.StartAsync();
@@ -423,17 +444,49 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
+		public async Task StartAsync_WhenTargetNoLongerCurrent_StopsSummaryChainBeforeTheNextItem()
+		{
+			var folders = Enumerable.Range(0, 3)
+				.Select(index => CreateFolder($@"C:\items\folder{index}", $"folder{index}"))
+				.ToArray();
+			var isCurrent = true;
+			var translationClient = new FakeAiClient();
+			var summaryClient = new FakeAiClient();
+
+			async IAsyncEnumerable<AiStreamItem> Handler(IReadOnlyList<AiFolderDescriptor> descriptors, [EnumeratorCancellation] CancellationToken cancellationToken)
+			{
+				yield return new AiStreamItem(0, "s0");
+				isCurrent = false;
+
+				yield return new AiStreamItem(1, "s1");
+				yield return new AiStreamItem(2, "s2");
+			}
+
+			summaryClient.FolderHandler = Handler;
+			var session = new AiTranslationSession(folders, translationClient, summaryClient, new FakeAiTranslationCache(), Language, () => isCurrent);
+
+			await session.StartAsync();
+
+			Assert.AreEqual(1, summaryClient.FolderBatches.Count);
+			Assert.AreEqual("s0", folders[0].AiSummary);
+			Assert.IsNull(folders[1].AiSummary);
+			Assert.IsNull(folders[2].AiSummary);
+			Assert.IsNull(folders[1].AiSummaryError);
+			Assert.IsFalse(session.IsRunning);
+		}
+
+		[TestMethod]
 		public async Task StartAsync_StoppedWhileRequestIsInFlight_DoesNotWriteBackTheReply()
 		{
 			var items = CreateFiles(1);
 			var client = new FakeAiClient();
 			AiTranslationSession? session = null;
-			client.Handler = (names, _) =>
+			client.Handler = (names, cancellationToken) =>
 			{
 				// The list can be replaced while the request is in flight.
 				session!.Stop();
 
-				return Task.FromResult(names.Select((_, index) => (string?)$"t{index}").ToArray());
+				return Items(names.Select((_, index) => (string?)$"t{index}"), cancellationToken);
 			};
 			session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
 
@@ -479,7 +532,7 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
-		public async Task StartAsync_RaisesProgressOncePerBatch()
+		public async Task StartAsync_RaisesProgressForEveryWrittenItem()
 		{
 			var items = CreateFiles(45);
 			var session = new AiTranslationSession(items, new FakeAiClient(), null, new FakeAiTranslationCache(), Language, () => true);
@@ -488,7 +541,189 @@ namespace Files.App.UnitTests.AI
 
 			await session.StartAsync();
 
-			CollectionAssert.AreEqual(new[] { 20, 40, 45 }, done);
+			CollectionAssert.AreEqual(Enumerable.Range(1, 45).ToArray(), done);
+		}
+
+		[TestMethod]
+		public async Task StartAsync_WritesEachTranslationAsItArrives()
+		{
+			var items = CreateFiles(3);
+			var client = new FakeAiClient();
+
+			async IAsyncEnumerable<AiStreamItem> Handler(IReadOnlyList<string> names, [EnumeratorCancellation] CancellationToken cancellationToken)
+			{
+				yield return new AiStreamItem(2, "t2");
+				await Task.Yield();
+				yield return new AiStreamItem(0, "t0");
+				await Task.Yield();
+				yield return new AiStreamItem(1, "t1");
+			}
+
+			client.Handler = Handler;
+			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
+			var written = new List<string[]>();
+			session.ProgressChanged += (_, _) => written.Add(items.Select(item => item.TranslatedName ?? string.Empty).ToArray());
+
+			await session.StartAsync();
+
+			Assert.AreEqual(3, written.Count);
+			CollectionAssert.AreEqual(new[] { string.Empty, string.Empty, "t2" }, written[0]);
+			CollectionAssert.AreEqual(new[] { "t0", string.Empty, "t2" }, written[1]);
+			CollectionAssert.AreEqual(new[] { "t0", "t1", "t2" }, written[2]);
+			Assert.AreEqual(3, session.Done);
+		}
+
+		[TestMethod]
+		public async Task StartAsync_SummaryChainRunsInParallelWhenClientProvided()
+		{
+			var file = CreateFile(@"C:\items\a.txt", "a.txt");
+			var folder = CreateFolder(@"C:\items\docs", "docs");
+			var translationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var summaryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var translationClient = new FakeAiClient();
+			var summaryClient = new FakeAiClient();
+
+			// Each chain waits for the other one to start, which only a run of both chains side by side can satisfy.
+			async IAsyncEnumerable<AiStreamItem> TranslationHandler(IReadOnlyList<string> names, [EnumeratorCancellation] CancellationToken cancellationToken)
+			{
+				translationStarted.TrySetResult();
+				await summaryStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+
+				await foreach (var item in Items(names.Select((_, index) => (string?)$"t{index}"), cancellationToken))
+					yield return item;
+			}
+
+			async IAsyncEnumerable<AiStreamItem> SummaryHandler(IReadOnlyList<AiFolderDescriptor> folders, [EnumeratorCancellation] CancellationToken cancellationToken)
+			{
+				summaryStarted.TrySetResult();
+				await translationStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+
+				await foreach (var item in Items(folders.Select((_, index) => (string?)$"s{index}"), cancellationToken))
+					yield return item;
+			}
+
+			translationClient.Handler = TranslationHandler;
+			summaryClient.FolderHandler = SummaryHandler;
+			var session = new AiTranslationSession(new[] { file, folder }, translationClient, summaryClient, new FakeAiTranslationCache(), Language, () => true);
+
+			await session.StartAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+			Assert.AreEqual(1, translationClient.Batches.Count);
+			Assert.AreEqual(1, summaryClient.FolderBatches.Count);
+			Assert.AreEqual("t0", file.TranslatedName);
+			Assert.AreEqual("t1", folder.TranslatedName);
+			Assert.AreEqual("s0", folder.AiSummary);
+		}
+
+		[TestMethod]
+		public async Task StartAsync_ItemsNotEmitted_GetMissingItemError()
+		{
+			var items = CreateFiles(3);
+			var client = new FakeAiClient();
+			client.Handler = (_, cancellationToken) => Items(["t0"], cancellationToken);
+			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
+
+			await session.StartAsync();
+
+			Assert.AreEqual("t0", items[0].TranslatedName);
+			Assert.IsNull(items[0].TranslatedNameError);
+
+			foreach (var item in items.Skip(1))
+			{
+				Assert.IsNull(item.TranslatedName);
+				Assert.AreEqual(Strings.AiReplyMissingItem.GetLocalizedResource(), item.TranslatedNameError);
+			}
+
+			Assert.AreEqual(1, session.Done);
+		}
+
+		[TestMethod]
+		public async Task StartAsync_StreamFailureAfterSomeItems_KeepsResultsAndMarksRest()
+		{
+			var items = CreateFiles(3);
+			var client = new FakeAiClient();
+			client.Handler = (_, cancellationToken) => ItemsThenThrow(
+				["t0"],
+				new AiClientException("The AI reply could not be read.", AiFailureKind.RequestFailed),
+				cancellationToken);
+			var session = new AiTranslationSession(items, client, null, new FakeAiTranslationCache(), Language, () => true);
+
+			await session.StartAsync();
+
+			Assert.AreEqual("t0", items[0].TranslatedName);
+			Assert.IsNull(items[0].TranslatedNameError);
+
+			foreach (var item in items.Skip(1))
+			{
+				Assert.IsNull(item.TranslatedName);
+				Assert.AreEqual(Strings.AiRequestFailed.GetLocalizedResource(), item.TranslatedNameError);
+			}
+
+			Assert.AreEqual(1, session.Done);
+		}
+
+		[TestMethod]
+		public async Task Stop_CancelsBothChainsAndKeepsResults()
+		{
+			var file = CreateFile(@"C:\items\a.txt", "a.txt");
+			var folder = CreateFolder(@"C:\items\docs", "docs");
+			var translationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var summaryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var translationCancelled = false;
+			var summaryCancelled = false;
+			var translationClient = new FakeAiClient();
+			var summaryClient = new FakeAiClient();
+
+			async IAsyncEnumerable<AiStreamItem> TranslationHandler(IReadOnlyList<string> names, [EnumeratorCancellation] CancellationToken cancellationToken)
+			{
+				yield return new AiStreamItem(0, "t0");
+				translationStarted.TrySetResult();
+
+				try
+				{
+					await Task.Delay(Timeout.Infinite, cancellationToken);
+				}
+				catch (OperationCanceledException)
+				{
+					translationCancelled = true;
+					throw;
+				}
+			}
+
+			async IAsyncEnumerable<AiStreamItem> SummaryHandler(IReadOnlyList<AiFolderDescriptor> folders, [EnumeratorCancellation] CancellationToken cancellationToken)
+			{
+				yield return new AiStreamItem(0, "s0");
+				summaryStarted.TrySetResult();
+
+				try
+				{
+					await Task.Delay(Timeout.Infinite, cancellationToken);
+				}
+				catch (OperationCanceledException)
+				{
+					summaryCancelled = true;
+					throw;
+				}
+			}
+
+			translationClient.Handler = TranslationHandler;
+			summaryClient.FolderHandler = SummaryHandler;
+			var session = new AiTranslationSession(new[] { file, folder }, translationClient, summaryClient, new FakeAiTranslationCache(), Language, () => true);
+
+			var run = session.StartAsync();
+			await Task.WhenAll(translationStarted.Task, summaryStarted.Task).WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.IsTrue(session.IsRunning);
+
+			session.Stop();
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.IsFalse(session.IsRunning);
+			Assert.IsTrue(translationCancelled);
+			Assert.IsTrue(summaryCancelled);
+			Assert.AreEqual("t0", file.TranslatedName);
+			Assert.AreEqual("s0", folder.AiSummary);
+			Assert.IsNull(file.TranslatedNameError);
+			Assert.IsNull(folder.AiSummaryError);
 		}
 
 		[TestMethod]
@@ -574,12 +809,16 @@ namespace Files.App.UnitTests.AI
 			var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			var translationClient = new FakeAiClient();
 			var summaryClient = new FakeAiClient();
-			translationClient.Handler = async (_, cancellationToken) =>
+
+			async IAsyncEnumerable<AiStreamItem> Handler(IReadOnlyList<string> names, [EnumeratorCancellation] CancellationToken cancellationToken)
 			{
 				started.TrySetResult();
 				await Task.Delay(Timeout.Infinite, cancellationToken);
-				return [];
-			};
+
+				yield break;
+			}
+
+			translationClient.Handler = Handler;
 			var session = new AiTranslationSession(items, translationClient, summaryClient, new FakeAiTranslationCache(), Language, () => true);
 
 			var run = session.StartAsync();
@@ -684,6 +923,27 @@ namespace Files.App.UnitTests.AI
 		private static ListedItem[] CreateFiles(int count)
 			=> Enumerable.Range(0, count).Select(index => CreateFile($@"C:\items\{index}.txt", $"{index}.txt")).ToArray();
 
+		// The whole reply of one request, as the items a stream hands out one by one.
+		private static async IAsyncEnumerable<AiStreamItem> Items(IEnumerable<string?> texts, [EnumeratorCancellation] CancellationToken cancellationToken)
+		{
+			int index = 0;
+
+			foreach (var text in texts)
+			{
+				cancellationToken.ThrowIfCancellationRequested();
+
+				yield return new AiStreamItem(index++, text ?? string.Empty);
+			}
+		}
+
+		private static async IAsyncEnumerable<AiStreamItem> ItemsThenThrow(IEnumerable<string?> texts, Exception failure, [EnumeratorCancellation] CancellationToken cancellationToken)
+		{
+			await foreach (var item in Items(texts, cancellationToken))
+				yield return item;
+
+			throw failure;
+		}
+
 		private sealed class FakeAiClient : IAiClient
 		{
 			public List<IReadOnlyList<string>> Batches { get; } = [];
@@ -703,31 +963,53 @@ namespace Files.App.UnitTests.AI
 			/// </summary>
 			public Action? OnCall { get; set; }
 
-			public Func<IReadOnlyList<string>, CancellationToken, Task<string?[]>> Handler { get; set; }
-				= (names, _) => Task.FromResult(names.Select((_, index) => (string?)$"t{index}").ToArray());
+			public Func<IReadOnlyList<string>, CancellationToken, IAsyncEnumerable<AiStreamItem>> Handler { get; set; }
+				= (names, cancellationToken) => Items(names.Select((_, index) => (string?)$"t{index}"), cancellationToken);
 
-			public Func<IReadOnlyList<AiFolderDescriptor>, CancellationToken, Task<string?[]>> FolderHandler { get; set; }
-				= (folders, _) => Task.FromResult(folders.Select((_, index) => (string?)$"s{index}").ToArray());
+			public Func<IReadOnlyList<AiFolderDescriptor>, CancellationToken, IAsyncEnumerable<AiStreamItem>> FolderHandler { get; set; }
+				= (folders, cancellationToken) => Items(folders.Select((_, index) => (string?)$"s{index}"), cancellationToken);
 
 			public Func<AiFileDescriptor, CancellationToken, Task<string>> FileHandler { get; set; }
 				= (_, _) => Task.FromResult("s0");
 
-			public async Task<IReadOnlyList<string?>> TranslateNamesAsync(IReadOnlyList<string> names, string targetLanguage, CancellationToken cancellationToken)
+			public async IAsyncEnumerable<AiStreamItem> TranslateNamesStreamingAsync(IReadOnlyList<string> names, string targetLanguage, [EnumeratorCancellation] CancellationToken cancellationToken)
 			{
 				Batches.Add(names);
 				Languages.Add(targetLanguage);
 				OnCall?.Invoke();
 
-				return await Handler(names, cancellationToken);
+				await foreach (var item in Handler(names, cancellationToken))
+					yield return item;
 			}
 
-			public async Task<IReadOnlyList<string?>> SummarizeFoldersAsync(IReadOnlyList<AiFolderDescriptor> folders, string targetLanguage, CancellationToken cancellationToken)
+			public async IAsyncEnumerable<AiStreamItem> SummarizeFoldersStreamingAsync(IReadOnlyList<AiFolderDescriptor> folders, string targetLanguage, [EnumeratorCancellation] CancellationToken cancellationToken)
 			{
 				FolderBatches.Add(folders);
 				Languages.Add(targetLanguage);
 				OnCall?.Invoke();
 
-				return await FolderHandler(folders, cancellationToken);
+				await foreach (var item in FolderHandler(folders, cancellationToken))
+					yield return item;
+			}
+
+			public async Task<IReadOnlyList<string?>> TranslateNamesAsync(IReadOnlyList<string> names, string targetLanguage, CancellationToken cancellationToken)
+			{
+				var translations = new List<string?>();
+
+				await foreach (var item in TranslateNamesStreamingAsync(names, targetLanguage, cancellationToken))
+					translations.Add(item.Text);
+
+				return translations;
+			}
+
+			public async Task<IReadOnlyList<string?>> SummarizeFoldersAsync(IReadOnlyList<AiFolderDescriptor> folders, string targetLanguage, CancellationToken cancellationToken)
+			{
+				var summaries = new List<string?>();
+
+				await foreach (var item in SummarizeFoldersStreamingAsync(folders, targetLanguage, cancellationToken))
+					summaries.Add(item.Text);
+
+				return summaries;
 			}
 
 			public async Task<string> SummarizeFileAsync(AiFileDescriptor file, string targetLanguage, CancellationToken cancellationToken)
