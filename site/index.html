@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Files 内部分支 · 功能差异说明</title>
-  <meta name="description" content="Files 内部分支相对上游 files-community/Files 的完整功能差异：思维导图视图、便携分发、按目录时间格式、顶部常规/高级筛选栏、列头筛选与 LINQ 地址表达式、只读 SQL 工作台、导出文件列表、批量重命名、链接可视化。">
+  <meta name="description" content="Files 内部分支相对上游 files-community/Files 的完整功能差异：AI 名称翻译与摘要、思维导图视图、便携分发、按目录时间格式、顶部常规/高级筛选栏、列头筛选与 LINQ 地址表达式、只读 SQL 工作台、导出文件列表、批量重命名、链接可视化。">
   <meta name="theme-color" content="#f9b81f">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Files 内部分支 · 功能差异说明">
-  <meta property="og:description" content="逐项对照上游原版：思维导图视图、分发形态、时间格式、筛选、SQL、导出、批量重命名与链接可视化。">
+  <meta property="og:description" content="逐项对照上游原版：AI 名称翻译与摘要、思维导图视图、分发形态、时间格式、筛选、SQL、导出、批量重命名与链接可视化。">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/styles.css">
   <script>
@@ -38,6 +38,7 @@
 
       <nav class="site-nav" aria-label="页面导航">
         <ul>
+          <li><a href="#ai">AI 翻译</a></li>
           <li><a href="#mindmap">思维导图</a></li>
           <li><a href="#overview">概览</a></li>
           <li><a href="#matrix">差异表</a></li>
@@ -69,15 +70,15 @@
           </h1>
           <p class="hero__lead">
             这个分支保留了 Files 原有的多标签、双栏、预览、标签与压缩包能力，重点补上重度文件管理用户长期缺少的几件事：
-            把整棵目录树画在一张图上的思维导图视图、可随身携带的分发形态、按目录生效的时间格式、顶部、列头与地址栏共用一套模型的组合筛选、只读 SQL 查询、可导出的目录清单，
+            把陌生文件名翻译成能读的名字并用一句话说明它是什么的 AI 列、把整棵目录树画在一张图上的思维导图视图、可随身携带的分发形态、按目录生效的时间格式、顶部、列头与地址栏共用一套模型的组合筛选、只读 SQL 查询、可导出的目录清单，
             以及一个能处理上千个对象的批量重命名器。
           </p>
 
           <ul class="badges">
             <li class="badge badge--accent">Windows 10 2004+ / x64</li>
-            <li class="badge">版本 <strong>4.3.5.3</strong></li>
+            <li class="badge">版本 <strong>4.4.0.2</strong></li>
             <li class="badge">便携版 + MSIX</li>
-            <li class="badge">上游基线 <strong>0f452528</strong></li>
+            <li class="badge">上游基线 <strong>52948c4b</strong>（v4.4）</li>
           </ul>
 
           <div class="hero__actions">
@@ -91,7 +92,7 @@
           </div>
 
           <ul class="hero__meta">
-            <li>文档整理于 2026-12-08</li>
+            <li>文档整理于 2026-12-13</li>
             <li>依据仓库 README、设计文档与源码常量</li>
             <li>数值以当前版本为准，升级后请以 <a href="https://github.com/wangjiati/Files/releases">Releases</a> 为准</li>
           </ul>
@@ -129,14 +130,21 @@
     <section class="section" id="overview">
       <div class="section-head">
         <p class="eyebrow">01 · 概览</p>
-        <h2>四条主线，其余都是细节</h2>
+        <h2>五条主线，其余都是细节</h2>
         <p>
-          上游 Files 已经把「现代文件管理器」这件事做得不错。这个分支没有重做界面，而是把四类高频、上游又明显缺位的场景补齐，
+          上游 Files 已经把「现代文件管理器」这件事做得不错。这个分支没有重做界面，而是把五类高频、上游又明显缺位的场景补齐，
           并且尽量保持与上游一致的交互习惯，方便随时切回原版。
         </p>
       </div>
 
-      <div class="grid grid--4">
+      <div class="grid grid--3">
+        <article class="card">
+          <span class="card__label">AI</span>
+          <h3>名称翻译与摘要</h3>
+          <p>详细信息视图多出「翻译名」「AI 识别摘要」两列，文件名不变；结果流式显示，就绪一条显示一条。</p>
+          <p>翻译与摘要可以分别配置不同 API，自带腾讯混元示例密钥，也能填自己的密钥或接本地模型服务。</p>
+        </article>
+
         <article class="card">
           <span class="card__label">分发</span>
           <h3>解压即用的便携版</h3>
@@ -165,6 +173,7 @@
       </div>
 
       <ul class="pill-row" aria-label="功能章节快捷入口">
+        <li><a href="#ai">AI 翻译与摘要</a></li>
         <li><a href="#distribution">分发与运行形态</a></li>
         <li><a href="#time-format">时间格式</a></li>
         <li><a href="#filter">统一筛选</a></li>
@@ -190,7 +199,7 @@
 
       <div class="table-wrap">
         <table>
-          <caption>对照基准：上游提交 <code>0f452528</code>；本分支版本 4.3.5.3。</caption>
+          <caption>对照基准：上游提交 <code>52948c4b</code>（v4.4）；本分支版本 4.4.0.2。</caption>
           <thead>
             <tr>
               <th scope="col">领域</th>
@@ -199,6 +208,11 @@
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <th scope="row">AI 翻译与摘要</th>
+              <td>无</td>
+              <td class="is-new">新增「翻译名」「AI 识别摘要」两列：流式显示、两套服务分别配置、内置腾讯混元示例密钥、可接本地模型服务<span class="tag">新增</span></td>
+            </tr>
             <tr>
               <th scope="row">视图布局</th>
               <td>详细信息、列表、卡片、网格、列视图</td>
@@ -1170,9 +1184,73 @@ F2      进入下一行的手动编辑
       </details>
     </section>
 
+    <section class="section" id="ai">
+      <div class="section-head">
+        <p class="eyebrow">12 · AI</p>
+        <h2>陌生的文件名先翻译一列，想知道里面是什么再要一列摘要</h2>
+        <p>
+          打开一个全是不认识的名字的文件夹时，上游只能靠猜。这里在详细信息视图里多出两列：
+          「翻译名」把名称翻译成目标语言，「AI 识别摘要」用一句话说明这个文件夹或文件大概是做什么的。
+          文件名本身不改，磁盘上什么都不动。
+        </p>
+      </div>
+
+      <div class="grid grid--3">
+        <article class="card">
+          <span class="card__label">入口</span>
+          <h3>两个动作，两列结果</h3>
+          <ul>
+            <li>工具栏「开始翻译 / 停止翻译」：翻译当前文件夹的名称，并为其中的文件夹生成摘要；进度显示在按钮上。</li>
+            <li>右键「生成 AI 摘要」：只对选中的文件生效，由用户自己触发，平时不主动识别。</li>
+            <li>翻译结果流式显示，就绪一条显示一条，不必等整批完成。</li>
+            <li>两列都可以在列设置里开关，列宽可调。</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="card__label">配置</span>
+          <h3>两套服务，各配各的</h3>
+          <ul>
+            <li>名称翻译与摘要可以分别配置不同 API，也可以让其中一个直接复用另一个（「与摘要服务相同」/「与名称翻译服务相同」）。</li>
+            <li>预设模板内置腾讯混元 Hy MT（翻译）与 Hy4 flash（摘要）的请求与解析方式，另有 OpenAI 兼容与 Anthropic Messages。</li>
+            <li>自带腾讯免费体验包的示例密钥，到期时间 2027-12-13；关掉「使用内置示例密钥」即可填写自己的密钥。</li>
+            <li>密钥保存在 Windows 凭据管理器，不写入设置文件；便携版只在本次会话有效。</li>
+            <li>本地模型服务：接口地址填本地服务即可，密钥可留空。</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="card__label">语言与缓存</span>
+          <h3>目标语言、缓存与测试</h3>
+          <ul>
+            <li>目标语言默认跟随应用语言，也可以指定。</li>
+            <li>翻译与摘要按路径、名称和目标语言缓存，重复打开不再请求；可一键清除。</li>
+            <li>「测试连接」显示测试中、成功、失败三种状态。</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="callout callout--ok">
+        <strong>行为不变：</strong>
+        文件名、目录结构和磁盘内容都不改，翻译与摘要只写这两列。
+        在你开始翻译或生成摘要之前不会发送任何内容。
+      </div>
+
+      <details>
+        <summary>会发送什么、不会发送什么</summary>
+        <div class="details__body">
+          <ul>
+            <li>发送的是条目名称；文件夹会带上最多 50 个子项名称；你明确要求摘要的文本文件会发送开头一小段。</li>
+            <li>只发送到所配置的接口；内置示例密钥只会发往预设自己的接口与模型，不会发往你填写的地址。</li>
+            <li>每批最多 20 个条目；请求失败、限流、密钥被拒或内置额度到期时，单元格里显示对应的原因。</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
     <section class="section" id="localization">
       <div class="section-head">
-        <p class="eyebrow">12 · 本地化与同步</p>
+        <p class="eyebrow">13 · 本地化与同步</p>
         <h2>中文界面补全，上游继续跟</h2>
       </div>
 
@@ -1180,7 +1258,7 @@ F2      进入下一行的手动编辑
         <article class="card">
           <span class="card__label">本地化</span>
           <h3>简体与繁体中文</h3>
-          <p>本分支新增的命名方案、批量重命名、筛选、SQL 工作台等界面文本，已补充简体中文与繁体中文资源。</p>
+          <p>本分支新增的命名方案、批量重命名、筛选、SQL 工作台等界面文本，已补充简体中文与繁体中文资源；AI 设置页补充了简体中文。</p>
           <p>上游语言包与 Crowdin 流程保持原样，新增字符串进入标准的 <code>Resources.resw</code>，没有硬编码在 XAML 里。</p>
         </article>
 
@@ -1191,7 +1269,7 @@ F2      进入下一行的手动编辑
             <li>保留干净的上游跟踪分支，产品主分支独立，功能走短生命周期分支。</li>
             <li>同步上游采用可审查的合并，不反复重写共享历史。</li>
             <li>每次发布记录对应的上游提交，便于回溯「这块行为是谁改的」。</li>
-            <li>当前页面对应的上游基线是 <code>0f452528</code>。</li>
+            <li>当前页面对应的上游基线是 <code>52948c4b</code>（v4.4）。</li>
           </ul>
         </article>
       </div>
@@ -1199,7 +1277,7 @@ F2      进入下一行的手动编辑
 
     <section class="section" id="limits">
       <div class="section-head">
-        <p class="eyebrow">13 · 已知边界</p>
+        <p class="eyebrow">14 · 已知边界</p>
         <h2>这些是设计选择，不是待修的 bug</h2>
         <p>
           下面列出最容易产生误解的限制。如果其中某一条正好挡住你的工作流，欢迎在 Issues 里说明场景，
@@ -1208,6 +1286,18 @@ F2      进入下一行的手动编辑
       </div>
 
       <div class="grid grid--2">
+        <article class="card">
+          <span class="card__label">AI</span>
+          <h3>翻译与摘要</h3>
+          <ul>
+            <li>内置示例密钥用的是腾讯免费体验包，软件作者没有充值，不保证可用；到期（2027-12-13）后需要自备密钥。</li>
+            <li>翻译只处理当前文件夹里的条目名称；文件夹摘要只看子项名称，文件摘要只看文件开头一小段。</li>
+            <li>文件摘要只在你点「生成 AI 摘要」时生成，不会自动识别。</li>
+            <li>两列只在详细信息视图里提供。</li>
+            <li>没有内置的离线模型；本地模型服务需要自己部署。</li>
+          </ul>
+        </article>
+
         <article class="card">
           <span class="card__label">分发</span>
           <h3>便携版</h3>
@@ -1277,7 +1367,7 @@ F2      进入下一行的手动编辑
 
     <section class="section" id="download">
       <div class="section-head">
-        <p class="eyebrow">14 · 下载与安装</p>
+        <p class="eyebrow">15 · 下载与安装</p>
         <h2>从一个 ZIP 开始</h2>
         <p>本分支只通过 GitHub Releases 分发，不在商店或官方渠道提供。</p>
       </div>
@@ -1338,7 +1428,7 @@ F2      进入下一行的手动编辑
 
     <section class="section" id="faq">
       <div class="section-head">
-        <p class="eyebrow">15 · FAQ</p>
+        <p class="eyebrow">16 · FAQ</p>
         <h2>常见问题</h2>
       </div>
 
@@ -1348,6 +1438,15 @@ F2      进入下一行的手动编辑
           <p>默认不会。本分支使用独立包身份 <code>Files.Internal</code>，便携版使用自己的 <code>Data</code> 目录，
           系统集成默认不接管。只有你在设置中显式开启接管后，才可能改变原版的文件关联或协议注册；
           关闭接管时会恢复开启前的值。</p>
+        </div>
+      </details>
+
+      <details>
+        <summary>AI 翻译用的密钥是哪来的，能一直用吗？</summary>
+        <div class="details__body">
+          <p>软件自带一把腾讯混元的示例密钥，用的是腾讯的免费体验包，软件作者并没有充值，所以不保证可用，
+          到期时间是 2027-12-13。到期或被限流后，在「设置 → AI」里关掉「使用内置示例密钥」，
+          填自己的密钥即可；接口地址与模型会预填所选预设的值。</p>
         </div>
       </details>
 
@@ -1409,7 +1508,7 @@ F2      进入下一行的手动编辑
 
     <section class="section" id="community">
       <div class="section-head">
-        <p class="eyebrow">16 · 交流群</p>
+        <p class="eyebrow">17 · 交流群</p>
         <h2>扫码加入飞书服务群</h2>
         <p>
           使用中遇到问题、想确认某个功能的行为，或者希望第一时间收到版本更新提醒，可以加入
