@@ -979,8 +979,6 @@ namespace Files.App.UnitTests.AI
 
 			public List<string> Languages { get; } = [];
 
-			public bool SupportsSummary { get; set; } = true;
-
 			public int MaxBatchSize { get; set; } = 20;
 
 			/// <summary>
@@ -1025,16 +1023,6 @@ namespace Files.App.UnitTests.AI
 					translations.Add(item.Text);
 
 				return translations;
-			}
-
-			public async Task<IReadOnlyList<string?>> SummarizeFoldersAsync(IReadOnlyList<AiFolderDescriptor> folders, string targetLanguage, CancellationToken cancellationToken)
-			{
-				var summaries = new List<string?>();
-
-				await foreach (var item in SummarizeFoldersStreamingAsync(folders, targetLanguage, cancellationToken))
-					summaries.Add(item.Text);
-
-				return summaries;
 			}
 
 			public async Task<string> SummarizeFileAsync(AiFileDescriptor file, string targetLanguage, CancellationToken cancellationToken)

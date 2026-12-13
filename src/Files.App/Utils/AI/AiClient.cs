@@ -107,9 +107,6 @@ namespace Files.App.Utils.AI
 		}
 
 		/// <inheritdoc/>
-		public bool SupportsSummary => _config.Preset.SupportsSummary;
-
-		/// <inheritdoc/>
 		public int MaxBatchSize => _config.Preset.MaxBatchSize;
 
 		/// <inheritdoc/>
@@ -133,19 +130,6 @@ namespace Files.App.Utils.AI
 				throw new AiClientException("The AI reply could not be parsed.", AiFailureKind.RequestFailed);
 
 			return [.. items.Select(item => item?.Translation)];
-		}
-
-		/// <inheritdoc/>
-		public async Task<IReadOnlyList<string?>> SummarizeFoldersAsync(IReadOnlyList<AiFolderDescriptor> folders, string targetLanguage, CancellationToken cancellationToken)
-		{
-			string reply = await SendAsync(
-				AiPrompts.BuildFolderSummary(GetLanguageName(targetLanguage), folders, _config.Preset.MaxFolderChildren),
-				cancellationToken);
-
-			if (!AiReplyParser.TryParseBatchReply(reply, folders.Count, out var items))
-				throw new AiClientException("The AI reply could not be parsed.", AiFailureKind.RequestFailed);
-
-			return [.. items.Select(item => item?.Summary)];
 		}
 
 		/// <inheritdoc/>
@@ -583,7 +567,7 @@ namespace Files.App.Utils.AI
 			}
 
 			// A service that answers without a stream sends its whole reply at once.
-			string reply = ExtractReply(apiType, await response.Content.ReadAsStringAsync(cancellationToken));
+			string reply = ExtractReply(apiType, await ReadWholeReplyAsync(response, cancellationToken));
 
 			if (delimited)
 			{
@@ -614,6 +598,48 @@ namespace Files.App.Utils.AI
 		private static bool IsEventStream(HttpResponseMessage response)
 			=> response.Content.Headers.ContentType?.MediaType is { } mediaType
 				&& mediaType.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase);
+
+		// The reply of a request that is not streamed must keep arriving, so that a service that sends its headers and then stops does not hold the request open.
+		private async Task<string> ReadWholeReplyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+		{
+			using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+			using var reader = new SystemIO.StreamReader(stream, GetEncoding(response), detectEncodingFromByteOrderMarks: true);
+
+			var text = new StringBuilder();
+			char[] buffer = new char[4096];
+
+			while (true)
+			{
+				// A reply that stops arriving is cancelled the way a caller cancels a request.
+				using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+				timeout.CancelAfter(_streamIdleTimeout ?? AiSseReader.DefaultIdleTimeout);
+
+				int read = await reader.ReadAsync(buffer.AsMemory(), timeout.Token);
+
+				if (read is 0)
+					return text.ToString();
+
+				text.Append(buffer, 0, read);
+			}
+		}
+
+		// The charset the reply is written in, which is UTF-8 when the service names none that can be read.
+		private static Encoding GetEncoding(HttpResponseMessage response)
+		{
+			string? charSet = response.Content.Headers.ContentType?.CharSet;
+
+			if (string.IsNullOrEmpty(charSet))
+				return Encoding.UTF8;
+
+			try
+			{
+				return Encoding.GetEncoding(charSet.Trim('"'));
+			}
+			catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+			{
+				return Encoding.UTF8;
+			}
+		}
 
 		// A stream that breaks before it ends is a failure of the connection, which a new request may get past.
 		private static bool IsTransportFailure(Exception exception)

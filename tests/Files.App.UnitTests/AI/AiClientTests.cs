@@ -21,7 +21,9 @@ namespace Files.App.UnitTests.AI
 		private const string Language = "zh-CN";
 		private const string DelimitedReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"文档<SEP>设计书"}}]}""";
 		private const string PaddedDelimitedReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"  文档 <SEP> 设计书 <SEP>"}}]}""";
-		private const string SummaryReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"[{\"i\":0,\"s\":\"项目文档\"},{\"i\":2,\"s\":\"依赖包\"}]"}}]}""";
+		private const string FileSummaryReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"[{\"i\":0,\"s\":\"会议纪要\"}]"}}]}""";
+		private const string EmptyFileSummaryReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"[{\"i\":0,\"s\":\"\"}]"}}]}""";
+		private const string MissingFileSummaryReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"[]"}}]}""";
 		private const string TranslationReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"[{\"i\":0,\"t\":\"文档\"}]"}}]}""";
 		private const string IndexedTranslationReplyResponse = """{"choices":[{"message":{"role":"assistant","content":"[{\"i\":0,\"t\":\"文档\"},{\"i\":2,\"t\":\"源码\"}]"}}]}""";
 		private const string AnthropicTranslationReplyResponse = """{"content":[{"type":"tool_use","id":"tool_1"},{"type":"text","text":"[{\"i\":0,\"t\":\"文档\"}]"}]}""";
@@ -30,13 +32,6 @@ namespace Files.App.UnitTests.AI
 		private static readonly AiServicePreset JsonPreset = AiServicePresets.Get("tencent-hy4-flash");
 		private static readonly AiServicePreset PlainPreset = AiServicePresets.Get("openai-chat");
 		private static readonly AiServicePreset AnthropicPreset = AiServicePresets.Get("anthropic-messages");
-
-		private static readonly AiFolderDescriptor[] Folders =
-		[
-			new("docs", ["readme.md"]),
-			new("src", []),
-			new("packages", ["core.dll"]),
-		];
 
 		[TestMethod]
 		public async Task TranslateNamesAsync_DelimitedPreset_SendsChinesePromptAndSplitsReply()
@@ -105,39 +100,15 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
-		public async Task SummarizeFoldersAsync_JsonPreset_ParsesIndexAndSummary()
+		public async Task TranslateNamesAsync_TuningRejected400_RetriesWithoutTuning()
 		{
-			var handler = new StubHandler(Json(HttpStatusCode.OK, SummaryReplyResponse));
+			var handler = new StubHandler(Json(HttpStatusCode.BadRequest, "{}"), Json(HttpStatusCode.OK, TranslationReplyResponse));
 			var client = CreateClient(handler, JsonPreset);
 
-			var summaries = await client.SummarizeFoldersAsync(Folders, Language, CancellationToken.None);
-
-			CollectionAssert.AreEqual(new string?[] { "项目文档", null, "依赖包" }, summaries.ToArray());
-			Assert.AreEqual(1, handler.Requests);
-		}
-
-		[TestMethod]
-		public async Task SummarizeFoldersAsync_DisableThinkingPreset_SendsThinkingDisabled()
-		{
-			var handler = new StubHandler(Json(HttpStatusCode.OK, SummaryReplyResponse));
-			var client = CreateClient(handler, JsonPreset);
-
-			await client.SummarizeFoldersAsync(Folders, Language, CancellationToken.None);
-
-			using var body = JsonDocument.Parse(handler.Bodies[0]);
-			Assert.AreEqual("disabled", body.RootElement.GetProperty("thinking").GetProperty("type").GetString());
-		}
-
-		[TestMethod]
-		public async Task SummarizeFoldersAsync_TuningRejected400_RetriesWithoutTuning()
-		{
-			var handler = new StubHandler(Json(HttpStatusCode.BadRequest, "{}"), Json(HttpStatusCode.OK, SummaryReplyResponse));
-			var client = CreateClient(handler, JsonPreset);
-
-			var summaries = await client.SummarizeFoldersAsync(Folders, Language, CancellationToken.None);
+			var translations = await client.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
 
 			Assert.AreEqual(2, handler.Requests);
-			Assert.AreEqual("项目文档", summaries[0]);
+			Assert.AreEqual("文档", translations[0]);
 
 			using var rejected = JsonDocument.Parse(handler.Bodies[0]);
 			Assert.IsTrue(rejected.RootElement.TryGetProperty("thinking", out _));
@@ -147,21 +118,75 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
-		public async Task SummarizeFoldersAsync_TuningRejected400_KeepsRetryBudgetAfterFallback()
+		public async Task TranslateNamesAsync_TuningRejected400_KeepsRetryBudgetAfterFallback()
 		{
 			var handler = new StubHandler(
 				Json(HttpStatusCode.BadRequest, "{}"),
 				Json(HttpStatusCode.InternalServerError, string.Empty),
-				Json(HttpStatusCode.OK, SummaryReplyResponse));
+				Json(HttpStatusCode.OK, TranslationReplyResponse));
 			var client = CreateClient(handler, JsonPreset);
 
-			var summaries = await client.SummarizeFoldersAsync(Folders, Language, CancellationToken.None);
+			var translations = await client.TranslateNamesAsync(["a.txt"], Language, CancellationToken.None);
 
 			Assert.AreEqual(3, handler.Requests);
-			Assert.AreEqual("项目文档", summaries[0]);
+			Assert.AreEqual("文档", translations[0]);
 
 			using var retried = JsonDocument.Parse(handler.Bodies[2]);
 			Assert.IsFalse(retried.RootElement.TryGetProperty("thinking", out _));
+		}
+
+		[TestMethod]
+		public async Task SummarizeFileAsync_TextFile_SendsNameSizeAndHeadAndParsesSummary()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, FileSummaryReplyResponse));
+			var client = CreateClient(handler, JsonPreset);
+
+			string summary = await client.SummarizeFileAsync(new AiFileDescriptor("notes.txt", "12 KB", "first lines"), Language, CancellationToken.None);
+
+			Assert.AreEqual("会议纪要", summary);
+			Assert.AreEqual(1, handler.Requests);
+
+			using var body = JsonDocument.Parse(handler.Bodies[0]);
+			var messages = body.RootElement.GetProperty("messages");
+			string system = messages[0].GetProperty("content").GetString()!;
+
+			StringAssert.Contains(system, "You describe what a file is");
+			StringAssert.Contains(system, AiLanguage.ToLanguageName(Language, JsonPreset.LanguageStyle));
+
+			using var user = JsonDocument.Parse(messages[1].GetProperty("content").GetString()!);
+			var item = user.RootElement[0];
+
+			Assert.AreEqual("notes.txt", item.GetProperty("name").GetString());
+			Assert.AreEqual("12 KB", item.GetProperty("size").GetString());
+			Assert.AreEqual("first lines", item.GetProperty("head").GetString());
+		}
+
+		[TestMethod]
+		[DataRow(EmptyFileSummaryReplyResponse)]
+		[DataRow(MissingFileSummaryReplyResponse)]
+		public async Task SummarizeFileAsync_EmptySummary_ReturnsEmptyString(string reply)
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, reply));
+			var client = CreateClient(handler, JsonPreset);
+
+			string summary = await client.SummarizeFileAsync(new AiFileDescriptor("notes.txt", "12 KB", null), Language, CancellationToken.None);
+
+			Assert.AreEqual(string.Empty, summary);
+			Assert.AreEqual(1, handler.Requests);
+		}
+
+		[TestMethod]
+		public async Task SummarizeFileAsync_FileWithoutHead_OmitsHead()
+		{
+			var handler = new StubHandler(Json(HttpStatusCode.OK, FileSummaryReplyResponse));
+			var client = CreateClient(handler, JsonPreset);
+
+			await client.SummarizeFileAsync(new AiFileDescriptor("photo.jpg", "2 MB", null), Language, CancellationToken.None);
+
+			using var body = JsonDocument.Parse(handler.Bodies[0]);
+			using var user = JsonDocument.Parse(body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
+
+			Assert.IsFalse(user.RootElement[0].TryGetProperty("head", out _));
 		}
 
 		[TestMethod]

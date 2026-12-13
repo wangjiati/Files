@@ -53,7 +53,7 @@ namespace Files.App.Data.Contracts
 		AiServiceConfig Resolve(AiServiceSlot slot);
 
 		/// <summary>
-		/// Gets a value that indicates whether the given service slot has an endpoint URL and a model name.
+		/// Gets a value that indicates whether the given service slot can send requests: the built-in mode can while its preset has built-in values, and a custom service needs an endpoint URL and a model name.
 		/// </summary>
 		/// <param name="slot">The service slot to check.</param>
 		bool IsAvailable(AiServiceSlot slot);

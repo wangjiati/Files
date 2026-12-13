@@ -8,11 +8,6 @@ namespace Files.App.Data.Contracts
 	internal interface IAiClient
 	{
 		/// <summary>
-		/// Gets a value that indicates whether the service can summarize folders and files.
-		/// </summary>
-		bool SupportsSummary { get; }
-
-		/// <summary>
 		/// Gets the number of items one request may carry.
 		/// </summary>
 		int MaxBatchSize { get; }
@@ -24,14 +19,6 @@ namespace Files.App.Data.Contracts
 		/// <param name="targetLanguage">The language code the service replies in.</param>
 		/// <param name="cancellationToken">The token to cancel the request.</param>
 		Task<IReadOnlyList<string?>> TranslateNamesAsync(IReadOnlyList<string> names, string targetLanguage, CancellationToken cancellationToken);
-
-		/// <summary>
-		/// Summarizes the given folders and returns one value per folder.
-		/// </summary>
-		/// <param name="folders">The folders to summarize.</param>
-		/// <param name="targetLanguage">The language code the service replies in.</param>
-		/// <param name="cancellationToken">The token to cancel the request.</param>
-		Task<IReadOnlyList<string?>> SummarizeFoldersAsync(IReadOnlyList<AiFolderDescriptor> folders, string targetLanguage, CancellationToken cancellationToken);
 
 		/// <summary>
 		/// Translates the given item names and returns each translation as it arrives.

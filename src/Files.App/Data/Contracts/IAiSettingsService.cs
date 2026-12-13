@@ -21,12 +21,12 @@ namespace Files.App.Data.Contracts
 		bool TranslationUsesSummaryService { get; set; }
 
 		/// <summary>
-		/// Gets or sets the base URL of the name translation endpoint. An empty value uses the default of the preset.
+		/// Gets or sets the base URL of the name translation endpoint, which is empty while the user has not entered one. The built-in mode ignores it and uses the preset, and a custom service needs one.
 		/// </summary>
 		string TranslationEndpointUrl { get; set; }
 
 		/// <summary>
-		/// Gets or sets the name of the name translation model. An empty value uses the default of the preset.
+		/// Gets or sets the name of the name translation model, which is empty while the user has not entered one. The built-in mode ignores it and uses the preset, and a custom service needs one.
 		/// </summary>
 		string TranslationModelName { get; set; }
 
@@ -46,12 +46,12 @@ namespace Files.App.Data.Contracts
 		bool SummaryUsesTranslationService { get; set; }
 
 		/// <summary>
-		/// Gets or sets the base URL of the summary endpoint. An empty value uses the default of the preset.
+		/// Gets or sets the base URL of the summary endpoint, which is empty while the user has not entered one. The built-in mode ignores it and uses the preset, and a custom service needs one.
 		/// </summary>
 		string SummaryEndpointUrl { get; set; }
 
 		/// <summary>
-		/// Gets or sets the name of the summary model. An empty value uses the default of the preset.
+		/// Gets or sets the name of the summary model, which is empty while the user has not entered one. The built-in mode ignores it and uses the preset, and a custom service needs one.
 		/// </summary>
 		string SummaryModelName { get; set; }
 

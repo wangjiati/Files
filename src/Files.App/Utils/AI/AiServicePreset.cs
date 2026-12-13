@@ -24,7 +24,7 @@ namespace Files.App.Utils.AI
 	/// <summary>
 	/// Defines constants that specify how the name of the reply language is written in a prompt.
 	/// </summary>
-	public enum AiLanguageStyle
+	internal enum AiLanguageStyle
 	{
 		/// <summary>
 		/// The name of the language in Chinese.
@@ -47,6 +47,10 @@ namespace Files.App.Utils.AI
 	/// <summary>
 	/// Holds everything that drives one kind of AI service.
 	/// </summary>
+	/// <remarks>
+	/// A slot in built-in mode sends its requests with the built-in endpoint, model and key of its preset, and ignores the key and the values the user saved.
+	/// A slot in custom mode sends only what the user entered, so it never falls back to the built-in values.
+	/// </remarks>
 	/// <param name="Id">The identifier that is stored in the settings of a service slot.</param>
 	/// <param name="ApiType">The API the service speaks.</param>
 	/// <param name="PromptStyle">The way the reply is prompted and parsed.</param>
@@ -55,9 +59,9 @@ namespace Files.App.Utils.AI
 	/// <param name="SupportsStreaming">A value that indicates whether the service can reply as a stream.</param>
 	/// <param name="MaxBatchSize">The number of items one request may carry.</param>
 	/// <param name="MaxFolderChildren">The number of child names one folder item may carry, or zero for none.</param>
-	/// <param name="DefaultEndpointUrl">The endpoint URL that is used while the user has not entered one.</param>
-	/// <param name="DefaultModel">The model that is used while the user has not entered one.</param>
-	/// <param name="BuiltInApiKey">The key that is used while the user has not entered one and the endpoint and the model are still the defaults.</param>
+	/// <param name="DefaultEndpointUrl">The endpoint URL of the built-in service, or null when the preset has none.</param>
+	/// <param name="DefaultModel">The model of the built-in service, or null when the preset has none.</param>
+	/// <param name="BuiltInApiKey">The key of the built-in service, or null when the preset has none.</param>
 	/// <param name="BuiltInExpiresOn">The day after which the built-in key is no longer used.</param>
 	/// <param name="Tuning">The extra fields the requests of the service carry.</param>
 	internal sealed record AiServicePreset(

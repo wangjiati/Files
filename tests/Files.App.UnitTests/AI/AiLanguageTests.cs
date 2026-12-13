@@ -11,15 +11,15 @@ namespace Files.App.UnitTests.AI
 	public class AiLanguageTests
 	{
 		[TestMethod]
-		[DataRow("zh-CN", AiLanguageStyle.ChineseName, "中文")]
-		[DataRow("en", AiLanguageStyle.ChineseName, "英语")]
-		[DataRow("ja", AiLanguageStyle.ChineseName, "日语")]
-		[DataRow("en-US", AiLanguageStyle.ChineseName, "英语")]
-		[DataRow("ja-JP", AiLanguageStyle.ChineseName, "日语")]
-		[DataRow("zh-Hans", AiLanguageStyle.ChineseName, "中文")]
-		[DataRow("zh-Hant", AiLanguageStyle.ChineseName, "繁体中文")]
-		public void ToLanguageName_ChineseStyle(string code, AiLanguageStyle style, string expected)
-			=> Assert.AreEqual(expected, AiLanguage.ToLanguageName(code, style));
+		[DataRow("zh-CN", "中文")]
+		[DataRow("en", "英语")]
+		[DataRow("ja", "日语")]
+		[DataRow("en-US", "英语")]
+		[DataRow("ja-JP", "日语")]
+		[DataRow("zh-Hans", "中文")]
+		[DataRow("zh-Hant", "繁体中文")]
+		public void ToLanguageName_ChineseStyle(string code, string expected)
+			=> Assert.AreEqual(expected, AiLanguage.ToLanguageName(code, AiLanguageStyle.ChineseName));
 
 		[TestMethod]
 		public void ToLanguageName_ChineseStyle_UnknownCode_FallsBackToNativeName()

@@ -135,11 +135,13 @@ namespace Files.App.UnitTests.AI
 		}
 
 		[TestMethod]
-		public async Task Streaming_StreamRejected4xx_ResendsWithoutStream()
+		[DataRow(HttpStatusCode.BadRequest)]
+		[DataRow(HttpStatusCode.UnprocessableEntity)]
+		public async Task Streaming_StreamRejected400Or422_ResendsWithoutStream(HttpStatusCode statusCode)
 		{
 			// A service that does not take the stream field answers the second request with the whole reply.
 			var handler = new StubHandler(
-				() => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{}") },
+				() => new HttpResponseMessage(statusCode) { Content = new StringContent("{}") },
 				() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(TranslationReplyResponse) });
 			var client = CreateClient(handler, PlainPreset);
 
@@ -154,6 +156,26 @@ namespace Files.App.UnitTests.AI
 
 			using var retried = JsonDocument.Parse(handler.Bodies[1]);
 			Assert.IsFalse(retried.RootElement.TryGetProperty("stream", out _));
+		}
+
+		[TestMethod]
+		public async Task Streaming_Redirect_IsReportedAsFailureWithoutSendingAgain()
+		{
+			// The shared handler does not follow redirects, so that the API key header cannot reach the host of the Location header.
+			var handler = new StubHandler(() =>
+			{
+				var response = new HttpResponseMessage(HttpStatusCode.Found) { Content = new StringContent(string.Empty) };
+				response.Headers.Location = new Uri("https://example.invalid/chat/completions");
+
+				return response;
+			});
+			var client = CreateClient(handler, PlainPreset);
+
+			var error = await Assert.ThrowsExactlyAsync<AiClientException>(
+				async () => await Collect(client.TranslateNamesStreamingAsync(["a.txt"], Language, CancellationToken.None)));
+
+			Assert.AreEqual(AiFailureKind.RequestFailed, error.Kind);
+			Assert.AreEqual(1, handler.Requests);
 		}
 
 		[TestMethod]
@@ -225,6 +247,32 @@ namespace Files.App.UnitTests.AI
 			}
 
 			// A request that keeps the default timeout would wait a minute for the same stream.
+			Assert.IsTrue(started.Elapsed < TimeSpan.FromSeconds(10), $"The idle timeout took {started.ElapsedMilliseconds} ms.");
+			Assert.AreEqual(0, items.Count);
+			Assert.AreEqual(1, handler.Requests);
+		}
+
+		[TestMethod]
+		public async Task Streaming_WholeBodyIdleTimeout_DoesNotRetry()
+		{
+			// A service that answers without a stream sends its headers and then stops, so the read is cancelled.
+			var handler = new StubHandler(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new TailStream([], ConnectionReset, stall: true)) });
+			var client = CreateClient(handler, JsonPreset, streamIdleTimeout: TimeSpan.FromMilliseconds(50));
+			var items = new List<AiStreamItem>();
+			var started = Stopwatch.StartNew();
+
+			try
+			{
+				await foreach (var item in client.TranslateNamesStreamingAsync(["a.txt", "b.txt"], Language, CancellationToken.None))
+					items.Add(item);
+
+				Assert.Fail("A reply that stalls must not complete.");
+			}
+			catch (OperationCanceledException)
+			{
+			}
+
+			// A request that keeps the default timeout would wait a minute for the same reply.
 			Assert.IsTrue(started.Elapsed < TimeSpan.FromSeconds(10), $"The idle timeout took {started.ElapsedMilliseconds} ms.");
 			Assert.AreEqual(0, items.Count);
 			Assert.AreEqual(1, handler.Requests);

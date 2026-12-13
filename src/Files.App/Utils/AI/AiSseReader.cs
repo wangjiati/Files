@@ -18,7 +18,7 @@ namespace Files.App.Utils.AI
 		private const string AnthropicTextFrame = "content_block_delta";
 		private const int MaxLoggedFrameLength = 512;
 
-		private static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromSeconds(60);
+		internal static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromSeconds(60);
 
 		/// <summary>
 		/// Reads the text deltas of a server-sent event stream.

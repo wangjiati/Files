@@ -6,6 +6,7 @@ using Files.App.Utils.AI;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Files.App.UnitTests.AI
 {
@@ -56,5 +57,13 @@ namespace Files.App.UnitTests.AI
 		[TestMethod]
 		public void Get_UnknownId_Throws()
 			=> Assert.ThrowsExactly<KeyNotFoundException>(() => AiServicePresets.Get("unknown-preset"));
+
+		[TestMethod]
+		public void DelimitedPresets_DoNotSupportSummary()
+		{
+			// A delimited reply carries no summary field, so a preset that asked for one would read the wrong text.
+			foreach (var preset in AiServicePresets.All.Where(preset => preset.PromptStyle is AiPromptStyle.Delimited))
+				Assert.IsFalse(preset.SupportsSummary, $"The delimited preset '{preset.Id}' must not summarize.");
+		}
 	}
 }

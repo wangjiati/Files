@@ -485,8 +485,11 @@ namespace Files.App.Utils.AI
 					.Select(entry => SystemIO.Path.GetFileName(entry) ?? string.Empty)
 					.ToArray();
 			}
-			catch (Exception ex) when (ex is SystemIO.IOException or UnauthorizedAccessException or ArgumentException)
+			// A folder that cannot be read is summarized without its children, so that no failure of one folder ends the whole chain.
+			catch (Exception ex)
 			{
+				App.Logger?.LogWarning(ex, "The child names of '{FolderPath}' could not be read.", path);
+
 				return [];
 			}
 		}
