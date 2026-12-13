@@ -6,9 +6,11 @@ Files 是一个现代文件管理器，目标是打造 Windows 上最好用的�
 
 ## 本 Fork
 
-本仓库 fork 自 [files-community/Files](https://github.com/files-community/Files)，已同步上游至 `d8eb92f66`。在保留上游文件管理能力的基础上，本分支主要增加了：
+本仓库 fork 自 [files-community/Files](https://github.com/files-community/Files)，已同步上游至 v4.4（`52948c4b`）。在保留上游文件管理能力的基础上，本分支主要增加了：
 
 - 完整目录便携版：解压即用，自带运行时，数据随目录迁移
+- AI 名称翻译与摘要：详细信息视图新增「翻译名」「AI 识别摘要」两列，结果流式显示；翻译与摘要可分别配置不同 API，并自带腾讯混元示例密钥
+- 思维导图视图：把目录层级画成可展开、可折叠的导图
 - 全局、按列、按目录的时间格式
 - 详细信息视图列头筛选、正则匹配与可复制的视图地址
 - 只读 SQL 查询工作台与 12 列 CSV / Excel 导出
