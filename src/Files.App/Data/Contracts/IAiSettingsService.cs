@@ -11,6 +11,11 @@ namespace Files.App.Data.Contracts
 		string TranslationPresetId { get; set; }
 
 		/// <summary>
+		/// Gets or sets a value that indicates whether the name translation uses the built-in service of its preset.
+		/// </summary>
+		bool TranslationUsesBuiltInService { get; set; }
+
+		/// <summary>
 		/// Gets or sets a value that indicates whether the name translation uses the summary service.
 		/// </summary>
 		bool TranslationUsesSummaryService { get; set; }
@@ -29,6 +34,11 @@ namespace Files.App.Data.Contracts
 		/// Gets or sets the identifier of the preset of the summary service.
 		/// </summary>
 		string SummaryPresetId { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value that indicates whether the summary uses the built-in service of its preset.
+		/// </summary>
+		bool SummaryUsesBuiltInService { get; set; }
 
 		/// <summary>
 		/// Gets or sets a value that indicates whether the summary service uses the name translation service.

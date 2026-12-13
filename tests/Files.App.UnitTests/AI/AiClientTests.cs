@@ -369,6 +369,8 @@ namespace Files.App.UnitTests.AI
 
 			public string TranslationPresetId { get; set; } = "openai-chat";
 
+			public bool TranslationUsesBuiltInService { get; set; } = true;
+
 			public bool TranslationUsesSummaryService { get; set; }
 
 			public string TranslationEndpointUrl { get; set; } = "https://api.openai.com/v1";
@@ -376,6 +378,8 @@ namespace Files.App.UnitTests.AI
 			public string TranslationModelName { get; set; } = "gpt-4o-mini";
 
 			public string SummaryPresetId { get; set; } = "openai-chat";
+
+			public bool SummaryUsesBuiltInService { get; set; } = true;
 
 			public bool SummaryUsesTranslationService { get; set; }
 

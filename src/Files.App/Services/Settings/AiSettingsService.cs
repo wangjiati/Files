@@ -19,6 +19,13 @@ namespace Files.App.Services.Settings
 		}
 
 		/// <inheritdoc/>
+		public bool TranslationUsesBuiltInService
+		{
+			get => Get(true);
+			set => Set(value);
+		}
+
+		/// <inheritdoc/>
 		public bool TranslationUsesSummaryService
 		{
 			get => Get(false);
@@ -43,6 +50,13 @@ namespace Files.App.Services.Settings
 		public string SummaryPresetId
 		{
 			get => Get("tencent-hy4-flash") ?? "tencent-hy4-flash";
+			set => Set(value);
+		}
+
+		/// <inheritdoc/>
+		public bool SummaryUsesBuiltInService
+		{
+			get => Get(true);
 			set => Set(value);
 		}
 

@@ -41,6 +41,12 @@ namespace Files.App.Data.Contracts
 	internal interface IAiServiceResolver
 	{
 		/// <summary>
+		/// Gets the preset of the given service slot, without reading its key.
+		/// </summary>
+		/// <param name="slot">The service slot to read.</param>
+		AiServicePreset GetPreset(AiServiceSlot slot);
+
+		/// <summary>
 		/// Resolves the settings of the given service slot.
 		/// </summary>
 		/// <param name="slot">The service slot to resolve.</param>

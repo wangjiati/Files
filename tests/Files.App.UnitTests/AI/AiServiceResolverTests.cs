@@ -17,13 +17,15 @@ namespace Files.App.UnitTests.AI
 		[TestMethod]
 		public void Resolve_Translation_DefaultsToBuiltInTencentHyMt()
 		{
-			var config = CreateResolver(new FakeSettings(), new FakeKeyStore()).Resolve(AiServiceSlot.Translation);
+			var resolver = CreateResolver(new FakeSettings(), new FakeKeyStore());
+			var config = resolver.Resolve(AiServiceSlot.Translation);
 
 			Assert.AreEqual("tencent-hy-mt", config.Preset.Id);
 			Assert.AreEqual(AiBuiltInServices.EndpointUrl, config.EndpointUrl);
 			Assert.AreEqual(AiBuiltInServices.TranslationModel, config.ModelName);
 			Assert.AreEqual(AiBuiltInServices.TranslationApiKey, config.ApiKey);
 			Assert.IsTrue(config.IsBuiltIn);
+			Assert.AreEqual("tencent-hy-mt", resolver.GetPreset(AiServiceSlot.Translation).Id);
 		}
 
 		[TestMethod]
@@ -42,30 +44,91 @@ namespace Files.App.UnitTests.AI
 		public void Resolve_UserEndpointOrModel_DropsBuiltInKey()
 		{
 			var ownEndpoint = CreateResolver(
-				new FakeSettings { TranslationEndpointUrl = "https://api.example.com/v1" },
+				new FakeSettings
+				{
+					TranslationUsesBuiltInService = false,
+					TranslationEndpointUrl = "https://api.example.com/v1",
+					TranslationModelName = "own-model",
+				},
 				new FakeKeyStore()).Resolve(AiServiceSlot.Translation);
 
 			Assert.AreEqual("https://api.example.com/v1", ownEndpoint.EndpointUrl);
+			Assert.AreEqual("own-model", ownEndpoint.ModelName);
 			Assert.AreEqual(string.Empty, ownEndpoint.ApiKey);
 			Assert.IsFalse(ownEndpoint.IsBuiltIn);
 
+			// Without the built-in service, a value the user left empty does not fall back to the preset.
 			var ownModel = CreateResolver(
-				new FakeSettings { TranslationModelName = "own-model" },
+				new FakeSettings { TranslationUsesBuiltInService = false, TranslationModelName = "own-model" },
 				new FakeKeyStore()).Resolve(AiServiceSlot.Translation);
 
+			Assert.AreEqual(string.Empty, ownModel.EndpointUrl);
 			Assert.AreEqual("own-model", ownModel.ModelName);
 			Assert.AreEqual(string.Empty, ownModel.ApiKey);
 			Assert.IsFalse(ownModel.IsBuiltIn);
 		}
 
 		[TestMethod]
-		public void Resolve_UserKey_OverridesBuiltInKey()
+		public void Resolve_BuiltInMode_IgnoresStoredUserKey()
 		{
-			var config = CreateResolver(new FakeSettings(), new FakeKeyStore("user-key")).Resolve(AiServiceSlot.Translation);
+			var settings = new FakeSettings
+			{
+				TranslationEndpointUrl = "https://api.example.com/v1",
+				TranslationModelName = "own-model",
+			};
+
+			var config = CreateResolver(settings, new FakeKeyStore("user-key")).Resolve(AiServiceSlot.Translation);
+
+			// A stored key and entered values must never reach the built-in endpoint.
+			Assert.AreEqual(AiBuiltInServices.EndpointUrl, config.EndpointUrl);
+			Assert.AreEqual(AiBuiltInServices.TranslationModel, config.ModelName);
+			Assert.AreEqual(AiBuiltInServices.TranslationApiKey, config.ApiKey);
+			Assert.IsTrue(config.IsBuiltIn);
+			Assert.IsFalse(config.IsExpired);
+		}
+
+		[TestMethod]
+		public void Resolve_CustomMode_UsesUserKey()
+		{
+			var settings = new FakeSettings
+			{
+				TranslationUsesBuiltInService = false,
+				TranslationEndpointUrl = "https://api.example.com/v1",
+				TranslationModelName = "own-model",
+			};
+
+			var config = CreateResolver(settings, new FakeKeyStore("user-key")).Resolve(AiServiceSlot.Translation);
 
 			Assert.AreEqual("user-key", config.ApiKey);
 			Assert.IsFalse(config.IsBuiltIn);
 			Assert.IsFalse(config.IsExpired);
+		}
+
+		[TestMethod]
+		public void Resolve_CustomMode_MissingEndpointOrModel_IsUnavailable()
+		{
+			var onlyEndpoint = new FakeSettings
+			{
+				TranslationUsesBuiltInService = false,
+				TranslationEndpointUrl = "https://api.example.com/v1",
+			};
+
+			var onlyModel = new FakeSettings
+			{
+				TranslationUsesBuiltInService = false,
+				TranslationModelName = "own-model",
+			};
+
+			var both = new FakeSettings
+			{
+				TranslationUsesBuiltInService = false,
+				TranslationEndpointUrl = "https://api.example.com/v1",
+				TranslationModelName = "own-model",
+			};
+
+			Assert.IsFalse(CreateResolver(onlyEndpoint, new FakeKeyStore()).IsAvailable(AiServiceSlot.Translation));
+			Assert.IsFalse(CreateResolver(onlyModel, new FakeKeyStore()).IsAvailable(AiServiceSlot.Translation));
+			Assert.IsTrue(CreateResolver(both, new FakeKeyStore()).IsAvailable(AiServiceSlot.Translation));
 		}
 
 		[TestMethod]
@@ -92,20 +155,71 @@ namespace Files.App.UnitTests.AI
 
 			Assert.AreEqual("tencent-hy4-flash", both.Resolve(AiServiceSlot.Translation).Preset.Id);
 			Assert.AreEqual("tencent-hy-mt", both.Resolve(AiServiceSlot.Summary).Preset.Id);
+
+			// The delegated slot sends its own key, not the key of the slot that asked.
+			var keyStore = new FakeKeyStore("translation-key");
+			keyStore.SetApiKey(AiServiceSlot.Summary, "summary-key");
+
+			var delegated = CreateResolver(
+				new FakeSettings
+				{
+					TranslationUsesSummaryService = true,
+					SummaryUsesBuiltInService = false,
+					SummaryEndpointUrl = "https://api.example.com/v1",
+					SummaryModelName = "own-model",
+				},
+				keyStore).Resolve(AiServiceSlot.Translation);
+
+			Assert.AreEqual("https://api.example.com/v1", delegated.EndpointUrl);
+			Assert.AreEqual("summary-key", delegated.ApiKey);
 		}
 
 		[TestMethod]
 		public void Resolve_BuiltInAfterExpiry_IsExpired()
 		{
-			var resolver = new AiServiceResolver(
-				new FakeSettings(),
-				new FakeKeyStore(),
-				new FixedTimeProvider(new DateTimeOffset(2027, 12, 14, 0, 0, 0, TimeSpan.Zero)));
-
-			var config = resolver.Resolve(AiServiceSlot.Translation);
+			var afterExpiry = new FixedTimeProvider(new DateTimeOffset(2027, 12, 14, 0, 0, 0, TimeSpan.Zero));
+			var config = new AiServiceResolver(new FakeSettings(), new FakeKeyStore(), afterExpiry).Resolve(AiServiceSlot.Translation);
 
 			Assert.IsTrue(config.IsBuiltIn);
 			Assert.IsTrue(config.IsExpired);
+
+			// A service the user configured is not affected by the expiry of the built-in key.
+			var custom = new AiServiceResolver(
+				new FakeSettings
+				{
+					TranslationUsesBuiltInService = false,
+					TranslationEndpointUrl = "https://api.example.com/v1",
+					TranslationModelName = "own-model",
+				},
+				new FakeKeyStore(),
+				afterExpiry).Resolve(AiServiceSlot.Translation);
+
+			Assert.IsFalse(custom.IsBuiltIn);
+			Assert.IsFalse(custom.IsExpired);
+		}
+
+		[TestMethod]
+		public void Resolve_UnknownPreset_IsUnavailable()
+		{
+			// A settings file from a newer version or an edited one can hold a preset this build does not know.
+			var resolver = CreateResolver(
+				new FakeSettings
+				{
+					TranslationPresetId = "unknown-preset",
+					TranslationEndpointUrl = "https://api.example.com/v1",
+					TranslationModelName = "own-model",
+				},
+				new FakeKeyStore("user-key"));
+			var config = resolver.Resolve(AiServiceSlot.Translation);
+
+			Assert.IsFalse(resolver.IsAvailable(AiServiceSlot.Translation));
+			Assert.AreEqual(string.Empty, config.EndpointUrl);
+			Assert.AreEqual(string.Empty, config.ModelName);
+			Assert.AreEqual(string.Empty, config.ApiKey);
+			Assert.IsFalse(config.IsBuiltIn);
+			Assert.IsFalse(config.IsExpired);
+			Assert.IsFalse(config.Preset.SupportsSummary);
+			Assert.IsFalse(resolver.GetPreset(AiServiceSlot.Translation).SupportsSummary);
 		}
 
 		[TestMethod]
@@ -128,6 +242,8 @@ namespace Files.App.UnitTests.AI
 
 			public string TranslationPresetId { get => Get("tencent-hy-mt"); set => Set(value); }
 
+			public bool TranslationUsesBuiltInService { get => Get(true); set => Set(value); }
+
 			public bool TranslationUsesSummaryService { get => Get(false); set => Set(value); }
 
 			public string TranslationEndpointUrl { get => Get(string.Empty); set => Set(value); }
@@ -135,6 +251,8 @@ namespace Files.App.UnitTests.AI
 			public string TranslationModelName { get => Get(string.Empty); set => Set(value); }
 
 			public string SummaryPresetId { get => Get("tencent-hy4-flash"); set => Set(value); }
+
+			public bool SummaryUsesBuiltInService { get => Get(true); set => Set(value); }
 
 			public bool SummaryUsesTranslationService { get => Get(false); set => Set(value); }
 

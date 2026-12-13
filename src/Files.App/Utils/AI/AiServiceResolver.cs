@@ -1,6 +1,8 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using System.Diagnostics.CodeAnalysis;
+
 namespace Files.App.Utils.AI
 {
 	/// <summary>
@@ -25,51 +27,66 @@ namespace Files.App.Utils.AI
 		}
 
 		/// <inheritdoc/>
+		public AiServicePreset GetPreset(AiServiceSlot slot)
+			=> TryGetPreset(GetOwnSlot(slot), out var preset) ? preset : AiServicePresets.Unknown;
+
+		/// <inheritdoc/>
 		public AiServiceConfig Resolve(AiServiceSlot slot)
 		{
-			var (ownSlot, preset, endpointUrl, modelName) = ResolveValues(slot);
-			string apiKey = _keyStore.GetApiKey(ownSlot);
-			bool isBuiltIn = false;
+			AiServiceSlot ownSlot = GetOwnSlot(slot);
 
-			// A built-in key must never reach an endpoint or a model the user chose.
-			if (string.IsNullOrEmpty(apiKey)
-				&& endpointUrl == preset.DefaultEndpointUrl
-				&& modelName == preset.DefaultModel)
+			// A settings file from a newer version or an edited one can hold a preset this build does not know, which leaves the slot unusable.
+			if (!TryGetPreset(ownSlot, out var preset))
+				return new AiServiceConfig(AiServicePresets.Unknown, string.Empty, string.Empty, string.Empty, false, false);
+
+			if (UsesBuiltInService(ownSlot, preset))
 			{
-				apiKey = preset.BuiltInApiKey ?? string.Empty;
-				isBuiltIn = apiKey.Length > 0;
+				// The stored key and the entered values are ignored, so that they cannot reach the built-in endpoint.
+				return new AiServiceConfig(
+					preset,
+					preset.DefaultEndpointUrl ?? string.Empty,
+					preset.DefaultModel ?? string.Empty,
+					preset.BuiltInApiKey ?? string.Empty,
+					IsBuiltIn: true,
+					IsExpired: preset.BuiltInExpiresOn < DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime));
 			}
 
-			bool isExpired = isBuiltIn
-				&& preset.BuiltInExpiresOn < DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
-
-			return new AiServiceConfig(preset, endpointUrl, modelName, apiKey, isBuiltIn, isExpired);
+			// A service the user configured is never replaced by the defaults of the preset.
+			return new AiServiceConfig(
+				preset,
+				GetEndpointUrl(ownSlot),
+				GetModelName(ownSlot),
+				_keyStore.GetApiKey(ownSlot),
+				IsBuiltIn: false,
+				IsExpired: false);
 		}
 
 		/// <inheritdoc/>
 		public bool IsAvailable(AiServiceSlot slot)
 		{
+			AiServiceSlot ownSlot = GetOwnSlot(slot);
+
+			if (!TryGetPreset(ownSlot, out var preset))
+				return false;
+
 			// The key is not read, so that checking a slot does not reach into the credential vault.
-			var (_, _, endpointUrl, modelName) = ResolveValues(slot);
+			if (UsesBuiltInService(ownSlot, preset))
+				return true;
 
-			return !string.IsNullOrWhiteSpace(endpointUrl) && !string.IsNullOrWhiteSpace(modelName);
+			return !string.IsNullOrWhiteSpace(GetEndpointUrl(ownSlot)) && !string.IsNullOrWhiteSpace(GetModelName(ownSlot));
 		}
 
-		private (AiServiceSlot Slot, AiServicePreset Preset, string EndpointUrl, string ModelName) ResolveValues(AiServiceSlot slot)
-		{
-			// A slot that shares the other service is resolved from the other slot's own values, so that two slots pointing at each other still resolve.
-			AiServiceSlot ownSlot = UsesOtherService(slot) ? OtherSlot(slot) : slot;
-			var preset = AiServicePresets.Get(GetPresetId(ownSlot));
+		private bool TryGetPreset(AiServiceSlot slot, [NotNullWhen(true)] out AiServicePreset? preset)
+			=> AiServicePresets.TryGet(GetPresetId(slot), out preset);
 
-			return (
-				ownSlot,
-				preset,
-				GetUserValue(GetEndpointUrl(ownSlot), preset.DefaultEndpointUrl),
-				GetUserValue(GetModelName(ownSlot), preset.DefaultModel));
-		}
+		private static bool HasBuiltInService(AiServicePreset preset)
+			=> !string.IsNullOrEmpty(preset.DefaultEndpointUrl)
+				&& !string.IsNullOrEmpty(preset.DefaultModel)
+				&& !string.IsNullOrEmpty(preset.BuiltInApiKey);
 
-		private static string GetUserValue(string userValue, string? presetValue)
-			=> string.IsNullOrWhiteSpace(userValue) ? presetValue ?? string.Empty : userValue;
+		// A slot that shares the other service is resolved from the other slot's own values, so that two slots pointing at each other still resolve.
+		private AiServiceSlot GetOwnSlot(AiServiceSlot slot)
+			=> UsesOtherService(slot) ? OtherSlot(slot) : slot;
 
 		private static AiServiceSlot OtherSlot(AiServiceSlot slot)
 			=> slot is AiServiceSlot.Translation ? AiServiceSlot.Summary : AiServiceSlot.Translation;
@@ -78,6 +95,15 @@ namespace Files.App.Utils.AI
 			=> slot is AiServiceSlot.Translation
 				? _settings.TranslationUsesSummaryService
 				: _settings.SummaryUsesTranslationService;
+
+		private bool UsesBuiltInService(AiServiceSlot slot, AiServicePreset preset)
+		{
+			bool isTurnedOn = slot is AiServiceSlot.Translation
+				? _settings.TranslationUsesBuiltInService
+				: _settings.SummaryUsesBuiltInService;
+
+			return isTurnedOn && HasBuiltInService(preset);
+		}
 
 		private string GetPresetId(AiServiceSlot slot)
 			=> slot is AiServiceSlot.Translation

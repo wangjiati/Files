@@ -1,6 +1,8 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using System.Diagnostics.CodeAnalysis;
+
 namespace Files.App.Utils.AI
 {
 	/// <summary>
@@ -145,6 +147,32 @@ namespace Files.App.Utils.AI
 		/// Gets every preset.
 		/// </summary>
 		public static IReadOnlyList<AiServicePreset> All { get; } = PresetsById.Values.ToArray();
+
+		/// <summary>
+		/// Gets the preset a slot falls back to while its settings name a preset this build does not know.
+		/// </summary>
+		public static AiServicePreset Unknown { get; } = new(
+			Id: string.Empty,
+			ApiType: AiApiType.OpenAiCompatible,
+			PromptStyle: AiPromptStyle.JsonObjects,
+			LanguageStyle: AiLanguageStyle.EnglishName,
+			SupportsSummary: false,
+			SupportsStreaming: false,
+			MaxBatchSize: 0,
+			MaxFolderChildren: 0,
+			DefaultEndpointUrl: null,
+			DefaultModel: null,
+			BuiltInApiKey: null,
+			BuiltInExpiresOn: null,
+			Tuning: new AiRequestTuning());
+
+		/// <summary>
+		/// Gets the preset with the given identifier, if it exists.
+		/// </summary>
+		/// <param name="id">The identifier of the preset.</param>
+		/// <param name="preset">The preset, or null when no preset has the given identifier.</param>
+		public static bool TryGet(string id, [NotNullWhen(true)] out AiServicePreset? preset)
+			=> PresetsById.TryGetValue(id, out preset);
 
 		/// <summary>
 		/// Gets the preset with the given identifier.

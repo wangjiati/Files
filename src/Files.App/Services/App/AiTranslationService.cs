@@ -32,15 +32,7 @@ namespace Files.App.Services
 
 		/// <inheritdoc/>
 		public bool CanSummarize
-		{
-			get
-			{
-				if (!_resolver.IsAvailable(AiServiceSlot.Summary))
-					return false;
-
-				return _resolver.Resolve(AiServiceSlot.Summary).Preset.SupportsSummary;
-			}
-		}
+			=> _resolver.IsAvailable(AiServiceSlot.Summary) && _resolver.GetPreset(AiServiceSlot.Summary).SupportsSummary;
 
 		/// <inheritdoc/>
 		public bool IsRunning(IShellPage page)
