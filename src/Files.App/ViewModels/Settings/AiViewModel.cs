@@ -107,7 +107,10 @@ namespace Files.App.ViewModels.Settings
 		public sealed class AiServiceSlotViewModel : ObservableObject
 		{
 			private static readonly AiPresetItem OtherServiceItem = new(null, Strings.SettingsAiUseOtherService.GetLocalizedResource());
-			private static readonly IReadOnlyList<AiPresetItem> AllPresets =
+
+			// The items source of the preset list rejects the read-only list a collection expression builds for
+			// IReadOnlyList<T> with E_INVALIDARG, so the presets use the collection of the other settings lists.
+			private static readonly ObservableCollection<AiPresetItem> AllPresets =
 			[
 				.. AiServicePresets.All.Select(preset => new AiPresetItem(preset.Id, GetPresetName(preset.Id))),
 				OtherServiceItem,
@@ -141,7 +144,7 @@ namespace Files.App.ViewModels.Settings
 			/// <summary>
 			/// Gets the presets the slot can be set to, ending with the entry that shares the other service.
 			/// </summary>
-			public IReadOnlyList<AiPresetItem> Presets => AllPresets;
+			public ObservableCollection<AiPresetItem> Presets => AllPresets;
 
 			/// <summary>
 			/// Gets or sets the selected entry of the preset list.
