@@ -122,6 +122,9 @@ namespace Files.App.ViewModels.Settings
 			private AiServicePreset? preset;
 			private bool usesOtherService;
 
+			// The built-in state the key display was last refreshed with, which the toggle setter cannot change ahead of time.
+			private bool lastBuiltInMode;
+
 			private AiPresetItem? selectedPreset;
 			private bool usesBuiltInService;
 			private bool isBuiltInToggleEnabled;
@@ -297,9 +300,10 @@ namespace Files.App.ViewModels.Settings
 				bool refreshKey = full
 					|| !ReferenceEquals(currentPreset, preset)
 					|| usesOther != usesOtherService
-					|| builtIn != usesBuiltInService;
+					|| builtIn != lastBuiltInMode;
 
 				preset = currentPreset;
+				lastBuiltInMode = builtIn;
 				UsesOtherService = usesOther;
 
 				SetProperty(ref selectedPreset, ResolveSelectedPreset(), nameof(SelectedPreset));
@@ -316,7 +320,7 @@ namespace Files.App.ViewModels.Settings
 			private void RefreshKeyState()
 			{
 				// The key of the user is never shown while the built-in service is used.
-				string key = usesBuiltInService ? preset?.BuiltInApiKey ?? string.Empty : ApiKeyStore.GetApiKey(slot);
+				string key = lastBuiltInMode ? preset?.BuiltInApiKey ?? string.Empty : ApiKeyStore.GetApiKey(slot);
 
 				DisplayedApiKey = key;
 				ShowKeyNotPersistedNotice = areValuesEditable && !string.IsNullOrEmpty(key) && !ApiKeyStore.IsPersisted(slot);
