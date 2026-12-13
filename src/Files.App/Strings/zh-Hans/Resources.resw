@@ -6078,11 +6078,14 @@
   <data name="SettingsAiUseOtherService" xml:space="preserve">
     <value>使用另一个服务</value>
   </data>
-  <data name="SettingsAiUseBuiltInService" xml:space="preserve">
-    <value>使用内置示例服务</value>
+  <data name="SettingsAiUseBuiltInKey" xml:space="preserve">
+    <value>使用内置示例密钥</value>
+  </data>
+  <data name="SettingsAiUseBuiltInKeyDescription" xml:space="preserve">
+    <value>关闭后可填写自己的密钥，接口地址与模型会预填所选预设的值。</value>
   </data>
   <data name="SettingsAiBuiltInNotice" xml:space="preserve">
-    <value>内置服务使用腾讯的免费体验包，软件作者并未充值，因此不保证可用。免费体验包到期时间：2027-12-13。</value>
+    <value>内置示例密钥使用腾讯的免费体验包，软件作者并未充值，因此不保证可用。免费体验包到期时间：2027-12-13。</value>
   </data>
   <data name="SettingsAiBuiltInDocs" xml:space="preserve">
     <value>腾讯文档</value>

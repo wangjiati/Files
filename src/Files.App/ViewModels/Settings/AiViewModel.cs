@@ -166,6 +166,7 @@ namespace Files.App.ViewModels.Settings
 
 					WriteUsesOtherService(false);
 					WritePresetId(value.Id);
+					FillPresetScheme();
 				}
 			}
 
@@ -179,20 +180,26 @@ namespace Files.App.ViewModels.Settings
 			}
 
 			/// <summary>
-			/// Gets or sets a value that indicates whether the built-in service of the preset is used.
+			/// Gets or sets a value that indicates whether the built-in key of the preset is used.
 			/// </summary>
-			public bool UsesBuiltInService
+			public bool UsesBuiltInKey
 			{
 				get => usesBuiltInService;
 				set
 				{
-					if (SetProperty(ref usesBuiltInService, value))
-						WriteUsesBuiltInService(value);
+					if (!SetProperty(ref usesBuiltInService, value))
+						return;
+
+					WriteUsesBuiltInService(value);
+
+					// Turning the built-in key off leaves only the key to enter, so the scheme of the preset is kept.
+					if (!value)
+						FillPresetScheme();
 				}
 			}
 
 			/// <summary>
-			/// Gets a value that indicates whether the preset has a built-in service that can be turned on.
+			/// Gets a value that indicates whether the preset has a built-in key that can be turned on.
 			/// </summary>
 			public bool IsBuiltInToggleEnabled
 			{
@@ -323,7 +330,7 @@ namespace Files.App.ViewModels.Settings
 				UsesOtherService = usesOther;
 
 				SetProperty(ref selectedPreset, ResolveSelectedPreset(), nameof(SelectedPreset));
-				SetProperty(ref usesBuiltInService, builtIn, nameof(UsesBuiltInService));
+				SetProperty(ref usesBuiltInService, builtIn, nameof(UsesBuiltInKey));
 				SetProperty(ref isBuiltInToggleEnabled, hasBuiltInService && !usesOther, nameof(IsBuiltInToggleEnabled));
 				SetProperty(ref areValuesEditable, !builtIn && !usesOther, nameof(AreValuesEditable));
 				SetProperty(ref endpointUrl, builtIn ? currentPreset?.DefaultEndpointUrl ?? string.Empty : ReadEndpointUrl(), nameof(EndpointUrl));
@@ -431,6 +438,20 @@ namespace Files.App.ViewModels.Settings
 					AiSettingsService.TranslationModelName = value;
 				else
 					AiSettingsService.SummaryModelName = value;
+			}
+
+			// A preset that ships an endpoint and a model leaves them in the fields of a slot that has none,
+			// so that a slot using its own key only needs the key.
+			private void FillPresetScheme()
+			{
+				if (usesOtherService || GetOwnPreset() is not { DefaultEndpointUrl: { Length: > 0 } endpoint, DefaultModel: { Length: > 0 } model })
+					return;
+
+				if (string.IsNullOrEmpty(ReadEndpointUrl()))
+					WriteEndpointUrl(endpoint);
+
+				if (string.IsNullOrEmpty(ReadModelName()))
+					WriteModelName(model);
 			}
 
 			private async void DoTestConnectionAsync()

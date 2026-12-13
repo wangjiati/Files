@@ -6245,11 +6245,14 @@
   <data name="SettingsAiUseOtherService" xml:space="preserve">
     <value>Use the other service</value>
   </data>
-  <data name="SettingsAiUseBuiltInService" xml:space="preserve">
-    <value>Use the built-in example service</value>
+  <data name="SettingsAiUseBuiltInKey" xml:space="preserve">
+    <value>Use the built-in example key</value>
+  </data>
+  <data name="SettingsAiUseBuiltInKeyDescription" xml:space="preserve">
+    <value>Turn it off to enter your own key. The endpoint and the model are then pre-filled with the values of the selected preset.</value>
   </data>
   <data name="SettingsAiBuiltInNotice" xml:space="preserve">
-    <value>The built-in services use Tencent's free trial package. The app author has not paid for it, so availability is not guaranteed. The free trial expires on 2027-12-13.</value>
+    <value>The built-in example keys use Tencent's free trial package. The app author has not paid for it, so availability is not guaranteed. The free trial expires on 2027-12-13.</value>
   </data>
   <data name="SettingsAiBuiltInDocs" xml:space="preserve">
     <value>Tencent documentation</value>

@@ -74,12 +74,14 @@
 			TextWrapping="WrapWholeWords"
 			Visibility="{x:Bind ViewModel.Translation.UsesOtherService, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
 
-		<!--  Built-in service  -->
-		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiUseBuiltInService}">
+		<!--  Built-in key  -->
+		<wctcontrols:SettingsCard
+			Description="{helpers:ResourceString Name=SettingsAiUseBuiltInKeyDescription}"
+			Header="{helpers:ResourceString Name=SettingsAiUseBuiltInKey}">
 			<ToggleSwitch
-				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiUseBuiltInService}"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiUseBuiltInKey}"
 				IsEnabled="{x:Bind ViewModel.Translation.IsBuiltInToggleEnabled, Mode=OneWay}"
-				IsOn="{x:Bind ViewModel.Translation.UsesBuiltInService, Mode=TwoWay}" />
+				IsOn="{x:Bind ViewModel.Translation.UsesBuiltInKey, Mode=TwoWay}" />
 		</wctcontrols:SettingsCard>
 
 		<!--  Endpoint URL  -->
@@ -188,12 +190,14 @@
 			TextWrapping="WrapWholeWords"
 			Visibility="{x:Bind ViewModel.Summary.UsesOtherService, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
 
-		<!--  Built-in service  -->
-		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiUseBuiltInService}">
+		<!--  Built-in key  -->
+		<wctcontrols:SettingsCard
+			Description="{helpers:ResourceString Name=SettingsAiUseBuiltInKeyDescription}"
+			Header="{helpers:ResourceString Name=SettingsAiUseBuiltInKey}">
 			<ToggleSwitch
-				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiUseBuiltInService}"
+				AutomationProperties.Name="{helpers:ResourceString Name=SettingsAiUseBuiltInKey}"
 				IsEnabled="{x:Bind ViewModel.Summary.IsBuiltInToggleEnabled, Mode=OneWay}"
-				IsOn="{x:Bind ViewModel.Summary.UsesBuiltInService, Mode=TwoWay}" />
+				IsOn="{x:Bind ViewModel.Summary.UsesBuiltInKey, Mode=TwoWay}" />
 		</wctcontrols:SettingsCard>
 
 		<!--  Endpoint URL  -->
