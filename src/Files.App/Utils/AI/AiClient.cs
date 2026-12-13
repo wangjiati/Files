@@ -97,11 +97,13 @@ namespace Files.App.Utils.AI
 
 		private readonly AiServiceConfig _config;
 		private readonly HttpClient _httpClient;
+		private readonly TimeSpan? _streamIdleTimeout;
 
-		public AiClient(AiServiceConfig config, HttpClient httpClient)
+		public AiClient(AiServiceConfig config, HttpClient httpClient, TimeSpan? streamIdleTimeout = null)
 		{
 			_config = config;
 			_httpClient = httpClient;
+			_streamIdleTimeout = streamIdleTimeout;
 		}
 
 		/// <inheritdoc/>
@@ -420,8 +422,8 @@ namespace Files.App.Utils.AI
 			AiRequestTuning tuning = _config.Preset.Tuning;
 			bool withTuning = tuning.DisableThinking || !string.IsNullOrEmpty(tuning.ReasoningEffort);
 
-			// A service that cannot stream is asked for the whole reply, and one that rejects the field is asked again without it.
-			bool? stream = _config.Preset.SupportsStreaming;
+			// A service that cannot stream is asked for the whole reply without the field, and one that rejects the field is asked again without it.
+			bool? stream = _config.Preset.SupportsStreaming ? true : null;
 
 			// Only a retry counts as an attempt, so that sending the request again without its tuning does not use up the retry.
 			int attempt = 1;
@@ -470,9 +472,10 @@ namespace Files.App.Utils.AI
 						string errorBody = await ReadErrorBodyAsync(response, cancellationToken);
 						HttpStatusCode statusCode = response.StatusCode;
 
-						// A service that rejects the fields it does not know still works without them.
+						// A service that rejects the fields it does not know still works without them. A rate limit and a failure
+						// of the key or the address say nothing about the field, so they keep their own handling.
 						bool dropsTuning = withTuning && statusCode is HttpStatusCode.BadRequest;
-						bool dropsStream = stream is true && (int)statusCode is >= 400 and < 500;
+						bool dropsStream = stream is true && statusCode is (HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity);
 
 						if (dropsTuning || dropsStream)
 						{
@@ -562,7 +565,7 @@ namespace Files.App.Utils.AI
 					: AiIncrementalReplyParser.CreateJsonObjects(text, expectedCount);
 				using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
 
-				await foreach (var delta in AiSseReader.ReadTextDeltasAsync(stream, apiType, cancellationToken))
+				await foreach (var delta in AiSseReader.ReadTextDeltasAsync(stream, apiType, cancellationToken, _streamIdleTimeout))
 					foreach (var item in parser.Feed(delta))
 						yield return item;
 

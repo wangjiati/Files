@@ -6,6 +6,7 @@ using Files.App.Utils.AI;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -167,7 +168,66 @@ namespace Files.App.UnitTests.AI
 			Assert.AreEqual(1, handler.Requests);
 
 			using var body = JsonDocument.Parse(handler.Bodies[0]);
-			Assert.IsFalse(body.RootElement.GetProperty("stream").GetBoolean());
+			Assert.IsFalse(body.RootElement.TryGetProperty("stream", out _));
+		}
+
+		[TestMethod]
+		public async Task Streaming_RateLimitedBeforeFirstItem_KeepsStreamAndRetriesWithBackoff()
+		{
+			var handler = new StubHandler(
+				() => new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("{}") },
+				() => EventStream(Frame("文档<SEP>设计书"), "data: [DONE]"));
+			var client = CreateClient(handler, DelimitedPreset);
+			var started = Stopwatch.StartNew();
+
+			var items = await Collect(client.TranslateNamesStreamingAsync(["a.txt", "b.txt"], Language, CancellationToken.None));
+
+			// A rate limit says nothing about the stream field, so the request waits and asks again with it.
+			Assert.IsTrue(started.Elapsed >= TimeSpan.FromMilliseconds(400), $"The retry waited {started.ElapsedMilliseconds} ms.");
+			CollectionAssert.AreEqual(new[] { "文档", "设计书" }, Texts(items));
+			Assert.AreEqual(2, handler.Requests);
+
+			using var retried = JsonDocument.Parse(handler.Bodies[1]);
+			Assert.IsTrue(retried.RootElement.GetProperty("stream").GetBoolean());
+		}
+
+		[TestMethod]
+		public async Task Streaming_UnauthorizedBeforeFirstItem_SendsOneRequest()
+		{
+			var handler = new StubHandler(() => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}") });
+			var client = CreateClient(handler, DelimitedPreset);
+
+			var error = await Assert.ThrowsExactlyAsync<AiClientException>(
+				async () => await Collect(client.TranslateNamesStreamingAsync(["a.txt"], Language, CancellationToken.None)));
+
+			Assert.AreEqual(AiFailureKind.Unauthorized, error.Kind);
+			Assert.AreEqual(1, handler.Requests);
+		}
+
+		[TestMethod]
+		public async Task Streaming_IdleTimeoutBeforeFirstItem_DoesNotRetry()
+		{
+			// The stream stalls before its first frame, so the reader cancels the read.
+			var handler = new StubHandler(() => EventStream(new TailStream([], ConnectionReset, stall: true)));
+			var client = CreateClient(handler, DelimitedPreset, streamIdleTimeout: TimeSpan.FromMilliseconds(50));
+			var items = new List<AiStreamItem>();
+			var started = Stopwatch.StartNew();
+
+			try
+			{
+				await foreach (var item in client.TranslateNamesStreamingAsync(["a.txt", "b.txt"], Language, CancellationToken.None))
+					items.Add(item);
+
+				Assert.Fail("A stream that stalls must not complete.");
+			}
+			catch (OperationCanceledException)
+			{
+			}
+
+			// A request that keeps the default timeout would wait a minute for the same stream.
+			Assert.IsTrue(started.Elapsed < TimeSpan.FromSeconds(10), $"The idle timeout took {started.ElapsedMilliseconds} ms.");
+			Assert.AreEqual(0, items.Count);
+			Assert.AreEqual(1, handler.Requests);
 		}
 
 		[TestMethod]
@@ -266,10 +326,12 @@ namespace Files.App.UnitTests.AI
 			AiServicePreset preset,
 			string endpointUrl = "https://api.example.com/v1",
 			string modelName = "model",
-			string apiKey = "k")
+			string apiKey = "k",
+			TimeSpan? streamIdleTimeout = null)
 			=> new(
 				new AiServiceConfig(preset, endpointUrl, modelName, apiKey, IsBuiltIn: false, IsExpired: false),
-				new HttpClient(handler));
+				new HttpClient(handler),
+				streamIdleTimeout);
 
 		private static async Task<List<AiStreamItem>> Collect(IAsyncEnumerable<AiStreamItem> items)
 		{
@@ -339,12 +401,14 @@ namespace Files.App.UnitTests.AI
 		{
 			private readonly byte[] _head;
 			private readonly Exception _failure;
+			private readonly bool _stall;
 			private int _position;
 
-			public TailStream(byte[] head, Exception failure)
+			public TailStream(byte[] head, Exception failure, bool stall = false)
 			{
 				_head = head;
 				_failure = failure;
+				_stall = stall;
 			}
 
 			public override bool CanRead => true;
@@ -368,11 +432,18 @@ namespace Files.App.UnitTests.AI
 				return read > 0 ? read : throw _failure;
 			}
 
-			public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+			public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 			{
 				int read = ReadHead(buffer.Span);
 
-				return read > 0 ? ValueTask.FromResult(read) : ValueTask.FromException<int>(_failure);
+				if (read > 0)
+					return read;
+
+				// A stream that stalls is ended by the token of the reader that waits for it.
+				if (_stall)
+					await Task.Delay(Timeout.Infinite, cancellationToken);
+
+				throw _failure;
 			}
 
 			public override void Flush()
