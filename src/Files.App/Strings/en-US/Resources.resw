@@ -6182,6 +6182,9 @@
   <data name="SettingsAiTestConnection" xml:space="preserve">
     <value>Test connection</value>
   </data>
+  <data name="SettingsAiTesting" xml:space="preserve">
+    <value>Testing the connection…</value>
+  </data>
   <data name="SettingsAiTestSucceeded" xml:space="preserve">
     <value>Connection succeeded</value>
   </data>

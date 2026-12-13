@@ -133,7 +133,32 @@
 		<!--  Test connection  -->
 		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiTestConnection}">
 			<wctcontrols:SettingsCard.Description>
-				<TextBlock Text="{x:Bind ViewModel.Translation.TestResult, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+				<StackPanel Spacing="4">
+					<StackPanel
+						Orientation="Horizontal"
+						Spacing="8"
+						Visibility="{x:Bind ViewModel.Translation.IsTesting, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}">
+						<ProgressRing
+							Width="16"
+							Height="16"
+							IsActive="True" />
+						<TextBlock
+							VerticalAlignment="Center"
+							Text="{helpers:ResourceString Name=SettingsAiTesting}" />
+					</StackPanel>
+					<InfoBar
+						IsClosable="False"
+						IsOpen="True"
+						Message="{helpers:ResourceString Name=SettingsAiTestSucceeded}"
+						Severity="Success"
+						Visibility="{x:Bind ViewModel.Translation.HasTestSucceeded, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+					<InfoBar
+						IsClosable="False"
+						IsOpen="True"
+						Message="{helpers:ResourceString Name=SettingsAiTestFailed}"
+						Severity="Error"
+						Visibility="{x:Bind ViewModel.Translation.HasTestFailed, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+				</StackPanel>
 			</wctcontrols:SettingsCard.Description>
 			<Button
 				Command="{x:Bind ViewModel.Translation.TestConnectionCommand, Mode=OneWay}"
@@ -222,7 +247,32 @@
 		<!--  Test connection  -->
 		<wctcontrols:SettingsCard Header="{helpers:ResourceString Name=SettingsAiTestConnection}">
 			<wctcontrols:SettingsCard.Description>
-				<TextBlock Text="{x:Bind ViewModel.Summary.TestResult, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+				<StackPanel Spacing="4">
+					<StackPanel
+						Orientation="Horizontal"
+						Spacing="8"
+						Visibility="{x:Bind ViewModel.Summary.IsTesting, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}">
+						<ProgressRing
+							Width="16"
+							Height="16"
+							IsActive="True" />
+						<TextBlock
+							VerticalAlignment="Center"
+							Text="{helpers:ResourceString Name=SettingsAiTesting}" />
+					</StackPanel>
+					<InfoBar
+						IsClosable="False"
+						IsOpen="True"
+						Message="{helpers:ResourceString Name=SettingsAiTestSucceeded}"
+						Severity="Success"
+						Visibility="{x:Bind ViewModel.Summary.HasTestSucceeded, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+					<InfoBar
+						IsClosable="False"
+						IsOpen="True"
+						Message="{helpers:ResourceString Name=SettingsAiTestFailed}"
+						Severity="Error"
+						Visibility="{x:Bind ViewModel.Summary.HasTestFailed, Mode=OneWay, Converter={StaticResource BoolVisibilityConverter}}" />
+				</StackPanel>
 			</wctcontrols:SettingsCard.Description>
 			<Button
 				Command="{x:Bind ViewModel.Summary.TestConnectionCommand, Mode=OneWay}"

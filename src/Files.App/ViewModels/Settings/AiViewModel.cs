@@ -137,7 +137,8 @@ namespace Files.App.ViewModels.Settings
 			private string displayedApiKey = string.Empty;
 			private bool showKeyNotPersistedNotice;
 			private bool isTesting;
-			private string testResult = string.Empty;
+			private bool hasTestSucceeded;
+			private bool hasTestFailed;
 
 			public ICommand TestConnectionCommand { get; }
 
@@ -252,10 +253,22 @@ namespace Files.App.ViewModels.Settings
 				private set => SetProperty(ref isTesting, value);
 			}
 
-			public string TestResult
+			/// <summary>
+			/// Gets a value that indicates whether the last connection test succeeded, which the page shows as its result.
+			/// </summary>
+			public bool HasTestSucceeded
 			{
-				get => testResult;
-				private set => SetProperty(ref testResult, value);
+				get => hasTestSucceeded;
+				private set => SetProperty(ref hasTestSucceeded, value);
+			}
+
+			/// <summary>
+			/// Gets a value that indicates whether the last connection test failed, which the page shows as its result.
+			/// </summary>
+			public bool HasTestFailed
+			{
+				get => hasTestFailed;
+				private set => SetProperty(ref hasTestFailed, value);
 			}
 
 			public AiServiceSlotViewModel(AiServiceSlot slot)
@@ -423,7 +436,8 @@ namespace Files.App.ViewModels.Settings
 			private async void DoTestConnectionAsync()
 			{
 				IsTesting = true;
-				TestResult = string.Empty;
+				HasTestSucceeded = false;
+				HasTestFailed = false;
 
 				try
 				{
@@ -431,12 +445,12 @@ namespace Files.App.ViewModels.Settings
 
 					await AiClientFactory(slot).TestAsync(AiSettingsService.ResolveTargetLanguage(), timeout.Token);
 
-					TestResult = Strings.SettingsAiTestSucceeded.GetLocalizedResource();
+					HasTestSucceeded = true;
 				}
 				catch (Exception ex)
 				{
 					App.Logger?.LogWarning(ex, "The AI connection test failed.");
-					TestResult = Strings.SettingsAiTestFailed.GetLocalizedResource();
+					HasTestFailed = true;
 				}
 				finally
 				{
