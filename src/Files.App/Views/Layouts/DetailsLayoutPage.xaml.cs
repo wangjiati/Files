@@ -289,6 +289,9 @@ namespace Files.App.Views.Layouts
 				ApplyHeaderColumnOrder();
 			}
 
+			// The result columns belong to the folder a run was started in, so every navigation starts without them.
+			SetAiColumnsVisible(false);
+
 			_ = ShellFolderColumns.GetAsync(shellViewModel.WorkingDirectory);
 			shellViewModel.EnabledGitProperties = GetEnabledGitProperties(ColumnsViewModel);
 
