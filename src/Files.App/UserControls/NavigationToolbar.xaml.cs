@@ -117,7 +117,9 @@ namespace Files.App.UserControls
 				if (item.Parameter is not NavigationArguments args || args.NavPathParam is null)
 					continue;
 
-				var fileName = SystemIO.Path.GetFileName(args.NavPathParam);
+				var fileName = ShellHelpers.IsSupportedShellPath(args.NavPathParam)
+					? ShellHelpers.GetShellNameFromPath(args.NavPathParam)
+					: SystemIO.Path.GetFileName(args.NavPathParam);
 
 				// The fileName is empty if the path is (root) drive path
 				if (string.IsNullOrEmpty(fileName))
@@ -566,6 +568,10 @@ namespace Files.App.UserControls
 			// Pseudo pages don't accept view parameters; keep their address clean.
 			if (path is "Home" or "ReleaseNotes" or "Settings")
 				return path;
+
+			// Shell places show their friendly name, which the address codec can still carry parameters on
+			if (ShellHelpers.IsSupportedShellPath(path))
+				path = ShellHelpers.GetShellNameFromPath(path);
 
 			var viewOverrides = ViewModel?.GetViewOverrides(shellPage) ?? DirectoryViewOverrides.Empty;
 			return DirectoryAddressCodec.Format(path, shellViewModel.DirectoryFilter, viewOverrides);

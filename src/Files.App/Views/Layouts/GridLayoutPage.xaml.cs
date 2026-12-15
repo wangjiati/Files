@@ -555,6 +555,7 @@ namespace Files.App.Views.Layouts
 			IsRenamingItem = true;
 
 			renameTextBox = activeTextBox;
+			WatchRenameContainer();
 			if (guardRenameFromDoubleClick)
 				DeferRenameTextBoxHitTesting(activeTextBox);
 		}
@@ -576,7 +577,7 @@ namespace Files.App.Views.Layouts
 		[DynamicWindowsRuntimeCast(typeof(TextBlock))]
 		protected override void EndRename(TextBox textBox)
 		{
-			GridViewItem? gridViewItem = FileList.ContainerFromItem(RenamingItem) as GridViewItem;
+			GridViewItem? gridViewItem = (FileList.ContainerFromItem(RenamingItem) ?? FindRenameContainer(textBox)) as GridViewItem;
 
 			if (textBox is null || gridViewItem is null)
 			{
@@ -595,12 +596,8 @@ namespace Files.App.Views.Layouts
 					if (popup is not null)
 						popup.IsOpen = false;
 
-					if (textBlock is not null)
-					{
-						var item = textBlock.DataContext as ListedItem
-							?? throw new InvalidOperationException("The renamed item is not available.");
+					if (textBlock?.DataContext is ListedItem item)
 						textBlock.Opacity = item.Opacity;
-					}
 				}
 				else if (layoutMode is FolderLayoutModes.CardsView or FolderLayoutModes.ListView)
 				{
@@ -840,7 +837,7 @@ namespace Files.App.Views.Layouts
 				 (item.PrimaryItemAttribute == StorageItemTypes.Folder && !UserSettingsService.FoldersSettingsService.OpenFoldersWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType))))
 				await Commands.OpenItem.ExecuteAsync();
 			else if (item is null && UserSettingsService.FoldersSettingsService.DoubleClickToGoUp)
-				await Commands.NavigateUp.ExecuteAsync();
+				ParentShellPageInstance?.Up_Click();
 
 			ResetRenameDoubleClick();
 		}

@@ -45,6 +45,9 @@ namespace Files.App.UserControls.TabBar
 		// This value gets reset at the start of the drag operation
 		private bool isCancelingDragOperation;
 
+		// Indicates if the tab being dragged belongs to this window
+		private bool isDraggingOwnTab;
+
 		//private string[] _droppableArchiveTypes = { "zip", "rar", "7z", "tar" };
 
 		// Properties
@@ -115,6 +118,10 @@ namespace Files.App.UserControls.TabBar
 			if (sender is not TabViewItem { DataContext: TabBarItem { TabItemContent: { } tabContent } })
 				return;
 
+			// Dragged tabs are handled by the tab strip
+			if (e.DataView.Properties.ContainsKey(TabPathIdentifier))
+				return;
+
 			dragOverRevision++;
 			SetDropTargetTabViewItem(null);
 
@@ -127,6 +134,16 @@ namespace Files.App.UserControls.TabBar
 		{
 			if (sender is not TabViewItem { DataContext: TabBarItem { TabItemContent: { } tabContent } } tabViewItem)
 				return;
+
+			// Dragged tabs are handled by the tab strip
+			if (e.DataView.Properties.ContainsKey(TabPathIdentifier))
+			{
+				// A tab from another window gets no drag over event from the tab strip while it is over a tab
+				if (!isDraggingOwnTab)
+					TabView_TabStripDragOver(sender, e);
+
+				return;
+			}
 
 			var revision = ++dragOverRevision;
 
@@ -178,6 +195,7 @@ namespace Files.App.UserControls.TabBar
 		{
 			// Reset value
 			isCancelingDragOperation = false;
+			isDraggingOwnTab = true;
 
 			if (args.Item is not TabBarItem { NavigationParameter: { } tabViewItemArgs } tabItem)
 				return;
@@ -267,12 +285,15 @@ namespace Files.App.UserControls.TabBar
 
 			AppRuntime.LocalState.SetBoolean(TabDropHandledIdentifier, true);
 			await NavigationHelpers.AddNewTabByParamAsync(tabViewItemArgs.InitialPageType, tabViewItemArgs.NavigationParameter, index);
+
+			ClearTabHoverHighlight();
 		}
 
 		private void TabView_TabDragCompleted(TabView sender, TabViewTabDragCompletedEventArgs args)
 		{
 			// Unsubscribe from the key down event, it's only needed when a tab is actively being dragged
 			PreviewKeyDown -= TabDragging_PreviewKeyDown;
+			isDraggingOwnTab = false;
 
 			TabDragCompleted?.Invoke(this, args.Item as TabBarItem);
 
@@ -282,6 +303,18 @@ namespace Files.App.UserControls.TabBar
 				HorizontalTabView.SelectedItem = args.Tab;
 
 			AppRuntime.LocalState.Remove(TabDropHandledIdentifier);
+
+			ClearTabHoverHighlight();
+		}
+
+		// The tab under the drop gets no pointer exited event, so it would keep its hover highlight
+		private void ClearTabHoverHighlight()
+		{
+			for (int i = 0; i < HorizontalTabView.TabItems.Count; i++)
+			{
+				if (HorizontalTabView.ContainerFromIndex(i) is TabViewItem { IsSelected: false } tabViewItem)
+					VisualStateManager.GoToState(tabViewItem, "Normal", false);
+			}
 		}
 
 		private async void TabView_TabDroppedOutside(TabView sender, TabViewTabDroppedOutsideEventArgs args)

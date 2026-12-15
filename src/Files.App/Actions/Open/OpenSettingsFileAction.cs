@@ -27,6 +27,13 @@ namespace Files.App.Actions
 		public RichGlyph Glyph
 			=> new("\uE8DA");
 
+		public static async Task OpenAsync(string fileName)
+		{
+			var settingsJsonFile = await StorageFile.GetFileFromApplicationUriAsync(new Uri($"ms-appdata:///local/{Constants.LocalSettings.SettingsFolderName}/{fileName}"));
+			if (!await Launcher.LaunchFileAsync(settingsJsonFile))
+				await ContextMenu.InvokeVerb("open", settingsJsonFile.Path);
+		}
+
 		public async Task ExecuteAsync(object? parameter = null)
 		{
 			try

@@ -28,6 +28,9 @@ internal sealed class ServerSettingsDatabase : IJsonSettingsDatabase
 	private int cacheVersion;
 	internal event Action<string, JsonElement>? Changed;
 
+	// Raised after the values of a file were loaded again
+	internal static event Action? Reloaded;
+
 	public ServerSettingsDatabase(string fileName, IJsonSettingsSerializer serializer, JsonSerializerContext context)
 		: this(fileName, serializer, context, new WinRtServerSettingsClient())
 	{
@@ -289,6 +292,7 @@ internal sealed class ServerSettingsDatabase : IJsonSettingsDatabase
 			foreach (var pair in differences)
 				Changed?.Invoke(pair.Key, pair.Value);
 		}, App.Logger);
+		Reloaded?.Invoke();
 	}
 }
 #endif
