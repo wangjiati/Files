@@ -116,8 +116,10 @@ namespace Files.App.Views
 			UserSettingsService.OnSettingChangedEvent += UserSettingsService_OnSettingChangedEvent;
 			SingletonEventPair.Attach(ContentPageContext, ContentPageContext_PropertyChanged);
 			SingletonEventPair.Attach(App.AppModel, AppModel_PropertyChanged);
+#if DISTRIBUTION_MSIX
 			ServerSettingsDatabase.Reloaded -= ServerSettingsDatabase_Reloaded;
 			ServerSettingsDatabase.Reloaded += ServerSettingsDatabase_Reloaded;
+#endif
 			BaseJsonSettings.InvalidValueFound -= QueueInvalidSettingsPrompt;
 			BaseJsonSettings.InvalidValueFound += QueueInvalidSettingsPrompt;
 			UIHelpers.PropertyChanged -= UIHelpers_PropertyChanged;
@@ -132,7 +134,9 @@ namespace Files.App.Views
 			UserSettingsService.OnSettingChangedEvent -= UserSettingsService_OnSettingChangedEvent;
 			SingletonEventPair.Detach(ContentPageContext, ContentPageContext_PropertyChanged);
 			SingletonEventPair.Detach(App.AppModel, AppModel_PropertyChanged);
+#if DISTRIBUTION_MSIX
 			ServerSettingsDatabase.Reloaded -= ServerSettingsDatabase_Reloaded;
+#endif
 			BaseJsonSettings.InvalidValueFound -= QueueInvalidSettingsPrompt;
 			UIHelpers.PropertyChanged -= UIHelpers_PropertyChanged;
 
