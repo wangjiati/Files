@@ -6,8 +6,6 @@
 
 #pragma once
 
-#define DEBUGLOG
-
 #include <iostream>
 #include <string>
 #include <vector>
@@ -58,6 +56,9 @@ END_COM_MAP()
 
 	void FinalRelease();
 
+	// Hands the request to the real system dialog when the Files picker cannot serve it
+	HRESULT ShowSystemDialog(HWND hwndOwner);
+
 	CComPtr<IFileOpenDialog> _systemDialog;
 
 	FILEOPENDIALOGOPTIONS _fos;
@@ -66,8 +67,6 @@ END_COM_MAP()
 	std::wstring _outputPath;
 	CComPtr<IShellItem> _initFolder;
 	CComPtr<IFileDialogEvents> _dialogEvents;
-
-	FILE* _debugStream;
 
 public:
 	// Inherited through IFileOpenDialog

@@ -4,9 +4,6 @@
 #include "resource.h"       // simboli principali
 
 
-#define DEBUGLOG
-
-
 #include "CustomSaveDialog_i.h"
 #include "UndefInterfaces.h"
 #include <iostream>
@@ -58,6 +55,9 @@ END_COM_MAP()
 
 	void FinalRelease();
 
+	// Hands the request to the real system dialog when the Files picker cannot serve it
+	HRESULT ShowSystemDialog(HWND hwndOwner);
+
 	CComPtr<IFileSaveDialog> _systemDialog;
 
 	FILEOPENDIALOGOPTIONS _fos;
@@ -69,8 +69,6 @@ END_COM_MAP()
 	std::wstring _initName;
 	CComPtr<IShellItem> _initFolder;
 	CComPtr<IFileDialogEvents> _dialogEvents;
-
-	FILE* _debugStream;
 
 public:
 	// Ereditato tramite IObjectWithSite

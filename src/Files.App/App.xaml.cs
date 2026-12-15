@@ -277,6 +277,9 @@ namespace Files.App
 
 			_isWindowClosing = true;
 
+			// The selection has to be read before the teardown below removes the pages
+			var fileDialogSelection = CaptureFileDialogSelection();
+
 			// Outgoing COM calls fail while a close sent from another thread is being dispatched
 			if (PInvoke.InSendMessage())
 				await Task.Yield();
@@ -316,18 +319,6 @@ namespace Files.App
 				// still crash the process; persist the session writes before those pump windows.
 				SafetyExtensions.IgnoreExceptions(() => SettingsFlushDebouncer.FlushAll(TimeSpan.FromSeconds(3)), Logger);
 
-				if (OutputPath is not null)
-				{
-					var instance = MainPageViewModel.AppInstances.FirstOrDefault(tab => tab.TabItemContent?.IsCurrentInstance == true);
-					var items = (instance?.TabItemContent as ShellPanesPage)?.ActivePane?.SlimContentPage?.SelectedItems;
-					if (items is not null)
-					{
-						System.IO.File.WriteAllLines(OutputPath, items.Select(item => item.ItemPath!));
-						using var eventHandle = PInvoke.CreateEvent(null, false, false, "FILEDIALOG");
-						PInvoke.SetEvent(eventHandle);
-					}
-				}
-
 				MainWindow.Instance.AppWindow.Hide();
 				SafetyExtensions.IgnoreExceptions(() => Ioc.Default.GetRequiredService<InfoPaneViewModel>().UnloadPreview());
 
@@ -358,12 +349,45 @@ namespace Files.App
 			}
 			finally
 			{
+				// A file dialog caller stays blocked until this is signalled, so it runs on every teardown path
+				CompleteFileDialogRequest(fileDialogSelection);
+
 				// Persist debounced settings writes (e.g. session tabs) before the server
 				// session is torn down; ProcessExit covers the remaining exit paths.
 				SafetyExtensions.IgnoreExceptions(() => SettingsFlushDebouncer.FlushAll(TimeSpan.FromSeconds(3)), Logger);
 				await SafetyExtensions.IgnoreExceptions(async () => await Ioc.Default.GetRequiredService<IAppServerService>().DisposeAsync(), Logger);
 				_isWindowTeardownCompleted = true;
 				MainWindow.Instance.Close();
+			}
+		}
+
+		private static string[] CaptureFileDialogSelection()
+		{
+			if (OutputPath is null)
+				return [];
+
+			var instance = MainPageViewModel.AppInstances.FirstOrDefault(tab => tab.TabItemContent?.IsCurrentInstance == true);
+			var items = (instance?.TabItemContent as ShellPanesPage)?.ActivePane?.SlimContentPage?.SelectedItems;
+
+			return items?.Select(item => item.ItemPath).OfType<string>().ToArray() ?? [];
+		}
+
+		private void CompleteFileDialogRequest(string[] selection)
+		{
+			if (OutputPath is null)
+				return;
+
+			try
+			{
+				System.IO.File.WriteAllLines(OutputPath, selection);
+
+				using var eventHandle = PInvoke.CreateEvent(null, false, false, "FILEDIALOG");
+				if (!PInvoke.SetEvent(eventHandle))
+					Logger.LogWarning("Failed to signal the file dialog completion event.");
+			}
+			catch (Exception ex)
+			{
+				Logger.LogWarning(ex, "Failed to complete the file dialog request.");
 			}
 		}
 
