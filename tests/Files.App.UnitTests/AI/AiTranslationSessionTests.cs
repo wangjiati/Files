@@ -48,6 +48,7 @@ namespace Files.App.UnitTests.AI
 					.AddSingleton<IUserSettingsService>(userSettings)
 					.AddSingleton<ILayoutSettingsService>(new LayoutSettingsService(userSettings.GetSharingContext()))
 					.AddSingleton<IFoldersSettingsService>(new FoldersSettingsService(userSettings.GetSharingContext()))
+					.AddSingleton<IFileTagsSettingsService>(new FileTagsSettingsService())
 					.BuildServiceProvider());
 			}
 			catch (InvalidOperationException)

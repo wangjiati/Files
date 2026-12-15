@@ -60,18 +60,20 @@ namespace Files.App.Services.DateTimeFormatter
 		}
 
 		protected static string ToString(DateTimeOffset offset, string format)
-			=> ToString(offset, format, AppCulture);
-
-		protected static string ToString(DateTimeOffset offset, string format, CultureInfo culture)
 		{
 			var time = offset.ToLocalTime();
-			var calendar = culture.DateTimeFormat.Calendar;
+			var calendar = AppCulture.DateTimeFormat.Calendar;
 
 			// Some calendars only cover a limited range of dates
 			var isSupported = time.DateTime >= calendar.MinSupportedDateTime && time.DateTime <= calendar.MaxSupportedDateTime;
 
-			return time.ToString(format, isSupported ? culture : CultureInfo.InvariantCulture);
+			return time.ToString(format, isSupported ? AppCulture : CultureInfo.InvariantCulture);
 		}
+
+		// A caller-chosen culture keeps throwing for dates its calendar cannot represent, so the
+		// custom formatter can report them as blank instead of falling back to another calendar.
+		protected static string ToString(DateTimeOffset offset, string format, CultureInfo culture)
+			=> offset.ToLocalTime().ToString(format, culture);
 
 		private static int GetWeekOfYear(DateTimeOffset t)
 		{

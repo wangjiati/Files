@@ -37,6 +37,8 @@ namespace Files.App.Utils.Storage
 			bool sortDirectoriesAlongsideFiles, bool sortFilesFirst)
 		{
 			var orderFunc = GetSortFunc(directorySortOption);
+			if (directorySortOption == SortOption.FileTag)
+				orderFunc = GetFileTagOrderFunc();
 			var naturalStringComparer = NaturalStringComparer.GetForProcessor();
 			var descending = directorySortDirection == SortDirection.Descending;
 
@@ -52,7 +54,7 @@ namespace Files.App.Utils.Storage
 				// FileTag sorting keeps untagged items last regardless of the direction
 				if (directorySortOption == SortOption.FileTag)
 				{
-					var emptyLast = string.IsNullOrEmpty(orderFunc(x) as string).CompareTo(string.IsNullOrEmpty(orderFunc(y) as string));
+					var emptyLast = (orderFunc(x) is null).CompareTo(orderFunc(y) is null);
 					if (emptyLast != 0)
 						return emptyLast;
 				}
@@ -87,19 +89,23 @@ namespace Files.App.Utils.Storage
 			return ((IComparable)x).CompareTo(y);
 		}
 
+		// Shared by OrderFileList and GetFileListComparison so both order tags the same way
+		private static Func<ListedItem, object?> GetFileTagOrderFunc()
+		{
+			// Order by the position of the first shown tag in the user's tag list
+			var tagOrder = new Dictionary<string, int>();
+			foreach (var tag in Ioc.Default.GetRequiredService<IFileTagsSettingsService>().FileTagList)
+				tagOrder.TryAdd(tag.Uid ?? string.Empty, tagOrder.Count);
+
+			return item => item.FileTags is { Length: > 0 } uids ? uids.Min(uid => tagOrder.GetValueOrDefault(uid, int.MaxValue)) : null;
+		}
+
 		public static IEnumerable<ListedItem> OrderFileList(IList<ListedItem> filesAndFolders, SortOption directorySortOption, SortDirection directorySortDirection,
 			bool sortDirectoriesAlongsideFiles, bool sortFilesFirst, string? sortPropertyId = null)
 		{
 			var orderFunc = GetSortFunc(directorySortOption);
 			if (directorySortOption == SortOption.FileTag)
-			{
-				// Order by the position of the first shown tag in the user's tag list
-				var tagOrder = new Dictionary<string, int>();
-				foreach (var tag in Ioc.Default.GetRequiredService<IFileTagsSettingsService>().FileTagList)
-					tagOrder.TryAdd(tag.Uid ?? string.Empty, tagOrder.Count);
-
-				orderFunc = item => item.FileTags is { Length: > 0 } uids ? uids.Min(uid => tagOrder.GetValueOrDefault(uid, int.MaxValue)) : null;
-			}
+				orderFunc = GetFileTagOrderFunc();
 			var naturalStringComparer = NaturalStringComparer.GetForProcessor();
 
 			// Function to prioritize folders (if sortFilesFirst is false) or files (if sortFilesFirst is true)

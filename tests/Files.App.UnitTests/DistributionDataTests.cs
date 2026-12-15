@@ -306,6 +306,7 @@ namespace Files.App.UnitTests
 				.AddSingleton<IUserSettingsService>(userSettings)
 				.AddSingleton<ILayoutSettingsService>(new LayoutSettingsService(userSettings.GetSharingContext()))
 				.AddSingleton<IFoldersSettingsService>(new FoldersSettingsService(userSettings.GetSharingContext()))
+				.AddSingleton<IFileTagsSettingsService>(new FileTagsSettingsService())
 				.BuildServiceProvider());
 			var path = Path.Combine(directory.Path, "user_settings.db");
 			const string originalFilePath = @"D:\Documents";
