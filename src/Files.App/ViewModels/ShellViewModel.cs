@@ -305,7 +305,9 @@ namespace Files.App.ViewModels
 				name = library.Text;
 			}
 
+			PerformanceTrace.Mark("setwd-before-path-ui");
 			WorkingDirectoryModified?.Invoke(this, new WorkingDirectoryModifiedEventArgs { Path = value, IsLibrary = isLibrary, Name = name });
+			PerformanceTrace.Mark("setwd-after-path-ui");
 
 			if (isLibrary || !Path.IsPathRooted(value))
 				workingRoot = currentStorageFolder = null;
@@ -326,6 +328,7 @@ namespace Files.App.ViewModels
 			}
 
 			// Probe local drives inline (only a few .git existence checks); keep network locations off the UI thread
+			PerformanceTrace.Mark("setwd-before-git");
 			var gitDirectory = IsBareLocalDrivePath(value)
 				? GitHelpers.GetGitRepositoryPath(value, pathRoot)
 				: await Task.Run(() => GitHelpers.GetGitRepositoryPath(value, pathRoot));
@@ -342,6 +345,7 @@ namespace Files.App.ViewModels
 
 				IsValidGitDirectory = !string.IsNullOrEmpty(headName);
 			}
+			PerformanceTrace.Mark("setwd-after-git");
 
 			OnPropertyChanged(nameof(WorkingDirectory));
 			OnPropertyChanged(nameof(ShowFilterHeader));
@@ -2313,12 +2317,19 @@ namespace Files.App.ViewModels
 
 				if (result is null && !preloadedIconIsFinal)
 				{
-					// Get icon
-					result = await FileThumbnailHelper.GetIconAsync(
-							item.ItemPath,
-							thumbnailSize,
-							item.IsFolder,
-							IconOptions.ReturnIconOnly);
+					// Local files whose generic icon is still warming use the shared extension cache instead of one RPC per row
+					if (item.ItemFileAttributes is not null && !item.IsFolder && !item.IsShortcut && !HasPerFileIcon(item.FileExtension))
+					{
+						result = await iconCacheService.GetIconAsync(item.ItemPath, item.FileExtension, false, thumbnailSize);
+					}
+					else
+					{
+						result = await FileThumbnailHelper.GetIconAsync(
+								item.ItemPath,
+								thumbnailSize,
+								item.IsFolder,
+								IconOptions.ReturnIconOnly);
+					}
 
 					cancellationToken.ThrowIfCancellationRequested();
 				}
@@ -3620,6 +3631,7 @@ namespace Files.App.ViewModels
 					return -1;
 			}
 
+			PerformanceTrace.Mark("enumerate-open-start");
 			// Off the UI thread: FindFirstFileEx blocks until the SMB timeout on an unreachable share.
 			Win32PInvoke.SafeFindHandle? hFile = null;
 			WIN32_FIND_DATA findData = default;
@@ -3641,6 +3653,7 @@ namespace Files.App.ViewModels
 				.WithTimeoutAsync(TimeSpan.FromSeconds(5));
 			}
 
+			PerformanceTrace.Mark("enumerate-open-end");
 			if (!enumFromStorageFolder && hFile is not null && !hFile.IsInvalid)
 			{
 				// Enumerate with the handle opened above; rootFolder only used for Bitlocker
@@ -3791,6 +3804,7 @@ namespace Files.App.ViewModels
 				}
 				else
 				{
+					PerformanceTrace.Mark("enumerate-list-start");
 					await Task.Run(async () =>
 					{
 						// The working directory's Git check just ran in SetWorkingDirectoryAsync; reuse its result instead of reopening the repository.
@@ -3807,11 +3821,13 @@ namespace Files.App.ViewModels
 							await ApplyFilesAndFoldersChangesAsync();
 						}, isGitRepository: isGitRepository);
 
+						PerformanceTrace.Mark("enumerate-list-returned");
 						RefreshDateLabels(fileList);
 						filesAndFolders.AddRange(fileList);
 
 						await OrderFilesAndFoldersAsync();
 						await ApplyFilesAndFoldersChangesAsync();
+						PerformanceTrace.Mark("enumerate-list-applied");
 						// Not awaited here: with Low priority these don't run until the UI thread goes idle
 						// after the final list update, which would delay load completion and watcher setup.
 						// The desktop.ini task is awaited before applying the adaptive layout, which reads DesktopIni.

@@ -5,6 +5,7 @@ using Files.App.Helpers;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -18,6 +19,7 @@ namespace Files.App.Services
 
 		private readonly LruCache<string, byte[]?> _cache = new(MaxCachedIcons);
 		private readonly LruCache<string, BitmapImage> _imageCache = new(MaxCachedIcons);
+		private readonly ConcurrentDictionary<string, Lazy<Task<byte[]?>>> _pendingLoads = new();
 
 		private static string GetIconKey(string? extension, bool isFolder, uint size)
 			=> $"{(isFolder ? ":folder:" : (extension?.ToLowerInvariant() ?? ":noext:"))}:{size}:{App.AppModel.AppWindowDPI}";
@@ -29,13 +31,39 @@ namespace Files.App.Services
 			if (_cache.TryGetValue(key, out var cached))
 				return cached;
 
-			var scaledSize = size * App.AppModel.AppWindowDPI;
-			var pixels = new[] { 16, 24, 32, 48, 64, 96, 128, 256 }.FirstOrDefault(value => value >= scaledSize, 256);
-			byte[]? icon;
+			var load = _pendingLoads.GetOrAdd(key, _ => new Lazy<Task<byte[]?>>(() => LoadIconAsync(key, extension, isFolder, size)));
+			return await load.Value;
+		}
+
+		public byte[]? GetIconOrQueuePreload(string? itemPath, string? extension, bool isFolder, uint size)
+		{
+			var key = GetIconKey(extension, isFolder, size);
+			if (_cache.TryGetValue(key, out var cached))
+				return cached;
+
+			if (!_pendingLoads.ContainsKey(key))
+			{
+				var load = new Lazy<Task<byte[]?>>(() => LoadIconAsync(key, extension, isFolder, size));
+				if (_pendingLoads.TryAdd(key, load))
+					_ = load.Value;
+			}
+
+			return null;
+		}
+
+		private async Task<byte[]?> LoadIconAsync(string key, string? extension, bool isFolder, uint size)
+		{
 			try
 			{
+				if (_cache.TryGetValue(key, out var cached))
+					return cached;
+
+				var scaledSize = size * App.AppModel.AppWindowDPI;
+				var pixels = new[] { 16, 24, 32, 48, 64, 96, 128, 256 }.FirstOrDefault(value => value >= scaledSize, 256);
 				var buffer = await Server.IconService.GetGenericIconAsync(extension ?? string.Empty, isFolder, pixels);
-				icon = buffer.Length == 0 ? null : buffer.ToArray();
+				var icon = buffer.Length == 0 ? null : buffer.ToArray();
+				_cache.Set(key, icon);
+				return icon;
 			}
 			catch (Exception ex) when (ex is not OperationCanceledException)
 			{
@@ -44,9 +72,10 @@ namespace Files.App.Services
 				App.Logger.LogInformation("Could not load a generic icon from the server.{NewLine}{Error}", Environment.NewLine, ex);
 				return null;
 			}
-
-			_cache.Set(key, icon);
-			return icon;
+			finally
+			{
+				_pendingLoads.TryRemove(key, out _);
+			}
 		}
 
 		public async Task<BitmapImage?> GetIconImageAsync(string? itemPath, string? extension, bool isFolder, uint size)
@@ -83,6 +112,7 @@ namespace Files.App.Services
 		{
 			_cache.Clear();
 			_imageCache.Clear();
+			_pendingLoads.Clear();
 		}
 	}
 }

@@ -67,7 +67,7 @@ namespace Files.App.Utils.Storage
 							if (file is not null)
 							{
 								var filePath = file.ItemPath!;
-								file.PreloadedIconData = await iconCacheService.GetIconAsync(file.ItemPath, file.FileExtension, false, iconSize);
+								file.PreloadedIconData = iconCacheService.GetIconOrQueuePreload(file.ItemPath, file.FileExtension, false, iconSize);
 								tempList.Add(file);
 								++count;
 
@@ -83,7 +83,7 @@ namespace Files.App.Utils.Storage
 								if (folder is not null)
 								{
 									var folderPath = folder.ItemPath!;
-									folder.PreloadedIconData = await iconCacheService.GetIconAsync(folder.ItemPath, null, true, iconSize);
+									folder.PreloadedIconData = iconCacheService.GetIconOrQueuePreload(folder.ItemPath, null, true, iconSize);
 									tempList.Add(folder);
 									++count;
 

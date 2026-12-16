@@ -86,13 +86,17 @@ namespace Files.App.Views
 		[DynamicWindowsRuntimeCast(typeof(MenuFlyout))]
 		public MainPage()
 		{
+			PerformanceTrace.Mark("mainpage-ctor-start");
 			InitializeComponent();
+			PerformanceTrace.Mark("mainpage-xaml-ready");
 
 			// Dependency Injection
 			UserSettingsService = Ioc.Default.GetRequiredService<IUserSettingsService>();
+			PerformanceTrace.Mark("mainpage-settings-ready");
 			SidebarAdaptiveViewModel = Ioc.Default.GetRequiredService<SidebarViewModel>();
 			SidebarAdaptiveViewModel.PaneFlyout = (MenuFlyout)Resources["SidebarContextMenu"];
 			ViewModel = Ioc.Default.GetRequiredService<MainPageViewModel>();
+			PerformanceTrace.Mark("mainpage-vm-ready");
 
 			if (AppLanguageHelper.IsPreferredLanguageRtl)
 			{
@@ -119,6 +123,7 @@ namespace Files.App.Views
 			FindName(nameof(InnerNavigationToolbar));
 			FindName(nameof(TabControl));
 			FindName(nameof(NavToolbar));
+			PerformanceTrace.Mark("mainpage-ctor-end");
 		}
 
 		private void AttachToSingletonEvents()

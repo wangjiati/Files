@@ -181,12 +181,14 @@ namespace Files.App
 				if (isStartupTask)
 					Program.RegisterCurrentInstance();
 
+				PerformanceTrace.Mark("managers-start");
 				// TODO: Replace with DI
 				QuickAccessManager = Ioc.Default.GetRequiredService<QuickAccessManager>();
 				HistoryWrapper = Ioc.Default.GetRequiredService<StorageHistoryWrapper>();
 				FileTagsManager = Ioc.Default.GetRequiredService<FileTagsManager>();
 				LibraryManager = Ioc.Default.GetRequiredService<LibraryManager>();
 				AppModel = Ioc.Default.GetRequiredService<AppModel>();
+				PerformanceTrace.Mark("managers-ready");
 
 				MainWindow.Instance.Closed += Window_Closed;
 				MainWindow.Instance.Activated += Window_Activated;

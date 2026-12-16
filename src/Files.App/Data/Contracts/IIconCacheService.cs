@@ -9,6 +9,9 @@ namespace Files.App.Data.Contracts
 	{
 		Task<byte[]?> GetIconAsync(string? itemPath, string? extension, bool isFolder, uint size);
 
+		/// <summary>Returns a cached generic icon, or starts one shared load and returns null while it runs.</summary>
+		byte[]? GetIconOrQueuePreload(string? itemPath, string? extension, bool isFolder, uint size);
+
 		Task<BitmapImage?> GetIconImageAsync(string? itemPath, string? extension, bool isFolder, uint size);
 
 		/// <summary>Gets an already decoded icon image without leaving the UI thread or starting async work.</summary>

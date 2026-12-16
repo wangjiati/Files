@@ -321,7 +321,11 @@ namespace Files.App.ViewModels
 					}
 
 					if (parameter is string navArgs)
+					{
+						PerformanceTrace.Mark("mainpage-addtab-start");
 						await NavigationHelpers.AddNewTabByPathAsync(typeof(ShellPanesPage), navArgs, true);
+						PerformanceTrace.Mark("mainpage-addtab-returned");
+					}
 					else if (parameter is PaneNavigationArguments paneArgs)
 						await NavigationHelpers.AddNewTabByParamAsync(typeof(ShellPanesPage), paneArgs);
 					else if (parameter is TabBarItemParameter tabArgs)

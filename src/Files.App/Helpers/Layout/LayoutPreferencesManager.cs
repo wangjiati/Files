@@ -269,7 +269,11 @@ namespace Files.App.Helpers
 		/// </summary>
 		public void ApplyTransientOverrides(DirectoryViewOverrides? overrides)
 		{
-			transientOverrides = overrides ?? DirectoryViewOverrides.Empty;
+			var nextOverrides = overrides ?? DirectoryViewOverrides.Empty;
+			if (nextOverrides.Equals(transientOverrides))
+				return;
+
+			transientOverrides = nextOverrides;
 
 			OnPropertyChanged(nameof(LayoutMode));
 			OnPropertyChanged(nameof(DirectorySortOption));
