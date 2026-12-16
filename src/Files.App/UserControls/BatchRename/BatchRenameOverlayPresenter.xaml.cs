@@ -55,6 +55,22 @@ namespace Files.App.UserControls
 
 		public static BatchRenameOverlayPresenter? Instance { get; private set; }
 
+		public static bool TryOpen(IShellPage shellPage, IReadOnlyList<ListedItem> selectedItems)
+		{
+			var presenter = Instance;
+			if (presenter is null &&
+				MainWindow.Instance.Content is Frame { Content: Files.App.Views.MainPage mainPage })
+			{
+				presenter = mainPage.EnsureBatchRenameOverlay();
+			}
+
+			if (presenter is null)
+				return false;
+
+			presenter.Open(shellPage, selectedItems);
+			return true;
+		}
+
 		public bool IsOpen { get; private set; }
 
 		public event PropertyChangedEventHandler? PropertyChanged;
@@ -122,6 +138,7 @@ namespace Files.App.UserControls
 			ArgumentNullException.ThrowIfNull(shellPage);
 			ArgumentNullException.ThrowIfNull(selectedItems);
 
+			RefreshStyleCache();
 			ResetSession();
 
 			this.shellPage = shellPage;

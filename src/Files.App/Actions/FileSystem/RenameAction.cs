@@ -47,7 +47,7 @@ namespace Files.App.Actions
 			if (context.SelectedItems.Count > 1)
 			{
 				if (context.ShellPage is { } shellPage)
-					BatchRenameOverlayPresenter.Instance?.Open(shellPage, context.SelectedItems);
+					BatchRenameOverlayPresenter.TryOpen(shellPage, context.SelectedItems);
 			}
 			else
 			{

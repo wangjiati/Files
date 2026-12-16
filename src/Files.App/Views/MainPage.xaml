@@ -358,6 +358,7 @@
 			x:Name="BatchRenameOverlay"
 			Grid.Row="1"
 			Grid.RowSpan="2"
+			x:Load="False"
 			Visibility="Collapsed" />
 
 		<VisualStateManager.VisualStateGroups>

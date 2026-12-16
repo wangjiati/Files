@@ -79,6 +79,8 @@ namespace Files.App.Views.Layouts
 		private ColumnDefinition[] _fixedHeaderColumnDefinitions = [];
 		private Dictionary<string, int>? _headerColumnIndices;
 		private readonly Dictionary<string, ColumnHeader> _columnHeaders = [];
+		private readonly Dictionary<string, DetailsLayoutColumnItem> _watchedColumns = [];
+		private bool _suspendColumnHeaderOrderUpdate;
 		private IReadOnlyDictionary<string, ShellPropertyColumnInfo>? _shellPropertyCatalog;
 
 		private const double ColumnReorderDragThreshold = 6;
@@ -198,7 +200,7 @@ namespace Files.App.Views.Layouts
 
 		private void DetailsLayoutPage_TraceLayoutUpdated(object? sender, object e)
 		{
-			if (++_traceLayoutCount > 4)
+			if (++_traceLayoutCount > 12)
 			{
 				LayoutUpdated -= DetailsLayoutPage_TraceLayoutUpdated;
 				return;
@@ -501,23 +503,39 @@ namespace Files.App.Views.Layouts
 
 		private void FilesystemViewModel_PageTypeUpdated(object? sender, PageTypeUpdatedEventArgs e)
 		{
-			foreach (var definition in DetailsLayoutColumnDefinitions.BuiltIn)
+			var visibilityChanged = false;
+			_suspendColumnHeaderOrderUpdate = true;
+			try
 			{
-				var isAvailable = definition.Id switch
+				foreach (var definition in DetailsLayoutColumnDefinitions.BuiltIn)
 				{
-					DetailsLayoutColumnIds.OriginalPath or DetailsLayoutColumnIds.DateDeleted => e.IsTypeRecycleBin,
-					DetailsLayoutColumnIds.Status => e.IsTypeCloudDrive,
-					DetailsLayoutColumnIds.Path => e.IsTypeSearchResults,
-				DetailsLayoutColumnIds.FilterLocation => IsRecursiveFilterActive,
-					_ when definition.IsGitColumn => e.IsTypeGitRepository && !e.IsTypeSearchResults,
-					_ => true,
-				};
+					var isAvailable = definition.Id switch
+					{
+						DetailsLayoutColumnIds.OriginalPath or DetailsLayoutColumnIds.DateDeleted => e.IsTypeRecycleBin,
+						DetailsLayoutColumnIds.Status => e.IsTypeCloudDrive,
+						DetailsLayoutColumnIds.Path => e.IsTypeSearchResults,
+					DetailsLayoutColumnIds.FilterLocation => IsRecursiveFilterActive,
+						_ when definition.IsGitColumn => e.IsTypeGitRepository && !e.IsTypeSearchResults,
+						_ => true,
+					};
 
-				if (isAvailable)
-					ColumnsViewModel.GetColumn(definition.Id).Show();
-				else
-					ColumnsViewModel.GetColumn(definition.Id).Hide();
+					var column = ColumnsViewModel.GetColumn(definition.Id);
+					var wasVisible = column.Visibility == Visibility.Visible;
+					if (isAvailable)
+						column.Show();
+					else
+						column.Hide();
+
+					visibilityChanged |= wasVisible != (column.Visibility == Visibility.Visible);
+				}
 			}
+			finally
+			{
+				_suspendColumnHeaderOrderUpdate = false;
+			}
+
+			if (visibilityChanged && _columnHeaders.Count > 0)
+				ApplyHeaderColumnOrder();
 
 			if (ParentShellPageInstance?.ShellViewModel is { } shellViewModel)
 				shellViewModel.EnabledGitProperties = GetEnabledGitProperties(ColumnsViewModel);
@@ -1504,7 +1522,28 @@ namespace Files.App.Views.Layouts
 
 		private void SyncColumnHeaders()
 		{
-			var columnIds = ColumnsViewModel.AllColumnIds.Where(id => id != DetailsLayoutColumnIds.Icon).ToHashSet();
+			var allColumnIds = ColumnsViewModel.AllColumnIds.Where(id => id != DetailsLayoutColumnIds.Icon).ToList();
+			var allColumnIdSet = allColumnIds.ToHashSet();
+			foreach (var id in _watchedColumns.Keys.Where(id => !allColumnIdSet.Contains(id)).ToArray())
+			{
+				_watchedColumns[id].PropertyChanged -= ColumnItem_PropertyChanged;
+				_watchedColumns.Remove(id);
+			}
+			foreach (var id in allColumnIds)
+			{
+				var column = ColumnsViewModel.GetColumn(id);
+				if (_watchedColumns.TryGetValue(id, out var watched) && ReferenceEquals(watched, column))
+					continue;
+
+				if (watched is not null)
+					watched.PropertyChanged -= ColumnItem_PropertyChanged;
+
+				column.PropertyChanged += ColumnItem_PropertyChanged;
+				_watchedColumns[id] = column;
+			}
+
+			// Hidden columns keep their state without paying for header and splitter templates at startup.
+			var columnIds = allColumnIds.Where(id => ColumnsViewModel.GetColumn(id).Visibility == Visibility.Visible).ToHashSet();
 			foreach (var id in _columnHeaders.Keys.Where(id => !columnIds.Contains(id)).ToArray())
 			{
 				var columnHeader = _columnHeaders[id];
@@ -1531,6 +1570,14 @@ namespace Files.App.Views.Layouts
 				UpdateSortIndicator();
 
 			UpdateFilterIndicators();
+		}
+
+		private void ColumnItem_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+		{
+			if (_suspendColumnHeaderOrderUpdate || e.PropertyName != nameof(DetailsLayoutColumnItem.Visibility))
+				return;
+
+			ApplyHeaderColumnOrder();
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(Style))]

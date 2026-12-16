@@ -321,13 +321,13 @@ namespace Files.App.ViewModels.UserControls
 			UserSettingsService.OnSettingChangedEvent += UserSettingsService_OnSettingChangedEvent;
 			CreateItemHomeAsync();
 
-			Manager_DataChanged(SectionType.Pinned, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-			Manager_DataChanged(SectionType.Library, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-			Manager_DataChanged(SectionType.Drives, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-			Manager_DataChanged(SectionType.CloudDrives, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-			Manager_DataChanged(SectionType.Network, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-			Manager_DataChanged(SectionType.WSL, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-			Manager_DataChanged(SectionType.FileTag, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+			Manager_DataChangedAtStartup(SectionType.Pinned, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+			Manager_DataChangedAtStartup(SectionType.Library, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+			Manager_DataChangedAtStartup(SectionType.Drives, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+			Manager_DataChangedAtStartup(SectionType.CloudDrives, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+			Manager_DataChangedAtStartup(SectionType.Network, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+			Manager_DataChangedAtStartup(SectionType.WSL, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+			Manager_DataChangedAtStartup(SectionType.FileTag, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
 
 			App.QuickAccessManager.Model.DataChanged += Manager_DataChanged;
 			App.LibraryManager.DataChanged += Manager_DataChanged;
@@ -375,9 +375,21 @@ namespace Files.App.ViewModels.UserControls
 			}
 		}
 
+		private void Manager_DataChangedAtStartup(SectionType sectionType, NotifyCollectionChangedEventArgs e)
+			=> Manager_DataChangedCore(sectionType, e, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
+
 		private async void Manager_DataChanged(object? sender, NotifyCollectionChangedEventArgs e)
 		{
-			if (dispatcherQueue is null || sender is not SectionType sectionType)
+			if (sender is SectionType sectionType)
+				await Manager_DataChangedCoreAsync(sectionType, e, Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal);
+		}
+
+		private async void Manager_DataChangedCore(SectionType sectionType, NotifyCollectionChangedEventArgs e, Microsoft.UI.Dispatching.DispatcherQueuePriority priority)
+			=> await Manager_DataChangedCoreAsync(sectionType, e, priority);
+
+		private async Task Manager_DataChangedCoreAsync(SectionType sectionType, NotifyCollectionChangedEventArgs e, Microsoft.UI.Dispatching.DispatcherQueuePriority priority)
+		{
+			if (dispatcherQueue is null)
 				return;
 
 			await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
@@ -398,7 +410,7 @@ namespace Files.App.ViewModels.UserControls
 					_ => throw new ArgumentOutOfRangeException(nameof(sectionType), sectionType, "The sidebar section type is not supported.")
 				};
 				await SyncSidebarItemsAsync(section, getElements, e);
-			});
+			}, priority);
 		}
 
 		private void Manager_DataChangedForDrives(object? sender, NotifyCollectionChangedEventArgs e) => Manager_DataChanged(SectionType.Drives, e);

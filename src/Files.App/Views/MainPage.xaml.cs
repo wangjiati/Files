@@ -64,7 +64,7 @@ namespace Files.App.Views
 
 		private void MainPage_TraceLayoutUpdated(object? sender, object e)
 		{
-			if (++_traceLayoutCount > 4)
+			if (++_traceLayoutCount > 12)
 			{
 				LayoutUpdated -= MainPage_TraceLayoutUpdated;
 				return;
@@ -384,7 +384,20 @@ namespace Files.App.Views
 
 		private void HorizontalMultitaskingControl_Loaded(object sender, RoutedEventArgs e)
 		{
+			PerformanceTrace.Mark("tabbar-loaded");
 			AttachToTabBarEvents();
+		}
+
+		internal BatchRenameOverlayPresenter? EnsureBatchRenameOverlay()
+		{
+			if (BatchRenameOverlay is null)
+			{
+				FindName(nameof(BatchRenameOverlay));
+				if (BatchRenameOverlay is null)
+					return null;
+			}
+
+			return BatchRenameOverlay;
 		}
 
 		// Attached from two points: OnNavigatedTo closes the window where tab restoration raises
@@ -582,7 +595,7 @@ namespace Files.App.Views
 					// The batch rename overlay handles its own keyboard (Ctrl+H, Esc, F2, Enter); while it
 					// is open, global hotkeys — including the Ctrl+H show-hidden-items accelerator —
 					// must not fire.
-					if (BatchRenameOverlay.IsOpen)
+					if (BatchRenameOverlay?.IsOpen == true)
 						break;
 
 					var currentModifiers = HotKeyHelpers.GetCurrentKeyModifiers();
@@ -803,6 +816,7 @@ namespace Files.App.Views
 
 		private void SidebarControl_Loaded(object sender, RoutedEventArgs e)
 		{
+			PerformanceTrace.Mark("sidebar-loaded-start");
 			// Set the correct tab margin on startup
 			SidebarAdaptiveViewModel.UpdateTabControlMargin();
 			SidebarAdaptiveViewModel.EnsureTabExpansionTrackingInitialized();
@@ -819,6 +833,7 @@ namespace Files.App.Views
 
 				SidebarAdaptiveViewModel.ActualDisplayMode = SidebarControl.DisplayMode;
 			});
+			PerformanceTrace.Mark("sidebar-loaded-end");
 		}
 
 		private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e) => LoadPaneChanged();
@@ -1002,7 +1017,11 @@ namespace Files.App.Views
 			}
 		}
 
-		private void NavToolbar_Loaded(object sender, RoutedEventArgs e) => UpdateNavToolbarProperties();
+		private void NavToolbar_Loaded(object sender, RoutedEventArgs e)
+		{
+			PerformanceTrace.Mark($"navtoolbar-loaded-{(sender as FrameworkElement)?.Name}");
+			UpdateNavToolbarProperties();
+		}
 
 		private void PaneSplitter_ManipulationStarted(object sender, ManipulationStartedRoutedEventArgs e)
 		{

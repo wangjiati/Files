@@ -35,7 +35,7 @@ namespace Files.App.Actions
 		public Task ExecuteAsync(object? parameter = null)
 		{
 			if (context.ShellPage is { } shellPage)
-				BatchRenameOverlayPresenter.Instance?.Open(shellPage, context.SelectedItems);
+				BatchRenameOverlayPresenter.TryOpen(shellPage, context.SelectedItems);
 
 			return Task.CompletedTask;
 		}

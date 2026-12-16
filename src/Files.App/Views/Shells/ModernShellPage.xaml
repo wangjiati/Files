@@ -132,7 +132,8 @@
 			DataContext="{x:Bind ShellViewModel.FilterBar, Mode=OneWay}"
 			KeyDown="DirectoryFilterBar_KeyDown"
 			ResultCount="{x:Bind ShellViewModel.FilterResultCount, Mode=OneWay}"
-			Visibility="{x:Bind ShellViewModel.ShowFilterHeader, Mode=OneWay}" />
+			Visibility="{x:Bind ShellViewModel.ShowFilterHeader, Mode=OneWay}"
+			x:Load="{x:Bind ShellViewModel.ShowFilterHeader, Mode=OneWay}" />
 
 		<!--  Shell Frame  -->
 		<Frame

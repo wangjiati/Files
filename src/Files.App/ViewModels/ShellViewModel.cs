@@ -3856,8 +3856,10 @@ namespace Files.App.ViewModels
 			bool invalidHandle = false;
 			int errorCode = 0;
 
+			PerformanceTrace.Mark("enumerate-task-start");
 			await Task.Run(async () =>
 			{
+				PerformanceTrace.Mark("enumerate-worker-start");
 				var hFile = FindFirstFileExFromAppSafe(
 					path + "\\*.*",
 					FINDEX_INFO_LEVELS.FindExInfoBasic,
@@ -3917,13 +3919,16 @@ namespace Files.App.ViewModels
 
 					PerformanceTrace.Mark("enumerate-list-start");
 					await ApplyWin32ListAsync(path, workingDirectory, hFile, findData, cancellationToken);
+					PerformanceTrace.Mark("enumerate-resolve-folder-start");
 					resolvedFolder = await FilesystemTasks.Wrap(() => StorageFileExtensions.DangerousGetFolderWithPathFromPathAsync(path));
+					PerformanceTrace.Mark("enumerate-resolve-folder-done");
 				}
 				finally
 				{
 					hFile.Dispose();
 				}
 			});
+			PerformanceTrace.Mark("enumerate-task-done");
 
 			HasNoWatcher = false;
 			if (invalidHandle)

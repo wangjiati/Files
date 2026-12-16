@@ -439,8 +439,7 @@
 					<!--  Item Template  -->
 					<ListView.ItemTemplate>
 						<DataTemplate x:DataType="filesystem:ListedItem">
-							<UserControl>
-								<local:DetailsLayoutRowPanel
+							<local:DetailsLayoutRowPanel
 									Height="{Binding Path=RowHeight, ElementName=PageRoot, Mode=OneWay}"
 									HorizontalAlignment="Stretch"
 									AutomationProperties.Name="{x:Bind Name, Mode=OneWay}"
@@ -708,7 +707,6 @@
 										</VisualStateGroup>
 									</VisualStateManager.VisualStateGroups>
 								</local:DetailsLayoutRowPanel>
-							</UserControl>
 						</DataTemplate>
 					</ListView.ItemTemplate>
 
