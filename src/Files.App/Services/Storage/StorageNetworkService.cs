@@ -78,7 +78,10 @@ namespace Files.App.Services
 
 		private static async Task<IEnumerable<IFolder>> GetLocationsAsync(bool shortcuts, bool refresh = true)
 		{
-			var locations = await SafetyExtensions.IgnoreExceptions(async () => await Server.LocationService.GetNetworkLocationsAsync(shortcuts, refresh), App.Logger);
+			// The WinRT call can do synchronous RPC setup; keep it off the UI thread.
+			var locations = await SafetyExtensions.IgnoreExceptions(
+				() => Task.Run(async () => await Server.LocationService.GetNetworkLocationsAsync(shortcuts, refresh)),
+				App.Logger);
 			if (locations is null)
 				return [];
 

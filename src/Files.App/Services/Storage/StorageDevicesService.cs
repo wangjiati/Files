@@ -18,7 +18,7 @@ namespace Files.App.Services
 		public async IAsyncEnumerable<IFolder> GetDrivesAsync()
 		{
 			// Start the per-drive RPCs off the UI thread, including when the ID list is cached.
-			var ids = await Server.DriveService.GetDriveIdsAsync().AsTask().ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+			var ids = await Task.Run(async () => await Server.DriveService.GetDriveIdsAsync());
 			var pending = ids.Select(GetDriveItemAsync).ToArray();
 			await foreach (var completed in Task.WhenEach(pending))
 			{
@@ -34,7 +34,7 @@ namespace Files.App.Services
 		private static async Task<DriveItem?> GetDriveItemAsync(string id)
 		{
 			// Read the remote DTO into an unpublished local item before returning to the UI.
-			var info = await Server.DriveService.GetDriveAsync(id).AsTask().ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+			var info = await Task.Run(async () => await Server.DriveService.GetDriveAsync(id));
 			return info is null || info.Label == "Google Drive" ? null : DriveItem.FromServer(info);
 		}
 

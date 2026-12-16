@@ -95,12 +95,24 @@ namespace Files.App
 #endif
 		}
 
+		private static async Task WaitForFirstFolderAsync()
+		{
+#if DISTRIBUTION_MSIX
+			await Task.WhenAny(serverWarmupTrigger.Task, Task.Delay(TimeSpan.FromSeconds(3)));
+			await Task.Delay(TimeSpan.FromMilliseconds(300));
+#else
+			await Task.CompletedTask;
+#endif
+		}
+
 		/// <summary>
 		/// Initializes an instance of <see cref="App"/>.
 		/// </summary>
 		public App()
 		{
+			PerformanceTrace.Mark("app-ctor-start");
 			InitializeComponent();
+			PerformanceTrace.Mark("app-xaml-ready");
 
 			// Configure exception handlers
 			AppLifecycleHelper.RecordFirstChanceExceptions();
@@ -114,6 +126,7 @@ namespace Files.App
 				SafetyExtensions.IgnoreExceptions(() => SettingsFlushDebouncer.FlushAll(TimeSpan.FromSeconds(3)));
 				SafetyExtensions.IgnoreExceptions(() => Ioc.Default.GetService<FileLoggerProvider>()?.TryCompleteAndFlush(TimeSpan.FromSeconds(2)));
 			};
+			PerformanceTrace.Mark("app-ctor-end");
 		}
 
 		/// <summary>
@@ -121,6 +134,7 @@ namespace Files.App
 		/// </summary>
 		protected override void OnLaunched(LaunchActivatedEventArgs e)
 		{
+			PerformanceTrace.Mark("onlaunched-start");
 			UiDispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
 #if DISTRIBUTION_MSIX
 			// A session that cannot be opened must not leave a fault behind on a task nobody watches
@@ -256,6 +270,8 @@ namespace Files.App
 				_ = MainWindow.Instance.InitializeApplicationAsync(appActivationArguments.Data);
 
 				await telemetryInitialization;
+				if (!isStartupTask)
+					await WaitForFirstFolderAsync();
 				await AppLifecycleHelper.InitializeAppComponentsAsync();
 			}
 		}
