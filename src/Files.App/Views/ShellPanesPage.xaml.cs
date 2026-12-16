@@ -262,6 +262,7 @@ namespace Files.App.Views
 
 		public ShellPanesPage()
 		{
+			PerformanceTrace.Mark("shellpanes-ctor-start");
 			_panePointerPressedHandler = Pane_PointerPressed;
 			InitializeComponent();
 
@@ -272,6 +273,7 @@ namespace Files.App.Views
 
 			// Set default values
 			ActivePane = GetPane(0);
+			PerformanceTrace.Mark("shellpanes-ctor-end");
 
 			try
 			{

@@ -282,6 +282,7 @@ namespace Files.App.ViewModels
 		{
 			if (string.IsNullOrWhiteSpace(value))
 				return;
+			PerformanceTrace.Mark("set-working-dir-start");
 			
 			if (value != WorkingDirectory)
 			{
@@ -305,7 +306,6 @@ namespace Files.App.ViewModels
 			}
 
 			WorkingDirectoryModified?.Invoke(this, new WorkingDirectoryModifiedEventArgs { Path = value, IsLibrary = isLibrary, Name = name });
-			_ = ShellFolderColumns.GetAsync(value);
 
 			if (isLibrary || !Path.IsPathRooted(value))
 				workingRoot = currentStorageFolder = null;
@@ -325,19 +325,27 @@ namespace Files.App.ViewModels
 				pathRoot = Path.GetPathRoot(WorkingDirectory);
 			}
 
-			var gitDirectory = await Task.Run(() => GitHelpers.GetGitRepositoryPath(value, pathRoot));
+			// Probe local drives inline (only a few .git existence checks); keep network locations off the UI thread
+			var gitDirectory = IsBareLocalDrivePath(value)
+				? GitHelpers.GetGitRepositoryPath(value, pathRoot)
+				: await Task.Run(() => GitHelpers.GetGitRepositoryPath(value, pathRoot));
 			if (isDisposed || WorkingDirectory != value)
 				return;
 
 			GitDirectory = gitDirectory;
-			var headName = await GitHelpers.GetRepositoryHeadName(gitDirectory);
-			if (isDisposed || WorkingDirectory != value)
-				return;
+			IsValidGitDirectory = !string.IsNullOrEmpty(gitDirectory);
+			if (IsValidGitDirectory)
+			{
+				var headName = await GitHelpers.GetRepositoryHeadName(gitDirectory);
+				if (isDisposed || WorkingDirectory != value)
+					return;
 
-			IsValidGitDirectory = !string.IsNullOrEmpty(headName);
+				IsValidGitDirectory = !string.IsNullOrEmpty(headName);
+			}
 
 			OnPropertyChanged(nameof(WorkingDirectory));
 			OnPropertyChanged(nameof(ShowFilterHeader));
+			PerformanceTrace.Mark("set-working-dir-end");
 		}
 
 		public async Task<FilesystemResult<BaseStorageFolder>> GetFolderFromPathAsync(string value, CancellationToken cancellationToken = default)
@@ -1866,6 +1874,7 @@ namespace Files.App.ViewModels
 								}
 							}
 
+							PerformanceTrace.Mark($"apply-list-{displayedFilesAndFolders.Count}");
 							hasIncrementalApplyBaseline = true;
 							incrementalApplyBaselineDirectory = WorkingDirectory;
 							incrementalApplyBaselineFilterSpec = spec;
@@ -2313,7 +2322,7 @@ namespace Files.App.ViewModels
 
 					cancellationToken.ThrowIfCancellationRequested();
 				}
-				else if (result is null)
+				else if (result is null && item.FileImage is null)
 				{
 					// The final icon is the shared per-extension icon; apply it only if the row doesn't show it yet
 					await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
@@ -2338,11 +2347,22 @@ namespace Files.App.ViewModels
 				cancellationToken.ThrowIfCancellationRequested();
 			}
 
-			// Get icon overlay; plain local items have no shell overlay handler and skip the cross-process lookup
+			// Get icon overlay in-process on the shared STA pool; the cross-process call was the per-row hotspot
 			byte[]? iconOverlay = null;
-			if (MayHaveIconOverlay(item))
+			if (Interlocked.CompareExchange(ref item.IconOverlayLoadState, 1, 0) == 0)
 			{
-				iconOverlay = await FileThumbnailHelper.GetIconOverlayAsync(item.ItemPath, thumbnailSize, item.IsFolder);
+				try
+				{
+					var requestedOverlaySize = (thumbnailSize >= 48 ? 32u : 16u) * App.AppModel.AppWindowDPI;
+					var overlaySize = (int)Math.Max(1, requestedOverlaySize);
+					var path = item.ItemPath;
+					var isFolder = item.IsFolder;
+					iconOverlay = await STATask.RunPooled(() => ShellImage.GetIconOverlay(path, overlaySize, isFolder), App.Logger);
+				}
+				finally
+				{
+					Volatile.Write(ref item.IconOverlayLoadState, 2);
+				}
 
 				cancellationToken.ThrowIfCancellationRequested();
 			}
@@ -2548,27 +2568,6 @@ namespace Files.App.ViewModels
 				_elevationExtensions.Contains(extension);
 		}
 
-		private static bool MayHaveIconOverlay(ListedItem item)
-		{
-			if (item.IsShortcut)
-				return true;
-
-			// Items without Win32 attributes come from shell/virtual providers; keep their shell overlays.
-			if (item.ItemFileAttributes is not { } attributes)
-				return true;
-
-			return (attributes & CloudPlaceholderAttributes) != 0;
-		}
-
-		private static bool HasFinalPreloadedIcon(ListedItem item)
-			=> item.FileImage is not null &&
-				!item.IsFolder &&
-				item.PreloadedIconData is not null &&
-				!item.IsShortcut &&
-				!HasPerFileIcon(item.FileExtension) &&
-				!MayHaveThumbnail(item.FileExtension) &&
-				!MayHaveIconOverlay(item);
-
 		private static void SetFileTag(ListedItem item)
 		{
 			if (item.FileTags is not { Length: > 0 })
@@ -2671,8 +2670,7 @@ namespace Files.App.ViewModels
 					}
 
 					token.ThrowIfCancellationRequested();
-					if (!HasFinalPreloadedIcon(item))
-						await LoadThumbnailAsync(item, token);
+					await LoadThumbnailAsync(item, token);
 
 					var isItemNetwork = await DriveHelpers.IsNetworkStorageItemAsync(item.GetRequiredPath());
 
@@ -3401,6 +3399,7 @@ namespace Files.App.ViewModels
 			HasNoWatcher = false;
 			IsLocationUnavailable = false;
 			StopWatchingForLocationRestoration();
+			PerformanceTrace.Mark("list-load-start");
 			ItemLoadStatusChanged?.Invoke(this, new ItemLoadStatusChangedEventArgs() { Status = ItemLoadStatusChangedEventArgs.ItemLoadStatus.Starting });
 
 			CancelLoadAndClearFiles();
@@ -3477,6 +3476,11 @@ namespace Files.App.ViewModels
 			}
 
 			postLoadCallback?.Invoke();
+			PerformanceTrace.Mark("list-load-complete");
+
+			// Shell column/property catalogs are only needed for menus and customization; warm them after the list is visible
+			_ = ShellFolderColumns.GetAsync(path);
+			_ = ShellPropertyCatalog.GetAsync();
 		}
 
 		private async Task RapidAddItemsToCollectionAsync(string? path, LibraryItem? library = null)

@@ -131,6 +131,7 @@ namespace Files.App.Views.Layouts
 
 		public DetailsLayoutPage() : base()
 		{
+			PerformanceTrace.Mark("details-ctor-start");
 			// Must exist before the headers are created so their filter buttons see the command.
 			ColumnFilterCommand = new RelayCommand<object>(OpenColumnFilter);
 
@@ -147,7 +148,6 @@ namespace Files.App.Views.Layouts
 			HeaderGrid.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(HeaderGrid_ReorderPointerCaptureLost), true);
 			HeaderGrid.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(HeaderGrid_ReorderKeyDown), true);
 			FileList.ContainerContentChanging += FileList_ShellPropertyContainerContentChanging;
-			_ = LoadShellPropertyCatalogAsync();
 			var selectionRectangle = RectangleSelection.Create(FileList, SelectionRectangle, FileList_SelectionChanged);
 			selectionRectangle.SelectionStarted += SelectionRectangle_SelectionStarted;
 			selectionRectangle.SelectionEnded += SelectionRectangle_SelectionEnded;
@@ -183,6 +183,7 @@ namespace Files.App.Views.Layouts
 
 			ApplyHeaderColumnOrder();
 			ActualThemeChanged += (_, _) => RecreateColumnHeaders();
+			PerformanceTrace.Mark("details-ctor-end");
 		}
 
 		// Methods
@@ -265,6 +266,7 @@ namespace Files.App.Views.Layouts
 
 		protected override void OnNavigatedTo(NavigationEventArgs eventArgs)
 		{
+			PerformanceTrace.Mark("details-navigated-start");
 			if (eventArgs.Parameter is NavigationArguments navArgs)
 				navArgs.FocusOnNavigation = true;
 
@@ -284,15 +286,17 @@ namespace Files.App.Views.Layouts
 				// This is done to workaround a bug where CsWinRT doesn't properly track the memory of the object so that
 				// an invalid memory access can occur when the object is moved.
 				// See https://github.com/microsoft/CsWinRT/issues/1834.
+				// The setters raise OrderedColumns when the values change, which re-applies the header order.
 				ColumnsViewModel.Columns = FolderSettings.ColumnsViewModel.Columns;
 				ColumnsViewModel.ColumnOrder = FolderSettings.ColumnsViewModel.ColumnOrder;
-				ApplyHeaderColumnOrder();
+
+				if (ColumnsViewModel.PropertyColumnIds.Count > 0)
+					_ = LoadShellPropertyCatalogAsync();
 			}
 
 			// The result columns belong to the folder a run was started in, so every navigation starts without them.
 			SetAiColumnsVisible(false);
 
-			_ = ShellFolderColumns.GetAsync(shellViewModel.WorkingDirectory);
 			shellViewModel.EnabledGitProperties = GetEnabledGitProperties(ColumnsViewModel);
 
 			folderSettings.LayoutModeChangeRequested += FolderSettings_LayoutModeChangeRequested;
@@ -320,6 +324,7 @@ namespace Files.App.Views.Layouts
 			RootGrid_SizeChanged(null, null);
 
 			SetItemContainerStyle();
+			PerformanceTrace.Mark("details-navigated-end");
 		}
 
 		protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
@@ -1577,7 +1582,7 @@ namespace Files.App.Views.Layouts
 
 		private void FileList_ShellPropertyContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
 		{
-			if (!args.InRecycleQueue && args.Item is ListedItem item)
+			if (!args.InRecycleQueue && ColumnsViewModel.PropertyColumnIds.Count > 0 && args.Item is ListedItem item)
 				_ = LoadShellPropertiesAsync(item);
 		}
 

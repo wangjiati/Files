@@ -244,6 +244,9 @@ namespace Files.App.Utils
 			}
 		}
 
+		// 0 = not requested, 1 = loading, 2 = loaded; avoids repeat shell overlay lookups when a row reloads
+		internal int IconOverlayLoadState;
+
 		private BitmapImage? shieldIcon;
 		public BitmapImage? ShieldIcon
 		{

@@ -590,6 +590,7 @@ namespace Files.App.Views.Layouts
 				throw new InvalidOperationException("Layout navigation requires an initialized shell page.");
 			}
 
+			PerformanceTrace.Mark("layout-navigated-start");
 			navigationArguments = args;
 			ParentShellPageInstance = parentShellPage;
 			var folderSettings = parentShellPage.InstanceViewModel.FolderSettings;
@@ -617,9 +618,8 @@ namespace Files.App.Views.Layouts
 				var navigationPath = args.NavPathParam;
 				var previousDir = shellViewModel.WorkingDirectory;
 				await shellViewModel.SetWorkingDirectoryAsync(navigationPath);
+				PerformanceTrace.Mark("layout-working-dir-ready");
 
-				// Read ahead so the sort and group menus can offer the columns of the folder
-				_ = ShellPropertyCatalog.GetAsync();
 				if (isDisposed || navigationArguments != args)
 					return;
 
@@ -661,7 +661,10 @@ namespace Files.App.Views.Layouts
 					folderSettings.DirectoryGroupOption = GroupOption.None;
 
 				if (!args.IsLayoutSwitch || previousDir != workingDir)
+				{
 					shellViewModel.RefreshItems(previousDir, SetSelectedItemsOnNavigation);
+					PerformanceTrace.Mark("layout-refresh-items-requested");
+				}
 				else
 					parentShellPage.ToolbarViewModel.CanGoForward = false;
 			}
@@ -1548,6 +1551,8 @@ namespace Files.App.Views.Layouts
 			}
 		}
 
+		private static int firstRealizedRowMarked;
+
 		private void RefreshItem(SelectorItem container, object item, bool inRecycleQueue, ContainerContentChangingEventArgs args)
 		{
 			if (inRecycleQueue)
@@ -1564,6 +1569,8 @@ namespace Files.App.Views.Layouts
 
 			if (item is ListedItem listedItem)
 			{
+				if (Interlocked.Exchange(ref firstRealizedRowMarked, 1) == 0)
+					PerformanceTrace.Mark("first-row-realized");
 				UpdateItemToolTip(container, listedItem.ItemTooltipText);
 				InitializeDrag(container, listedItem);
 

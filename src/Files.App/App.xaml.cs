@@ -118,6 +118,7 @@ namespace Files.App
 
 			async Task ActivateAsync()
 			{
+				PerformanceTrace.Mark("activate-start");
 				var startup = Stopwatch.StartNew();
 				var appActivationArguments = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
 				var isStartupTask = appActivationArguments.Data is Windows.ApplicationModel.Activation.IStartupTaskActivatedEventArgs;
@@ -164,6 +165,7 @@ namespace Files.App
 				}
 
 				var serviceProvider = await servicesTask;
+				PerformanceTrace.Mark("services-ready");
 
 				var userSettingsService = Ioc.Default.GetRequiredService<IUserSettingsService>();
 				var appServer = serviceProvider.GetRequiredService<IAppServerService>();
@@ -194,9 +196,11 @@ namespace Files.App
 				else
 					MainWindow.Instance.ShowMainPage();
 
+				PerformanceTrace.Mark("page-shown");
 				if (!await MainWindow.Instance.ActivateWithBackdropAsync())
 					return;
 
+				PerformanceTrace.Mark("first-frame");
 				Logger.LogInformation("Startup: initial content rendered after {Elapsed} ms", startup.ElapsedMilliseconds);
 				_ = serviceProvider.GetRequiredService<ICommandManager>();
 

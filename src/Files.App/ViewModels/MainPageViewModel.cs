@@ -238,6 +238,7 @@ namespace Files.App.ViewModels
 
 		private async Task InitializePageAsync(object? parameter, bool ignoreStartupSettings)
 		{
+			PerformanceTrace.Mark("mainpage-init-start");
 			// Reset the signal when tabs are loaded again.
 			if (startupTabsTcs.Task.IsCompleted)
 				startupTabsTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -331,6 +332,7 @@ namespace Files.App.ViewModels
 			{
 				startupTabsTcs.TrySetResult();
 			}
+			PerformanceTrace.Mark("mainpage-tabs-added");
 
 			await Task.WhenAll(
 				DrivesViewModel.UpdateDrivesAsync(),

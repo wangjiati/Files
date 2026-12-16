@@ -36,9 +36,12 @@ namespace Files.App.Views.Shells
 
 		public ModernShellPage() : base(new CurrentInstanceViewModel())
 		{
+			PerformanceTrace.Mark("modernshell-ctor-start");
 			InitializeComponent();
+			PerformanceTrace.Mark("modernshell-xaml-ready");
 
 			ShellViewModel = new ShellViewModel(InstanceViewModel.FolderSettings);
+			PerformanceTrace.Mark("modernshell-vm-ready");
 			ShellViewModel.WorkingDirectoryModified += ViewModel_WorkingDirectoryModified;
 			ShellViewModel.ItemLoadStatusChanged += FilesystemViewModel_ItemLoadStatusChanged;
 			ShellViewModel.DirectoryInfoUpdated += FilesystemViewModel_DirectoryInfoUpdated;

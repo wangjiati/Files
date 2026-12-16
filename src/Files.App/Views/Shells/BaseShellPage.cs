@@ -428,6 +428,7 @@ namespace Files.App.Views.Shells
 
 		protected virtual void Page_Loaded(object sender, RoutedEventArgs e)
 		{
+			PerformanceTrace.Mark("shell-page-loaded");
 			OnNavigationParamsChanged();
 			this.Loaded -= Page_Loaded;
 		}
