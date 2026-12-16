@@ -1606,7 +1606,7 @@ namespace Files.App.Views.Layouts
 		private double NaturalWidth(MindMapNode node)
 		{
 			var name = NameWidth(node);
-			var showChip = node.HiddenFileCount > 0 && !node.IsExpanded;
+			var showChip = node.HiddenFileCount > 0;
 			var chip = showChip ? ChipWidth(node.HiddenFileCount) : 0;
 			var handle = node.IsExpandable ? 22 : 0;
 
@@ -1651,7 +1651,7 @@ namespace Files.App.Views.Layouts
 
 		private (double Width, double Height) UprightCardSize(MindMapNode node)
 		{
-			var showChip = node.HiddenFileCount > 0 && !node.IsExpanded;
+			var showChip = node.HiddenFileCount > 0;
 			var hasHandle = node.IsExpandable;
 			var chipWidth = showChip ? ChipWidth(node.HiddenFileCount) : 0;
 
@@ -1669,7 +1669,7 @@ namespace Files.App.Views.Layouts
 			var node = place.Node;
 			var tree = Tree!;
 			var isRoot = node == tree.Root;
-			var showChip = node.HiddenFileCount > 0 && !node.IsExpanded;
+			var showChip = node.HiddenFileCount > 0;
 			var hasHandle = node.IsExpandable;
 			var chipWidth = showChip ? ChipWidth(node.HiddenFileCount) : 0;
 			var handleWidth = hasHandle ? 22 : 0;
