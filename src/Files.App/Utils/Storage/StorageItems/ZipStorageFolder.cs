@@ -180,7 +180,7 @@ namespace Files.App.Utils.Storage
 
 		private async Task<BaseBasicProperties> GetBasicProperties()
 		{
-			// A folder that was listed already knows its own entry; absent entries are represented by an empty one
+			// A folder that was listed already knows its own entry, which is empty if the archive has none
 			if (listedEntry is { } ownEntry)
 				return ownEntry.FileName is null ? new BaseBasicProperties() : new ZipFolderBasicProperties(ownEntry);
 
