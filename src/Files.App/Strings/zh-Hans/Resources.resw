@@ -5901,8 +5901,17 @@
   <data name="MindMapDepth" xml:space="preserve">
     <value>显示层级</value>
   </data>
-  <data name="MindMapMaxRows" xml:space="preserve">
-    <value>最大行数</value>
+  <data name="MindMapMaxFileRows" xml:space="preserve">
+    <value>最大文件行数</value>
+  </data>
+  <data name="MindMapMaxFileRowsDescription" xml:space="preserve">
+    <value>限制每个文件夹显示的文件行数，防止行数太多占满很多屏。</value>
+  </data>
+  <data name="MindMapMaxFolderRows" xml:space="preserve">
+    <value>最大文件夹行数</value>
+  </data>
+  <data name="MindMapMaxFolderRowsDescription" xml:space="preserve">
+    <value>限制每个文件夹显示的子文件夹行数，防止行数太多占满很多屏。</value>
   </data>
   <data name="MindMapBranchColors" xml:space="preserve">
     <value>分支配色</value>
@@ -5917,7 +5926,10 @@
     <value>折叠</value>
   </data>
   <data name="MindMapMoreFiles" xml:space="preserve">
-    <value>显示更多（{0}）</value>
+    <value>显示更多文件（{0}）</value>
+  </data>
+  <data name="MindMapMoreFolders" xml:space="preserve">
+    <value>显示更多文件夹（{0}）</value>
   </data>
   <data name="MindMapCollapseAll" xml:space="preserve">
     <value>折叠全部</value>

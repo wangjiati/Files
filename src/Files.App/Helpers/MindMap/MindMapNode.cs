@@ -9,12 +9,13 @@ namespace Files.App.Helpers
 	/// </summary>
 	public sealed class MindMapNode
 	{
-		public MindMapNode(ListedItem item, int level, MindMapNode? parent, bool isMoreFiles = false)
+		public MindMapNode(ListedItem item, int level, MindMapNode? parent, bool isMoreFiles = false, bool isMoreFolders = false)
 		{
 			Item = item;
 			Level = level;
 			Parent = parent;
 			IsMoreFiles = isMoreFiles;
+			IsMoreFolders = isMoreFolders;
 
 			// Invisible until the tree has placed it
 			Index = -1;
@@ -47,6 +48,11 @@ namespace Files.App.Helpers
 		/// </summary>
 		public bool ShowAllFiles { get; internal set; }
 
+		/// <summary>
+		/// The folder shows all of its subfolders regardless of the tree's folder cap.
+		/// </summary>
+		public bool ShowAllFolders { get; internal set; }
+
 		public int FolderCount { get; internal set; }
 		public int FileCount { get; internal set; }
 
@@ -54,6 +60,11 @@ namespace Files.App.Helpers
 		/// How many files the tree's file cap withholds from the folder.
 		/// </summary>
 		public int HiddenFileCount { get; internal set; }
+
+		/// <summary>
+		/// How many subfolders the tree's folder cap withholds from the folder.
+		/// </summary>
+		public int HiddenFolderCount { get; internal set; }
 
 		/// <summary>
 		/// Position in <see cref="MindMapTree.Visible"/>, or -1 while the node is not visible.
@@ -67,6 +78,17 @@ namespace Files.App.Helpers
 		/// It is not an item of the folder and never takes part in selection or commands.
 		/// </summary>
 		public bool IsMoreFiles { get; }
+
+		/// <summary>
+		/// The row that shows the subfolders a folder withholds under the tree's folder cap when clicked.
+		/// It is not an item of the folder and never takes part in selection or commands.
+		/// </summary>
+		public bool IsMoreFolders { get; }
+
+		/// <summary>
+		/// Whether the node is the show-more row of either the withheld files or the withheld subfolders.
+		/// </summary>
+		public bool IsMore => IsMoreFiles || IsMoreFolders;
 
 		public bool IsFolder => Item.IsFolder;
 		public bool IsVisible => Index >= 0;
@@ -84,7 +106,7 @@ namespace Files.App.Helpers
 					return false;
 				if (!IsLoaded)
 					return Level < MindMapTree.MaxLevel;
-				if (HiddenFileCount > 0 && !ShowAllFiles)
+				if ((HiddenFileCount > 0 && !ShowAllFiles) || (HiddenFolderCount > 0 && !ShowAllFolders))
 					return true;
 
 				return Children is { Count: > 0 } && CanExpand;

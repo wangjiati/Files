@@ -58,19 +58,29 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
-		public void MindMapMaxRows_DefaultsToEight_AndIsClampedToOneThroughHundred()
+		public void MindMapMaxRows_DefaultToEight_AndAreClampedToOneThroughHundred()
 		{
 			var settings = LoadSettings();
-			Assert.AreEqual(MindMapTree.DefaultFileCap, settings.MindMapMaxRows);
+			Assert.AreEqual(MindMapTree.DefaultFileCap, settings.MindMapMaxFileRows);
+			Assert.AreEqual(MindMapTree.DefaultFolderCap, settings.MindMapMaxFolderRows);
 
-			settings.MindMapMaxRows = 500;
-			Assert.AreEqual(MindMapTree.MaxFileCap, settings.MindMapMaxRows);
+			settings.MindMapMaxFileRows = 500;
+			Assert.AreEqual(MindMapTree.MaxFileCap, settings.MindMapMaxFileRows);
 
-			settings.MindMapMaxRows = 0;
-			Assert.AreEqual(MindMapTree.MinFileCap, settings.MindMapMaxRows);
+			settings.MindMapMaxFileRows = 0;
+			Assert.AreEqual(MindMapTree.MinFileCap, settings.MindMapMaxFileRows);
 
-			settings.MindMapMaxRows = 24;
-			Assert.AreEqual(24, LoadSettings().MindMapMaxRows);
+			settings.MindMapMaxFolderRows = 500;
+			Assert.AreEqual(MindMapTree.MaxFolderCap, settings.MindMapMaxFolderRows);
+
+			settings.MindMapMaxFolderRows = 0;
+			Assert.AreEqual(MindMapTree.MinFolderCap, settings.MindMapMaxFolderRows);
+
+			settings.MindMapMaxFileRows = 24;
+			settings.MindMapMaxFolderRows = 12;
+			var loaded = LoadSettings();
+			Assert.AreEqual(24, loaded.MindMapMaxFileRows);
+			Assert.AreEqual(12, loaded.MindMapMaxFolderRows);
 		}
 
 		[TestMethod]

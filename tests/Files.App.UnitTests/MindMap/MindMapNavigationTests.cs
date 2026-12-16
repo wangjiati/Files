@@ -72,7 +72,7 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
-		public void Move_SkipsTheShowMoreRow()
+		public void Move_SkipsTheShowMoreRows()
 		{
 			var tree = new MindMapTree(Folder(@"C:\Root"));
 			tree.SetChildren(tree.Root, Enumerable.Range(1, 9).Select(i => File($@"C:\Root\f{i}.txt")).ToList());
@@ -82,6 +82,13 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(f8, MindMapNavigation.Move(tree, tree.Root.Children[6], MindMapDirection.Down));
 			Assert.IsNull(MindMapNavigation.Move(tree, f8, MindMapDirection.Down));
 			Assert.AreEqual(f8, MindMapNavigation.Move(tree, tree.Root, MindMapDirection.End));
+
+			var folders = new MindMapTree(Folder(@"C:\Root"));
+			folders.SetChildren(folders.Root, Enumerable.Range(1, 9).Select(i => Folder($@"C:\Root\D{i}")).ToList());
+			var d8 = folders.Root.Children![7];
+			Assert.IsTrue(folders.Visible.Any(n => n.IsMoreFolders));
+			Assert.IsNull(MindMapNavigation.Move(folders, d8, MindMapDirection.Down));
+			Assert.AreEqual(d8, MindMapNavigation.Move(folders, folders.Root, MindMapDirection.End));
 		}
 
 		[TestMethod]

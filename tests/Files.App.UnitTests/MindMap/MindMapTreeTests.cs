@@ -157,6 +157,75 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
+		public void FolderCap_ShowsEightFoldersAndCountsTheRest()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			var items = Enumerable.Range(1, 9).Select(i => Folder($@"C:\Root\D{i}")).ToList();
+			tree.SetChildren(tree.Root, items);
+
+			var shown = tree.GetShownChildren(tree.Root);
+			Assert.AreEqual(9, shown.Count); // 8 folders + the show-more row
+			Assert.AreEqual(1, tree.Root.HiddenFolderCount);
+			Assert.IsFalse(shown.Any(n => n.Name == "D9"));
+			Assert.IsTrue(shown[^1].IsMoreFolders);
+			Assert.IsFalse(shown[^1].IsMoreFiles);
+			Assert.AreSame(tree.Root, shown[^1].Parent);
+			Assert.IsTrue(tree.Visible.Contains(shown[^1]));
+		}
+
+		[TestMethod]
+		public void FolderCap_InterleavesWithTheFileCapAndKeepsBothShowMoreRows()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"), fileCap: 2, folderCap: 2);
+			var items = new List<ListedItem>();
+			for (var i = 1; i <= 4; i++)
+			{
+				items.Add(Folder($@"C:\Root\D{i}"));
+				items.Add(File($@"C:\Root\f{i}.txt"));
+			}
+			tree.SetChildren(tree.Root, items);
+
+			var shown = tree.GetShownChildren(tree.Root);
+			Assert.AreEqual(6, shown.Count); // D1, f1, D2, f2, more folders, more files
+			CollectionAssert.AreEqual(new[] { "D1", "f1.txt", "D2", "f2.txt" }, shown.Take(4).Select(n => n.Name).ToArray());
+			Assert.IsTrue(shown[4].IsMoreFolders);
+			Assert.IsTrue(shown[5].IsMoreFiles);
+			Assert.AreEqual(2, tree.Root.HiddenFolderCount);
+			Assert.AreEqual(2, tree.Root.HiddenFileCount);
+		}
+
+		[TestMethod]
+		public void SetFolderCap_UpdatesTheRowsAndTheShowMoreCount()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"), folderCap: 2);
+			tree.SetChildren(tree.Root, Enumerable.Range(1, 6).Select(i => Folder($@"C:\Root\D{i}")).ToList());
+
+			Assert.AreEqual(3, tree.GetShownChildren(tree.Root).Count); // 2 folders + the show-more row
+			Assert.AreEqual(4, tree.Root.HiddenFolderCount);
+
+			tree.SetFolderCap(4);
+			Assert.AreEqual(5, tree.GetShownChildren(tree.Root).Count); // 4 folders + the show-more row
+			Assert.AreEqual(2, tree.Root.HiddenFolderCount);
+
+			tree.SetFolderCap(0);
+			Assert.AreEqual(6, tree.GetShownChildren(tree.Root).Count);
+			Assert.AreEqual(0, tree.Root.HiddenFolderCount);
+			Assert.IsFalse(tree.Visible.Any(n => n.IsMoreFolders));
+		}
+
+		[TestMethod]
+		public void ShowAllFolders_ExposesWithheldFolders()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			tree.SetChildren(tree.Root, Enumerable.Range(1, 9).Select(i => Folder($@"C:\Root\D{i}")).ToList());
+			tree.ShowAllFolders(tree.Root);
+
+			Assert.AreEqual(9, tree.GetShownChildren(tree.Root).Count);
+			Assert.AreEqual(0, tree.Root.HiddenFolderCount);
+			Assert.IsFalse(tree.Visible.Any(n => n.IsMoreFolders));
+		}
+
+		[TestMethod]
 		public void NodesAtLevelSixteen_NeverExpand()
 		{
 			var tree = new MindMapTree(Folder(@"C:\L1"));
@@ -204,7 +273,7 @@ namespace Files.App.UnitTests.MindMap
 		[TestMethod]
 		public void GetFoldersToLoad_SkipsUnsuitableFolders_AndCapsAtTwoHundred()
 		{
-			var tree = new MindMapTree(Folder(@"C:\Root"));
+			var tree = new MindMapTree(Folder(@"C:\Root"), folderCap: 0);
 			var items = new List<ListedItem>
 			{
 				LinkFolder(@"C:\Root\Junction", LinkKind.Junction),
@@ -275,14 +344,16 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
-		public void CollapseAll_KeepsOnlyRootExpanded_AndClearsShowAllFiles()
+		public void CollapseAll_KeepsOnlyRootExpanded_AndClearsShowAllCaps()
 		{
 			var tree = ThreeLevelTree();
 			tree.Root.ShowAllFiles = true;
+			tree.Root.ShowAllFolders = true;
 			tree.CollapseAll();
 			Assert.IsTrue(tree.Root.IsExpanded);
 			Assert.IsFalse(tree.Root.Children![0].IsExpanded);
 			Assert.IsFalse(tree.Root.ShowAllFiles);
+			Assert.IsFalse(tree.Root.ShowAllFolders);
 			CollectionAssert.AreEqual(new[] { "Root", "A", "b" }, tree.Visible.Select(n => n.Name).ToArray());
 		}
 
@@ -328,6 +399,21 @@ namespace Files.App.UnitTests.MindMap
 			shown.SetChildren(shown.Root, Enumerable.Range(1, 9).Select(i => File($@"C:\Root\f{i}.txt")).ToList());
 			Assert.IsFalse(shown.Reveal([shown.Root.Children![0]]));
 			Assert.IsFalse(shown.Root.ShowAllFiles);
+		}
+
+		[TestMethod]
+		public void Reveal_LiftsTheFolderCap_WhenAFolderHitIsWithheld()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			tree.SetChildren(tree.Root, Enumerable.Range(1, 9).Select(i => Folder($@"C:\Root\D{i}")).ToList());
+			var d9 = tree.Root.Children![8];
+			Assert.IsFalse(d9.IsVisible);
+			Assert.IsTrue(tree.Visible.Any(n => n.IsMoreFolders));
+
+			Assert.IsTrue(tree.Reveal([d9]));
+			Assert.IsTrue(tree.Root.ShowAllFolders);
+			Assert.IsTrue(d9.IsVisible);
+			Assert.IsFalse(tree.Visible.Any(n => n.IsMoreFolders));
 		}
 
 		[TestMethod]

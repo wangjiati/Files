@@ -255,7 +255,13 @@ namespace Files.App.Data.Contracts
 		/// Gets or sets the number of file rows a folder shows in the mind map before the rest are
 		/// reached through the show-more row.
 		/// </summary>
-		int MindMapMaxRows { get; set; }
+		int MindMapMaxFileRows { get; set; }
+
+		/// <summary>
+		/// Gets or sets the number of subfolder rows a folder shows in the mind map before the rest
+		/// are reached through the show-more row.
+		/// </summary>
+		int MindMapMaxFolderRows { get; set; }
 
 		/// <summary>
 		/// Gets or sets a value indicating the zoom of the mind map, in percent.

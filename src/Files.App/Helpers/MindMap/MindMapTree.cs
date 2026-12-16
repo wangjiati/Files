@@ -7,8 +7,8 @@ namespace Files.App.Helpers
 {
 	/// <summary>
 	/// The mind map of one folder: which nodes are loaded and expanded, the order they are drawn
-	/// in, the per-folder file cap, collapsing and search. Every method that changes what is drawn
-	/// refreshes <see cref="Visible"/> before it returns.
+	/// in, the per-folder file and folder caps, collapsing and search. Every method that changes
+	/// what is drawn refreshes <see cref="Visible"/> before it returns.
 	/// </summary>
 	public sealed class MindMapTree
 	{
@@ -17,16 +17,21 @@ namespace Files.App.Helpers
 		public const int MinFileCap = 1;
 		public const int MaxFileCap = 100;
 		public const int DefaultFileCap = 8;
+		public const int MinFolderCap = 1;
+		public const int MaxFolderCap = 100;
+		public const int DefaultFolderCap = 8;
 		public const int MaxAutoLoadPerLevel = 200;
 
 		// Keyed by reference: a row container only knows its own ListedItem
 		private readonly Dictionary<ListedItem, MindMapNode> nodeByItem = new(ReferenceEqualityComparer.Instance);
-		private readonly Dictionary<MindMapNode, MindMapNode> moreNodes = [];
+		private readonly Dictionary<MindMapNode, MindMapNode> moreFileNodes = [];
+		private readonly Dictionary<MindMapNode, MindMapNode> moreFolderNodes = [];
 
-		public MindMapTree(ListedItem rootItem, int fileCap = DefaultFileCap)
+		public MindMapTree(ListedItem rootItem, int fileCap = DefaultFileCap, int folderCap = DefaultFolderCap)
 		{
 			Root = new MindMapNode(rootItem, 1, null) { IsExpanded = true };
 			FileCap = fileCap;
+			FolderCap = folderCap;
 
 			Refresh();
 		}
@@ -55,6 +60,23 @@ namespace Files.App.Helpers
 				return;
 
 			FileCap = fileCap;
+			Refresh();
+		}
+
+		/// <summary>
+		/// How many subfolders a folder shows before the rest are withheld. Zero or less withholds nothing.
+		/// </summary>
+		public int FolderCap { get; private set; }
+
+		/// <summary>
+		/// Sets how many subfolders a folder shows and redraws the tree for the new cap.
+		/// </summary>
+		public void SetFolderCap(int folderCap)
+		{
+			if (folderCap == FolderCap)
+				return;
+
+			FolderCap = folderCap;
 			Refresh();
 		}
 
@@ -161,32 +183,49 @@ namespace Files.App.Helpers
 
 		/// <summary>
 		/// The children drawn below a node: none unless the node is an expanded loaded folder.
-		/// Under the file cap every folder is kept plus the first <see cref="FileCap"/> files,
-		/// followed by the row that shows the withheld files when clicked.
+		/// Under the caps a folder shows its first <see cref="FileCap"/> files and first
+		/// <see cref="FolderCap"/> subfolders, followed by the rows that show the withheld ones when clicked.
 		/// </summary>
 		public IReadOnlyList<MindMapNode> GetShownChildren(MindMapNode node)
 		{
 			if (!node.IsFolder || !node.IsLoaded || !node.IsExpanded || node.Children is not { Count: > 0 } children)
 				return [];
 
-			if (FileCap <= 0 || node.ShowAllFiles || node.FileCount <= FileCap)
+			var limitFiles = FileCap > 0 && !node.ShowAllFiles && node.FileCount > FileCap;
+			var limitFolders = FolderCap > 0 && !node.ShowAllFolders && node.FolderCount > FolderCap;
+
+			if (!limitFiles && !limitFolders)
 				return children;
 
-			var shown = new List<MindMapNode>(children.Count + 1);
+			var shown = new List<MindMapNode>(children.Count + 2);
 			var fileCount = 0;
+			var folderCount = 0;
 
 			foreach (var child in children)
 			{
-				if (!child.IsFolder && fileCount >= FileCap)
-					continue;
+				if (child.IsFolder)
+				{
+					if (limitFolders && folderCount >= FolderCap)
+						continue;
+
+					folderCount++;
+				}
+				else
+				{
+					if (limitFiles && fileCount >= FileCap)
+						continue;
+
+					fileCount++;
+				}
 
 				shown.Add(child);
-				if (!child.IsFolder)
-					fileCount++;
 			}
 
-			if (moreNodes.TryGetValue(node, out var more))
-				shown.Add(more);
+			if (limitFolders && moreFolderNodes.TryGetValue(node, out var moreFolders))
+				shown.Add(moreFolders);
+
+			if (limitFiles && moreFileNodes.TryGetValue(node, out var moreFiles))
+				shown.Add(moreFiles);
 
 			return shown;
 		}
@@ -212,14 +251,15 @@ namespace Files.App.Helpers
 		}
 
 		/// <summary>
-		/// Recomputes <see cref="Visible"/>, the node indexes and the withheld file counts.
+		/// Recomputes <see cref="Visible"/>, the node indexes and the withheld file and folder counts.
 		/// Call it after changing node state directly.
 		/// </summary>
 		public void Refresh()
 		{
 			// Nodes below collapsed folders are not visible, but Find must still reach them
 			nodeByItem.Clear();
-			var activeMore = new HashSet<MindMapNode>();
+			var activeFileMore = new HashSet<MindMapNode>();
+			var activeFolderMore = new HashSet<MindMapNode>();
 
 			foreach (var node in EnumerateAll())
 			{
@@ -227,28 +267,50 @@ namespace Files.App.Helpers
 				node.HiddenFileCount = FileCap > 0 && !node.ShowAllFiles && node.FileCount > FileCap
 					? node.FileCount - FileCap
 					: 0;
+				node.HiddenFolderCount = FolderCap > 0 && !node.ShowAllFolders && node.FolderCount > FolderCap
+					? node.FolderCount - FolderCap
+					: 0;
 
 				// An item that is listed twice resolves to its first node
 				nodeByItem.TryAdd(node.Item, node);
 
 				if (node.HiddenFileCount > 0)
 				{
-					if (!moreNodes.TryGetValue(node, out var more))
+					if (!moreFileNodes.TryGetValue(node, out var more))
 					{
 						more = new MindMapNode(CreateMoreItem(), node.Level + 1, node, isMoreFiles: true);
-						moreNodes[node] = more;
+						moreFileNodes[node] = more;
 					}
 
 					more.Index = -1;
 					nodeByItem.TryAdd(more.Item, more);
-					activeMore.Add(node);
+					activeFileMore.Add(node);
+				}
+
+				if (node.HiddenFolderCount > 0)
+				{
+					if (!moreFolderNodes.TryGetValue(node, out var more))
+					{
+						more = new MindMapNode(CreateMoreItem(), node.Level + 1, node, isMoreFolders: true);
+						moreFolderNodes[node] = more;
+					}
+
+					more.Index = -1;
+					nodeByItem.TryAdd(more.Item, more);
+					activeFolderMore.Add(node);
 				}
 			}
 
-			foreach (var folder in moreNodes.Keys.Where(folder => !activeMore.Contains(folder)).ToList())
+			foreach (var folder in moreFileNodes.Keys.Where(folder => !activeFileMore.Contains(folder)).ToList())
 			{
-				moreNodes[folder].Index = -1;
-				moreNodes.Remove(folder);
+				moreFileNodes[folder].Index = -1;
+				moreFileNodes.Remove(folder);
+			}
+
+			foreach (var folder in moreFolderNodes.Keys.Where(folder => !activeFolderMore.Contains(folder)).ToList())
+			{
+				moreFolderNodes[folder].Index = -1;
+				moreFolderNodes.Remove(folder);
 			}
 
 			var visible = new List<MindMapNode>();
@@ -314,7 +376,17 @@ namespace Files.App.Helpers
 		}
 
 		/// <summary>
-		/// Collapses every folder below the root and returns every folder to its file cap.
+		/// Lets the node show every subfolder, regardless of <see cref="FolderCap"/>.
+		/// </summary>
+		public void ShowAllFolders(MindMapNode node)
+		{
+			node.ShowAllFolders = true;
+
+			Refresh();
+		}
+
+		/// <summary>
+		/// Collapses every folder below the root and returns every folder to its file and folder caps.
 		/// Loaded folders stay loaded.
 		/// </summary>
 		public void CollapseAll()
@@ -322,6 +394,7 @@ namespace Files.App.Helpers
 			foreach (var node in EnumerateAll())
 			{
 				node.ShowAllFiles = false;
+				node.ShowAllFolders = false;
 				if (node != Root)
 					node.IsExpanded = false;
 			}
@@ -393,11 +466,15 @@ namespace Files.App.Helpers
 					changed = true;
 				}
 
-				// A file beyond its own folder's cap stays hidden however many folders are expanded
+				// An item beyond its own folder's cap stays hidden however many folders are expanded
 				var withholding = FindWithholdingFolder(node);
-				if (withholding is not null)
+				if (withholding is { } cap)
 				{
-					withholding.ShowAllFiles = true;
+					if (cap.Folders)
+						cap.Folder.ShowAllFolders = true;
+					else
+						cap.Folder.ShowAllFiles = true;
+
 					changed = true;
 				}
 			}
@@ -462,24 +539,28 @@ namespace Files.App.Helpers
 		private static void ExpandWithChildren(MindMapNode folder)
 			=> folder.IsExpanded = folder.CanExpand && folder.Children is { Count: > 0 };
 
-		// The folder whose file cap withholds the node, or null when nothing does
-		private MindMapNode? FindWithholdingFolder(MindMapNode node)
+		// The folder whose file or folder cap withholds the node, and which cap, or null when nothing does
+		private (MindMapNode Folder, bool Folders)? FindWithholdingFolder(MindMapNode node)
 		{
 			var folder = node.Parent;
 
-			if (folder is null || node.IsFolder || FileCap <= 0 || !folder.IsLoaded || folder.ShowAllFiles)
+			if (folder is null || !folder.IsLoaded)
+				return null;
+
+			var cap = node.IsFolder ? FolderCap : FileCap;
+			if (cap <= 0 || (node.IsFolder ? folder.ShowAllFolders : folder.ShowAllFiles))
 				return null;
 
 			if (folder.Children is not { } children)
 				return null;
 
-			var filesBefore = 0;
+			var itemsBefore = 0;
 			foreach (var child in children)
 			{
 				if (child == node)
-					return filesBefore >= FileCap ? folder : null;
-				if (!child.IsFolder)
-					filesBefore++;
+					return itemsBefore >= cap ? (folder, node.IsFolder) : null;
+				if (child.IsFolder == node.IsFolder)
+					itemsBefore++;
 			}
 
 			return null;

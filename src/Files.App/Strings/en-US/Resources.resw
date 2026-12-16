@@ -6029,8 +6029,17 @@
   <data name="MindMapDepth" xml:space="preserve">
     <value>Levels to show</value>
   </data>
-  <data name="MindMapMaxRows" xml:space="preserve">
-    <value>Max rows</value>
+  <data name="MindMapMaxFileRows" xml:space="preserve">
+    <value>Max file rows</value>
+  </data>
+  <data name="MindMapMaxFileRowsDescription" xml:space="preserve">
+    <value>Limits the file rows shown under each folder so they do not fill many screens.</value>
+  </data>
+  <data name="MindMapMaxFolderRows" xml:space="preserve">
+    <value>Max folder rows</value>
+  </data>
+  <data name="MindMapMaxFolderRowsDescription" xml:space="preserve">
+    <value>Limits the subfolder rows shown under each folder so they do not fill many screens.</value>
   </data>
   <data name="MindMapBranchColors" xml:space="preserve">
     <value>Branch colors</value>
@@ -6045,7 +6054,10 @@
     <value>Collapse</value>
   </data>
   <data name="MindMapMoreFiles" xml:space="preserve">
-    <value>Show more ({0})</value>
+    <value>Show more files ({0})</value>
+  </data>
+  <data name="MindMapMoreFolders" xml:space="preserve">
+    <value>Show more folders ({0})</value>
   </data>
   <data name="MindMapCollapseAll" xml:space="preserve">
     <value>Collapse all</value>

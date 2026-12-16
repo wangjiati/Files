@@ -62,7 +62,7 @@ namespace Files.App.Helpers
 		{
 			for (var i = index + step; i >= 0 && i < tree.Visible.Count; i += step)
 			{
-				if (!tree.Visible[i].IsMoreFiles)
+				if (!tree.Visible[i].IsMore)
 					return tree.Visible[i];
 			}
 

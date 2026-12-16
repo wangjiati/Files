@@ -23,7 +23,7 @@ namespace Files.App.Helpers
 
 			foreach (var node in tree.Visible)
 			{
-				if (node.IsMoreFiles)
+				if (node.IsMore)
 					continue;
 
 				builder.Append(FormatLine(node));

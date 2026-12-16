@@ -1076,16 +1076,36 @@
 										TickFrequency="1"
 										TickPlacement="BottomRight"
 										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapInitialDepth, Mode=TwoWay}" />
-									<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapMaxRows}" />
+									<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapMaxFileRows}" />
+									<TextBlock
+										FontSize="12"
+										Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+										Text="{helpers:ResourceString Name=MindMapMaxFileRowsDescription}"
+										TextWrapping="Wrap" />
 									<Slider
-										x:Name="MindMapMaxRowsSlider"
+										x:Name="MindMapMaxFileRowsSlider"
 										Padding="4,0,4,0"
 										Maximum="100"
 										Minimum="1"
 										SnapsTo="Ticks"
 										TickFrequency="1"
 										TickPlacement="BottomRight"
-										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapMaxRows, Mode=TwoWay}" />
+										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapMaxFileRows, Mode=TwoWay}" />
+									<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapMaxFolderRows}" />
+									<TextBlock
+										FontSize="12"
+										Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+										Text="{helpers:ResourceString Name=MindMapMaxFolderRowsDescription}"
+										TextWrapping="Wrap" />
+									<Slider
+										x:Name="MindMapMaxFolderRowsSlider"
+										Padding="4,0,4,0"
+										Maximum="100"
+										Minimum="1"
+										SnapsTo="Ticks"
+										TickFrequency="1"
+										TickPlacement="BottomRight"
+										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapMaxFolderRows, Mode=TwoWay}" />
 								</StackPanel>
 
 							</Grid>

@@ -114,7 +114,7 @@ namespace Files.App.Views.Layouts
 		/// <summary>
 		/// The nodes that are drawn, the root not counted.
 		/// </summary>
-		internal int VisibleNodeCount => Tree is null ? 0 : Tree.Visible.Count(node => node != Tree.Root && !node.IsMoreFiles);
+		internal int VisibleNodeCount => Tree is null ? 0 : Tree.Visible.Count(node => node != Tree.Root && !node.IsMore);
 
 		/// <summary>
 		/// The text the map is searched for, or an empty string while it is not.
@@ -136,7 +136,7 @@ namespace Files.App.Views.Layouts
 		protected override bool CanGetItemFromElement(object element) => false;
 
 		protected override IEnumerable<ListedItem> SelectableItems
-			=> Tree?.Visible.Where(node => node != Tree.Root && !node.IsMoreFiles).Select(node => node.Item) ?? [];
+			=> Tree?.Visible.Where(node => node != Tree.Root && !node.IsMore).Select(node => node.Item) ?? [];
 
 		// Constructor
 
@@ -248,7 +248,7 @@ namespace Files.App.Views.Layouts
 				if (map.X < place.X || map.X > place.X + place.Width || map.Y < place.Y || map.Y > place.Y + place.Height)
 					continue;
 
-				if (place.Node.IsMoreFiles)
+				if (place.Node.IsMore)
 					continue;
 
 				var item = place.Node.Item;
@@ -279,7 +279,7 @@ namespace Files.App.Views.Layouts
 
 		// The base class reads the collection view, which this page never fills: its rows come from the tree
 		protected override IEnumerable<ListedItem> GetAllItems()
-			=> Tree?.Visible.Where(node => !node.IsMoreFiles).Select(node => node.Item) ?? [];
+			=> Tree?.Visible.Where(node => !node.IsMore).Select(node => node.Item) ?? [];
 
 		protected override int GetItemId(ListedItem item)
 			=> Tree?.Find(item)?.Index ?? -1;
@@ -355,7 +355,7 @@ namespace Files.App.Views.Layouts
 					break;
 
 				case "contextmenu":
-					if (GetNodeById(message) is { IsMoreFiles: true })
+					if (GetNodeById(message) is { IsMore: true })
 						break;
 
 					base.OnWebMessage(message);
@@ -431,9 +431,9 @@ namespace Files.App.Views.Layouts
 				return;
 			}
 
-			if (node.IsMoreFiles)
+			if (node.IsMore)
 			{
-				ShowMoreFiles(node);
+				ShowMore(node);
 				return;
 			}
 
@@ -448,7 +448,7 @@ namespace Files.App.Views.Layouts
 			{
 				var first = Math.Min(anchor.Index, node.Index);
 				var last = Math.Max(anchor.Index, node.Index);
-				SetSelection(tree.Visible.Skip(first).Take(last - first + 1).Where(n => n != tree.Root && !n.IsMoreFiles).Select(n => n.Item));
+				SetSelection(tree.Visible.Skip(first).Take(last - first + 1).Where(n => n != tree.Root && !n.IsMore).Select(n => n.Item));
 			}
 			else
 			{
@@ -510,7 +510,7 @@ namespace Files.App.Views.Layouts
 
 		private async Task OnDoubleClickCore(JsonElement message)
 		{
-			if (GetNodeById(message) is not { } node || node == Tree?.Root || node.IsMoreFiles)
+			if (GetNodeById(message) is not { } node || node == Tree?.Root || node.IsMore)
 				return;
 
 			if (IsRenamingItem)
@@ -522,16 +522,20 @@ namespace Files.App.Views.Layouts
 
 		private void OnMore(JsonElement message)
 		{
-			if (GetNodeById(message) is { IsMoreFiles: true } node)
-				ShowMoreFiles(node);
+			if (GetNodeById(message) is { IsMore: true } node)
+				ShowMore(node);
 		}
 
-		private void ShowMoreFiles(MindMapNode node)
+		private void ShowMore(MindMapNode node)
 		{
 			if (Tree is not { } tree || node.Parent is not { } folder)
 				return;
 
-			tree.ShowAllFiles(folder);
+			if (node.IsMoreFolders)
+				tree.ShowAllFolders(folder);
+			else
+				tree.ShowAllFiles(folder);
+
 			RenderMap();
 		}
 
@@ -678,8 +682,8 @@ namespace Files.App.Views.Layouts
 		private static MindMapNode? GetUnselectedTarget(MindMapTree tree, MindMapDirection direction)
 			=> direction switch
 			{
-				MindMapDirection.End => tree.Visible.LastOrDefault(node => node != tree.Root && !node.IsMoreFiles),
-				MindMapDirection.Up or MindMapDirection.Down or MindMapDirection.Home => tree.Visible.FirstOrDefault(node => node != tree.Root && !node.IsMoreFiles),
+				MindMapDirection.End => tree.Visible.LastOrDefault(node => node != tree.Root && !node.IsMore),
+				MindMapDirection.Up or MindMapDirection.Down or MindMapDirection.Home => tree.Visible.FirstOrDefault(node => node != tree.Root && !node.IsMore),
 				_ => null,
 			};
 
@@ -737,7 +741,7 @@ namespace Files.App.Views.Layouts
 					return;
 
 				// A map that shows nothing but its root has no first node to go to
-				next = tree.Visible.Skip(1).FirstOrDefault(node => !node.IsMoreFiles);
+				next = tree.Visible.Skip(1).FirstOrDefault(node => !node.IsMore);
 
 				if (next is null)
 					return;
@@ -771,11 +775,19 @@ namespace Files.App.Views.Layouts
 					_ = LogFailureAsync(ExpandAllAsync());
 				}
 			}
-			else if (propertyName == nameof(ILayoutSettingsService.MindMapMaxRows))
+			else if (propertyName == nameof(ILayoutSettingsService.MindMapMaxFileRows))
 			{
 				if (Tree is { } tree)
 				{
-					tree.SetFileCap(LayoutSettingsService.MindMapMaxRows);
+					tree.SetFileCap(LayoutSettingsService.MindMapMaxFileRows);
+					RenderMap();
+				}
+			}
+			else if (propertyName == nameof(ILayoutSettingsService.MindMapMaxFolderRows))
+			{
+				if (Tree is { } tree)
+				{
+					tree.SetFolderCap(LayoutSettingsService.MindMapMaxFolderRows);
 					RenderMap();
 				}
 			}
@@ -864,7 +876,7 @@ namespace Files.App.Views.Layouts
 			// it is set here the way ResetItemOpacity sets it for the listed items
 			rootItem.Opacity = rootItem.IsHiddenItem ? Constants.UI.DimItemOpacity : 1d;
 
-			var tree = new MindMapTree(rootItem, LayoutSettingsService.MindMapMaxRows);
+			var tree = new MindMapTree(rootItem, LayoutSettingsService.MindMapMaxFileRows, LayoutSettingsService.MindMapMaxFolderRows);
 			Tree = tree;
 
 			var items = OrderChildren(Snapshot(shellViewModel));
@@ -1640,9 +1652,11 @@ namespace Files.App.Views.Layouts
 			=> MeasureName(DisplayName(node), FontWeightOf(node.Level, node.IsFolder), zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0));
 
 		private static string DisplayName(MindMapNode node)
-			=> node.IsMoreFiles
-				? Strings.MindMapMoreFiles.GetLocalizedFormatResource(node.Parent?.HiddenFileCount ?? 0)
-				: node.Name;
+			=> node.IsMoreFolders
+				? Strings.MindMapMoreFolders.GetLocalizedFormatResource(node.Parent?.HiddenFolderCount ?? 0)
+				: node.IsMoreFiles
+					? Strings.MindMapMoreFiles.GetLocalizedFormatResource(node.Parent?.HiddenFileCount ?? 0)
+					: node.Name;
 
 		private static Windows.UI.Text.FontWeight FontWeightOf(int level, bool isFolder)
 			=> level == 1 ? FontWeights.Bold : isFolder ? FontWeights.SemiBold : FontWeights.Normal;
@@ -1735,7 +1749,7 @@ namespace Files.App.Views.Layouts
 				node.IsExpanded,
 				node.IsLoading,
 				hasHandle,
-				node.IsMoreFiles,
+				node.IsMore,
 				dimmed.Contains(node),
 				selected.Contains(node.Item),
 				RenamingItem == node.Item,
@@ -1745,7 +1759,7 @@ namespace Files.App.Views.Layouts
 						? palette.Branches[tree.GetBranchIndex(node) % palette.Branches.Length]
 						: palette.CardStroke
 					: null,
-				isRoot ? palette.RootText : node.IsMoreFiles ? palette.Root : palette.Text,
+				isRoot ? palette.RootText : node.IsMore ? palette.Root : palette.Text,
 				IconKeyOf(node),
 				upright,
 				iconX,
@@ -1915,7 +1929,7 @@ namespace Files.App.Views.Layouts
 
 		// The key the page draws an icon by: one for folders and one per extension
 		private static string IconKeyOf(MindMapNode node)
-			=> node.IsMoreFiles ? string.Empty : node.IsFolder ? "folder" : "file:" + (node.Item.FileExtension ?? string.Empty).ToLowerInvariant();
+			=> node.IsMore ? string.Empty : node.IsFolder ? "folder" : "file:" + (node.Item.FileExtension ?? string.Empty).ToLowerInvariant();
 
 		// Asks for the icons the drawn nodes need and sends the ones that arrived
 		private void EnqueueIconLoads()
@@ -1927,7 +1941,7 @@ namespace Files.App.Views.Layouts
 
 			foreach (var node in tree.Visible)
 			{
-				if (node.IsMoreFiles)
+				if (node.IsMore)
 					continue;
 
 				var key = IconKeyOf(node);
