@@ -676,6 +676,10 @@ namespace Files.App.Utils.Storage
 			}
 		}
 
+		// Avoids a WinRT async round trip per item when the archive entry is already known.
+		internal BaseBasicProperties? GetListedBasicProperties()
+			=> CurrentEncoding is null && listedEntry is { } ownEntry ? new ZipFileBasicProperties(ownEntry) : null;
+
 		private async Task<BaseBasicProperties> GetBasicProperties()
 		{
 			// The entry the file was listed from already has its properties

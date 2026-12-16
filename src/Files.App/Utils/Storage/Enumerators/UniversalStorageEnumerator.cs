@@ -202,7 +202,8 @@ namespace Files.App.Utils.Storage
 			StorageFolderWithPath? currentStorageFolder,
 			CancellationToken cancellationToken)
 		{
-			var basicProperties = await folder.GetBasicPropertiesAsync();
+			var basicProperties = (folder as ZipStorageFolder)?.GetListedBasicProperties()
+				?? await folder.GetBasicPropertiesAsync();
 			if (!cancellationToken.IsCancellationRequested)
 			{
 				if (folder is ShortcutStorageFolder linkFolder)
@@ -277,7 +278,8 @@ namespace Files.App.Utils.Storage
 			StorageFolderWithPath? currentStorageFolder,
 			CancellationToken cancellationToken)
 		{
-			var basicProperties = await file.GetBasicPropertiesAsync();
+			var basicProperties = (file as ZipStorageFile)?.GetListedBasicProperties()
+				?? await file.GetBasicPropertiesAsync();
 			// Display name does not include extension
 			var itemName = file.Name;
 			var itemModifiedDate = basicProperties.DateModified;

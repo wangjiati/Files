@@ -172,6 +172,12 @@ namespace Files.App.Utils.Storage
 
 		public override IAsyncOperation<BaseStorageFolder?> GetParentAsync() => throw new NotSupportedException();
 
+		// Avoids a WinRT async round trip per item when the archive entry is already known.
+		internal BaseBasicProperties? GetListedBasicProperties()
+			=> CurrentEncoding is null && listedEntry is { } ownEntry
+				? ownEntry.FileName is null ? new BaseBasicProperties() : new ZipFolderBasicProperties(ownEntry)
+				: null;
+
 		private async Task<BaseBasicProperties> GetBasicProperties()
 		{
 			// A folder that was listed already knows its own entry; absent entries are represented by an empty one
