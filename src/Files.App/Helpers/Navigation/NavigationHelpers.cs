@@ -50,7 +50,7 @@ namespace Files.App.Helpers
 			return AddNewTabByPathAsync(typeof(ShellPanesPage), "Home", true);
 		}
 
-		public static async Task AddNewTabByPathAsync(Type type, string? path, bool switchToNewTab, int atIndex = -1)
+		public static Task AddNewTabByPathAsync(Type type, string? path, bool switchToNewTab, int atIndex = -1)
 		{
 			if (string.IsNullOrEmpty(path))
 			{
@@ -84,10 +84,13 @@ namespace Files.App.Helpers
 			if (switchToNewTab)
 				App.AppModel.TabStripSelectedIndex = index;
 
-			await SafetyExtensions.IgnoreExceptions(() => UpdateTabInfoAsync(tabItem, path), App.Logger);
+			// The tab is already usable with its initial header and icon; resolve the display
+			// metadata and folder icon off the navigation/restore path.
+			_ = SafetyExtensions.IgnoreExceptions(() => UpdateTabInfoAsync(tabItem, path), App.Logger);
+			return Task.CompletedTask;
 		}
 
-		public static async Task AddNewTabByParamAsync(Type type, object? tabViewItemArgs, int atIndex = -1, bool switchToNewTab = true)
+		public static Task AddNewTabByParamAsync(Type type, object? tabViewItemArgs, int atIndex = -1, bool switchToNewTab = true)
 		{
 			var tabItem = new Files.App.UserControls.TabBar.TabBarItem()
 			{
@@ -111,7 +114,8 @@ namespace Files.App.Helpers
 			if (switchToNewTab)
 				App.AppModel.TabStripSelectedIndex = index;
 
-			await SafetyExtensions.IgnoreExceptions(() => UpdateTabInfoAsync(tabItem, tabViewItemArgs), App.Logger);
+			_ = SafetyExtensions.IgnoreExceptions(() => UpdateTabInfoAsync(tabItem, tabViewItemArgs), App.Logger);
+			return Task.CompletedTask;
 		}
 
 		private static string GetInitialTabHeader(object? navigationArg)
@@ -159,6 +163,22 @@ namespace Files.App.Helpers
 		private static async Task UpdateTabInfoAsync(TabBarItem tabItem, object? navigationArg)
 		{
 			tabItem.AllowStorageItemDrop = true;
+
+			// Reflect the new folder name while the shell lookup for the display name and icon is still running.
+			if (navigationArg is string quickPath && !string.IsNullOrEmpty(quickPath))
+			{
+				var quickHeader = GetInitialTabHeader(quickPath);
+				if (!string.IsNullOrEmpty(quickHeader))
+				{
+					tabItem.Description = quickHeader;
+					tabItem.Header = quickHeader;
+					tabItem.ToolTipText = quickPath;
+				}
+			}
+			else if (navigationArg is PaneNavigationArguments quickPanes && GetInitialTabHeader(quickPanes) is { Length: > 0 } quickHeader)
+			{
+				tabItem.Header = quickHeader;
+			}
 
 			(string? Header, IconSource? Icon, string? ToolTip) result = default;
 			if (navigationArg is PaneNavigationArguments paneArgs)

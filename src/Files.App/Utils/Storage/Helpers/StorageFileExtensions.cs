@@ -179,6 +179,7 @@ namespace Files.App.Utils.Storage
 		public static async Task<List<PathBoxItem>> GetDirectoryPathComponentsWithDisplayNameAsync(string value)
 		{
 			var pathBoxItems = GetDirectoryPathComponents(value);
+			var lookups = new List<Task>(pathBoxItems.Count);
 
 			foreach (var item in pathBoxItems)
 			{
@@ -189,18 +190,26 @@ namespace Files.App.Utils.Storage
 				else if (item.Path == "Settings")
 					item.Title = Strings.Settings.GetLocalizedResource();
 				else
-				{
-					var path = item.Path!;
-					BaseStorageFolder? folder = await FilesystemTasks.WrapNullable(() => DangerousGetFolderFromPathAsync(path));
-
-					if (!string.IsNullOrEmpty(folder?.DisplayName))
-						item.Title = folder.DisplayName;
-				}
-
-				item.ChevronToolTip = string.Format(Strings.BreadcrumbBarChevronButtonToolTip.GetLocalizedResource(), item.Title);
+					lookups.Add(ResolveDisplayNameAsync(item, item.Path!));
 			}
 
+			// Each ancestor lookup is an independent shell call; resolving them together
+			// keeps the address bar latency on deep paths to the slowest segment instead of the sum.
+			if (lookups.Count > 0)
+				await Task.WhenAll(lookups);
+
+			foreach (var item in pathBoxItems)
+				item.ChevronToolTip = string.Format(Strings.BreadcrumbBarChevronButtonToolTip.GetLocalizedResource(), item.Title);
+
 			return pathBoxItems;
+
+			static async Task ResolveDisplayNameAsync(PathBoxItem item, string path)
+			{
+				BaseStorageFolder? folder = await FilesystemTasks.WrapNullable(() => DangerousGetFolderFromPathAsync(path));
+
+				if (!string.IsNullOrEmpty(folder?.DisplayName))
+					item.Title = folder.DisplayName;
+			}
 		}
 
 		public static string GetResolvedPath(string path, bool isFtp)

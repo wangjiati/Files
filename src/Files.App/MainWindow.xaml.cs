@@ -283,9 +283,6 @@ namespace Files.App
 				int.TryParse(parsedArgs[2].Split('&')[0], out var dx) &&
 				int.TryParse(parsedArgs[3], out var dy))
 				AppWindow?.Move(new(dx - 100, dy - 16));
-			var folderResult = await FilesystemTasks.Wrap(() => StorageFolder.GetFolderFromPathAsync(unescapedValue).AsTask());
-			if (folderResult.Result is { } folder && !string.IsNullOrEmpty(folder.Path))
-				unescapedValue = folder.Path;
 
 			switch (parsedArgs[0])
 			{
@@ -295,6 +292,7 @@ namespace Files.App
 						new SuppressNavigationTransitionInfo());
 					break;
 				case "folder":
+					unescapedValue = await NormalizeFolderPathAsync(unescapedValue);
 					rootFrame.Navigate(typeof(MainPage),
 						new MainPageNavigationArguments() { Parameter = unescapedValue, IgnoreStartupSettings = true },
 						new SuppressNavigationTransitionInfo());
@@ -316,6 +314,19 @@ namespace Files.App
 		{
 			await Task.Delay(100);
 			Ioc.Default.GetService<IContentPageContext>()?.ShellPage?.PaneHolder?.FocusActivePane();
+		}
+
+		// Short (8.3) names need a shell lookup to normalize (#6190); regular full paths already are their long form.
+		private static async Task<string> NormalizeFolderPathAsync(string path)
+		{
+			if (string.IsNullOrWhiteSpace(path) || !path.Contains('~'))
+				return path;
+
+			var folderResult = await FilesystemTasks.Wrap(() => StorageFolder.GetFolderFromPathAsync(path).AsTask());
+			if (folderResult.Result is { } folder && !string.IsNullOrEmpty(folder.Path))
+				return folder.Path;
+
+			return path;
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(Frame))]
@@ -369,9 +380,7 @@ namespace Files.App
 				if (!string.IsNullOrEmpty(payload))
 				{
 					payload = ShellHelpers.ResolveShellPath(payload);
-					var folderResult = await FilesystemTasks.Wrap(() => StorageFolder.GetFolderFromPathAsync(payload).AsTask());
-					if (folderResult.Result is { } folder && !string.IsNullOrEmpty(folder.Path))
-						payload = folder.Path; // Convert short name to long name (#6190)
+					payload = await NormalizeFolderPathAsync(payload);
 				}
 
 				var generalSettingsService = Ioc.Default.GetService<IGeneralSettingsService>();

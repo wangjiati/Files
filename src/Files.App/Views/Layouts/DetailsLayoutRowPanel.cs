@@ -25,6 +25,7 @@ namespace Files.App.Views.Layouts
 		private readonly Dictionary<string, TextBlock> _generatedCells = [];
 		private readonly HashSet<string> _textProperties = [];
 		private INotifyPropertyChanged? _item;
+		private bool _hasShellPropertyCells;
 		private double[] _childWidths = [];
 		private int[] _orderedIndices = [];
 		private int[] _orderKeys = [];
@@ -123,11 +124,20 @@ namespace Files.App.Views.Layouts
 					continue;
 				}
 
-				cell.Text = ColumnValueHelper.GetText(item, id) ?? string.Empty;
-				if (DetailsLayoutColumnDefinitions.Get(id)?.GetToolTip is { } getToolTip)
+				var text = ColumnValueHelper.GetText(item, id) ?? string.Empty;
+				var getToolTip = DetailsLayoutColumnDefinitions.Get(id)?.GetToolTip;
+				if (cell.Text != text)
+				{
+					cell.Text = text;
+					if (getToolTip is not null)
+						ToolTipService.SetToolTip(cell, getToolTip(item));
+					else
+						UpdateToolTip(cell);
+				}
+				else if (getToolTip is not null)
+				{
 					ToolTipService.SetToolTip(cell, getToolTip(item));
-				else
-					UpdateToolTip(cell);
+				}
 			}
 		}
 
@@ -164,8 +174,13 @@ namespace Files.App.Views.Layouts
 
 		private void AttachItem()
 		{
+			var newItem = DataContext as INotifyPropertyChanged;
+			// DataContextChanged and Loaded both call this during realization; skip the duplicate pass.
+			if (_item is not null && ReferenceEquals(_item, newItem))
+				return;
+
 			DetachItem();
-			_item = DataContext as INotifyPropertyChanged;
+			_item = newItem;
 			if (_item is not null)
 				_item.PropertyChanged += Item_PropertyChanged;
 
@@ -182,11 +197,17 @@ namespace Files.App.Views.Layouts
 
 		private void Item_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (!string.IsNullOrEmpty(e.PropertyName) &&
-				e.PropertyName is not nameof(ListedItem.ShellPropertyValues) &&
-				!_textProperties.Contains(e.PropertyName))
+			if (!string.IsNullOrEmpty(e.PropertyName))
 			{
-				return;
+				if (e.PropertyName == nameof(ListedItem.ShellPropertyValues))
+				{
+					if (!_hasShellPropertyCells)
+						return;
+				}
+				else if (!_textProperties.Contains(e.PropertyName))
+				{
+					return;
+				}
 			}
 
 			if (DispatcherQueue.HasThreadAccess)
@@ -324,6 +345,7 @@ namespace Files.App.Views.Layouts
 			_textProperties.Clear();
 			foreach (var id in _generatedCells.Keys)
 				_textProperties.UnionWith(DetailsLayoutColumnDefinitions.Get(id)?.TextProperties ?? []);
+			_hasShellPropertyCells = _generatedCells.Keys.Any(id => DetailsLayoutColumnDefinitions.Get(id) is null);
 
 			if (hasNewCells)
 				RefreshGeneratedCells();

@@ -250,6 +250,27 @@ namespace Files.App.Views.Layouts
 
 		private bool isSelectedItemsSorted = false;
 		private List<ListedItem>? selectedItems = [];
+
+		protected int SelectedItemsCount => selectedItems?.Count ?? 0;
+
+		/// <summary>
+		/// Compares a selection delta with the stored selection without sorting or copying it.
+		/// </summary>
+		protected bool SelectedItemsMatch(IReadOnlyList<ListedItem> items)
+		{
+			var currentItems = selectedItems;
+			if (currentItems is null || currentItems.Count != items.Count)
+				return false;
+
+			for (var i = 0; i < currentItems.Count; i++)
+			{
+				if (!ReferenceEquals(currentItems[i], items[i]))
+					return false;
+			}
+
+			return true;
+		}
+
 		public List<ListedItem> SelectedItems
 		{
 			get
@@ -266,12 +287,20 @@ namespace Files.App.Views.Layouts
 					isSelectedItemsSorted = true;
 				}
 
-				return SelectedItem is null || !currentItems.Contains(SelectedItem)
-					? currentItems
-					: currentItems
-						.SkipWhile(x => x != SelectedItem)
-						.Concat(currentItems.TakeWhile(x => x != SelectedItem))
-						.ToList();
+				var selectedItem = SelectedItem;
+				if (selectedItem is null)
+					return currentItems;
+
+				var selectedIndex = currentItems.IndexOf(selectedItem);
+				if (selectedIndex <= 0)
+					return currentItems;
+
+				var rotatedItems = new List<ListedItem>(currentItems.Count);
+				for (var i = selectedIndex; i < currentItems.Count; i++)
+					rotatedItems.Add(currentItems[i]);
+				for (var i = 0; i < selectedIndex; i++)
+					rotatedItems.Add(currentItems[i]);
+				return rotatedItems;
 			}
 			internal set
 			{
@@ -1111,10 +1140,21 @@ namespace Files.App.Views.Layouts
 			if (items is null)
 				return;
 
-			var isSizeKnown = !items.Any(item => string.IsNullOrEmpty(item.FileSize));
+			var isSizeKnown = true;
+			decimal size = 0;
+			foreach (var item in items)
+			{
+				if (string.IsNullOrEmpty(item.FileSize))
+				{
+					isSizeKnown = false;
+					break;
+				}
+
+				size += (decimal)item.FileSizeBytes;
+			}
+
 			if (isSizeKnown)
 			{
-				decimal size = items.Sum(item => (decimal)item.FileSizeBytes);
 				SelectedItemsPropertiesViewModel.ItemSizeBytes = size;
 				SelectedItemsPropertiesViewModel.ItemSize = size.ToSizeString();
 			}
@@ -1527,8 +1567,11 @@ namespace Files.App.Views.Layouts
 				UpdateItemToolTip(container, listedItem.ItemTooltipText);
 				InitializeDrag(container, listedItem);
 
-				if (listedItem.PreloadedIconData is not null && listedItem.FileImage is null)
+				if (listedItem.PreloadedIconData is not null && listedItem.FileImage is null &&
+					!(ParentShellPageInstance?.ShellViewModel?.TryApplyCachedPreloadedIcon(listedItem) ?? false))
+				{
 					EnqueueItemLoad(container, listedItem, shellViewModel => shellViewModel.ApplyCachedThumbnailOrPreloadedIconAsync(listedItem));
+				}
 
 				if (listedItem.LinkKind == LinkKind.None &&
 					listedItem.PrimaryItemAttribute == StorageItemTypes.File &&

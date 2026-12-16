@@ -205,7 +205,14 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 			winrt::Windows::Management::Deployment::AddPackageOptions options;
 			options.ExternalLocationUri(winrt::Windows::Foundation::Uri(root));
 			options.ForceUpdateFromAnyVersion(true);
-			manager.AddPackageByUriAsync(winrt::Windows::Foundation::Uri(identityPath), options).get();
+			auto deploymentResult = manager.AddPackageByUriAsync(winrt::Windows::Foundation::Uri(identityPath), options).get();
+			if (FAILED(deploymentResult.ExtendedErrorCode()))
+			{
+				WCHAR message[256] = {};
+				swprintf_s(message, L"identity: registration failed hresult 0x%08X", static_cast<uint32_t>(deploymentResult.ExtendedErrorCode()));
+				LauncherLog(message);
+				return {};
+			}
 			LauncherLog(L"identity: registration completed");
 
 			familyName = {};
@@ -217,9 +224,9 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 			// package before it is visible starts the app without a usable activation context
 			// (AppInstance fails with 0x80040154). Poll briefly for the family name; a fresh
 			// PackageManager is used because an existing instance caches its package list.
-			for (int attempt = 0; attempt < 25 && familyName.empty(); ++attempt)
+			for (int attempt = 0; attempt < 100 && familyName.empty(); ++attempt)
 			{
-				Sleep(200);
+				Sleep(50);
 				winrt::Windows::Management::Deployment::PackageManager probe;
 				refresh(probe);
 			}

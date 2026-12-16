@@ -20,6 +20,12 @@ namespace Files.App.Helpers
 		private static readonly Lazy<LayoutPreferencesDatabaseManager> _databaseInstance =
 			new(() => new LayoutPreferencesDatabaseManager());
 
+		// Folders without saved preferences or legacy ADS are common; remembering that avoids reopening
+		// the folder and probing the ADS on every navigation. The database revision invalidates it on writes.
+		private static readonly object _noStoredPreferenceLock = new();
+		private static readonly LruCache<string, byte> _noStoredPreferencePaths = new(512);
+		private static int _noStoredPreferenceRevision = -1;
+
 		private readonly FolderLayoutModes? _rootLayoutMode;
 
 		// Transient values supplied by a view address. They overlay the saved item but are never persisted.
@@ -652,6 +658,13 @@ namespace Files.App.Helpers
 			if (!UserSettingsService.LayoutSettingsService.SyncFolderPreferencesAcrossDirectories)
 			{
 				path = path.TrimPath() ?? string.Empty;
+
+				if (HasNoStoredPreferencesCached(path))
+				{
+					isDefaultLayout = true;
+					return GetDefaultLayoutPreferences(path);
+				}
+
 				bool? usesDefaultLayout = null;
 
 				var preferencesItem = SafetyExtensions.IgnoreExceptions(() =>
@@ -671,7 +684,10 @@ namespace Files.App.Helpers
 					// A legacy ADS migration needs the usual database check before applying a prediction.
 					preferences = GetLayoutPreferencesFromAds(path, folderFRN);
 					if (preferences is null)
+					{
 						usesDefaultLayout = true;
+						RememberNoStoredPreferences(path);
+					}
 
 					return preferences;
 				}, App.Logger);
@@ -682,6 +698,42 @@ namespace Files.App.Helpers
 
 			isDefaultLayout = true;
 			return new LayoutPreferencesItem();
+		}
+
+		private static bool HasNoStoredPreferencesCached(string path)
+		{
+			if (string.IsNullOrEmpty(path))
+				return false;
+
+			var revision = GetDatabaseManagerInstance().Revision;
+			lock (_noStoredPreferenceLock)
+			{
+				if (_noStoredPreferenceRevision != revision)
+				{
+					_noStoredPreferencePaths.Clear();
+					_noStoredPreferenceRevision = revision;
+				}
+
+				return _noStoredPreferencePaths.TryGetValue(path, out _);
+			}
+		}
+
+		private static void RememberNoStoredPreferences(string path)
+		{
+			if (string.IsNullOrEmpty(path))
+				return;
+
+			var revision = GetDatabaseManagerInstance().Revision;
+			lock (_noStoredPreferenceLock)
+			{
+				if (_noStoredPreferenceRevision != revision)
+				{
+					_noStoredPreferencePaths.Clear();
+					_noStoredPreferenceRevision = revision;
+				}
+
+				_noStoredPreferencePaths.Set(path, 0);
+			}
 		}
 
 		private static LayoutPreferencesItem? GetLayoutPreferencesFromAds(string path, ulong? frn)

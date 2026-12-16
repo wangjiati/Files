@@ -535,7 +535,7 @@ namespace Files.App.Views.Shells
 				await DisplayFilesystemConsentDialogAsync();
 		}
 
-		private volatile CancellationTokenSource? cts;
+		private int pathUpdateGeneration;
 
 		// Ensure that the path bar gets updated for user interaction
 		// whenever the path changes.We will get the individual directories from
@@ -547,12 +547,11 @@ namespace Files.App.Views.Shells
 				if (newWorkingDir is null)
 					throw new InvalidOperationException("The working directory is not available for the path bar.");
 
-				cts = new CancellationTokenSource();
-
+				var generation = Interlocked.Increment(ref pathUpdateGeneration);
 				var components = await StorageFileExtensions.GetDirectoryPathComponentsWithDisplayNameAsync(newWorkingDir);
 
-				// Cancel if overrided by single item
-				if (cts.IsCancellationRequested)
+				// A newer navigation or single-item override superseded this path update
+				if (generation != Volatile.Read(ref pathUpdateGeneration))
 					return;
 
 				// Guard against a rare race where a native CollectionChanged subscriber (e.g. the
@@ -569,7 +568,7 @@ namespace Files.App.Views.Shells
 			}
 			else
 			{
-				cts?.Cancel();
+				Interlocked.Increment(ref pathUpdateGeneration);
 
 				try
 				{

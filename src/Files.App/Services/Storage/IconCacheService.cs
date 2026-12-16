@@ -19,9 +19,12 @@ namespace Files.App.Services
 		private readonly LruCache<string, byte[]?> _cache = new(MaxCachedIcons);
 		private readonly LruCache<string, BitmapImage> _imageCache = new(MaxCachedIcons);
 
+		private static string GetIconKey(string? extension, bool isFolder, uint size)
+			=> $"{(isFolder ? ":folder:" : (extension?.ToLowerInvariant() ?? ":noext:"))}:{size}:{App.AppModel.AppWindowDPI}";
+
 		public async Task<byte[]?> GetIconAsync(string? itemPath, string? extension, bool isFolder, uint size)
 		{
-			var key = $"{(isFolder ? ":folder:" : (extension?.ToLowerInvariant() ?? ":noext:"))}:{size}:{App.AppModel.AppWindowDPI}";
+			var key = GetIconKey(extension, isFolder, size);
 
 			if (_cache.TryGetValue(key, out var cached))
 				return cached;
@@ -52,7 +55,7 @@ namespace Files.App.Services
 			if (DispatcherQueue.GetForCurrentThread() is null)
 				return null;
 
-			var key = $"{(isFolder ? ":folder:" : (extension?.ToLowerInvariant() ?? ":noext:"))}:{size}:{App.AppModel.AppWindowDPI}";
+			var key = GetIconKey(extension, isFolder, size);
 			if (_imageCache.TryGetValue(key, out var cached))
 				return cached;
 
@@ -65,6 +68,15 @@ namespace Files.App.Services
 				_imageCache.Set(key, image);
 
 			return image;
+		}
+
+		public bool TryGetCachedIconImage(string? extension, bool isFolder, uint size, out BitmapImage? image)
+		{
+			image = null;
+			if (DispatcherQueue.GetForCurrentThread() is null)
+				return false;
+
+			return _imageCache.TryGetValue(GetIconKey(extension, isFolder, size), out image);
 		}
 
 		public void Clear()

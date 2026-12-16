@@ -320,7 +320,7 @@ namespace Files.App.Views.Layouts
 			pendingSelectionChanges.Clear();
 
 			var selectedItems = ListViewBase.SelectedItems.Cast<ListedItem>().Where(x => x is not null).ToList();
-			if (!SelectedItems.SequenceEqual(selectedItems))
+			if (!SelectedItemsMatch(selectedItems))
 				SelectedItems = selectedItems;
 
 			changes.ForEach(OnSelectionChanged);
@@ -335,7 +335,7 @@ namespace Files.App.Views.Layouts
 				return;
 			}
 
-			if (e is null && SelectedItems?.Count == 0)
+			if (e is null && SelectedItemsCount == 0)
 				return;
 
 			if (e is not null && e.AddedItems.Count == 0 && e.RemovedItems.Count == 0)
@@ -343,7 +343,7 @@ namespace Files.App.Views.Layouts
 
 			var selectedItems = ListViewBase.SelectedItems.Cast<ListedItem>().Where(x => x is not null).ToList();
 
-			if (SelectedItems is not null && SelectedItems.SequenceEqual(selectedItems))
+			if (SelectedItemsMatch(selectedItems))
 				return;
 
 			SelectedItems = selectedItems;

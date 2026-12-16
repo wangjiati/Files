@@ -11,6 +11,9 @@ namespace Files.App.Data.Contracts
 
 		Task<BitmapImage?> GetIconImageAsync(string? itemPath, string? extension, bool isFolder, uint size);
 
+		/// <summary>Gets an already decoded icon image without leaving the UI thread or starting async work.</summary>
+		bool TryGetCachedIconImage(string? extension, bool isFolder, uint size, out BitmapImage? image);
+
 		void Clear();
 	}
 }

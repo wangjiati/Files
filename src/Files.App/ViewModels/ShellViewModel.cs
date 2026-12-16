@@ -2201,6 +2201,29 @@ namespace Files.App.ViewModels
 		}
 
 		/// <summary>
+		/// Applies the already decoded shared icon synchronously when the item's icon type is in the UI cache.
+		/// </summary>
+		public bool TryApplyCachedPreloadedIcon(ListedItem item)
+		{
+			var iconSize = GetPreloadIconSize();
+
+			// Image thumbnails take the async path first so a cached thumbnail can replace the generic image icon.
+			if (!item.IsFolder &&
+				FileExtensionHelpers.IsImageFile(item.FileExtension) &&
+				UserSettingsService.FoldersSettingsService.ShowThumbnails &&
+				iconSize >= 48)
+			{
+				return false;
+			}
+
+			if (!iconCacheService.TryGetCachedIconImage(item.FileExtension, item.IsFolder, iconSize, out var image) || image is null)
+				return false;
+
+			item.FileImage = image;
+			return true;
+		}
+
+		/// <summary>
 		/// Paints an item's first image at realization: the system-cached thumbnail when one exists, otherwise the preloaded icon.
 		/// </summary>
 		public async Task ApplyCachedThumbnailOrPreloadedIconAsync(ListedItem item)
@@ -3493,6 +3516,8 @@ namespace Files.App.ViewModels
 				{
 					await Task.Run(async () =>
 					{
+						// The working directory's Git check just ran in SetWorkingDirectoryAsync; reuse its result instead of reopening the repository.
+						bool? isGitRepository = string.Equals(path, WorkingDirectory, StringComparison.OrdinalIgnoreCase) ? IsValidGitDirectory : null;
 						List<ListedItem> fileList = await Win32StorageEnumerator.ListEntries(path, hFile, findData, cancellationToken, -1, GetPreloadIconSize(), intermediateAction: async (intermediateList) =>
 						{
 							RefreshDateLabels(intermediateList);
@@ -3503,7 +3528,7 @@ namespace Files.App.ViewModels
 								await OrderFilesAndFoldersAsync();
 
 							await ApplyFilesAndFoldersChangesAsync();
-						});
+						}, isGitRepository: isGitRepository);
 
 						RefreshDateLabels(fileList);
 						filesAndFolders.AddRange(fileList);
