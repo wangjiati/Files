@@ -1724,6 +1724,7 @@ namespace Files.App.ViewModels
 		// Apply changes immediately after manipulating on filesAndFolders completed
 		public async Task ApplyFilesAndFoldersChangesAsync()
 		{
+			PerformanceTrace.Mark("apply-request");
 			DirectoryFilterExecutionContext? projectionContext = null;
 			try
 			{
@@ -1824,8 +1825,10 @@ namespace Files.App.ViewModels
 
 					var displayedFoldersCount = displayedFilesAndFolders.Count(x => x.PrimaryItemAttribute == StorageItemTypes.Folder && !x.IsArchive);
 
+					PerformanceTrace.Mark("apply-ui-queued");
 					await dispatcherQueue.EnqueueOrInvokeAsync(() =>
 					{
+						PerformanceTrace.Mark("apply-ui-start");
 						try
 						{
 							if (addFilesCTS.IsCancellationRequested

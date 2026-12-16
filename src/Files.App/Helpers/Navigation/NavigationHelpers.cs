@@ -92,6 +92,7 @@ namespace Files.App.Helpers
 
 		public static Task AddNewTabByParamAsync(Type type, object? tabViewItemArgs, int atIndex = -1, bool switchToNewTab = true)
 		{
+			PerformanceTrace.Mark("addtab-item-create-start");
 			var tabItem = new Files.App.UserControls.TabBar.TabBarItem()
 			{
 				Header = GetInitialTabHeader(tabViewItemArgs),
@@ -107,14 +108,20 @@ namespace Files.App.Helpers
 			};
 
 			tabItem.ContentChanged += Control_ContentChanged;
+			PerformanceTrace.Mark("addtab-item-create-end");
 
 			var index = atIndex == -1 ? MainPageViewModel.AppInstances.Count : atIndex;
 			MainPageViewModel.AppInstances.Insert(index, tabItem);
+			PerformanceTrace.Mark("addtab-inserted");
 
 			if (switchToNewTab)
+			{
 				App.AppModel.TabStripSelectedIndex = index;
+				PerformanceTrace.Mark("addtab-selected");
+			}
 
 			_ = SafetyExtensions.IgnoreExceptions(() => UpdateTabInfoAsync(tabItem, tabViewItemArgs), App.Logger);
+			PerformanceTrace.Mark("addtab-tabinfo-scheduled");
 			return Task.CompletedTask;
 		}
 
@@ -322,6 +329,7 @@ namespace Files.App.Helpers
 		[DynamicWindowsRuntimeCast(typeof(ImageIconSource))]
 		public static async Task<(string? tabLocationHeader, IconSource tabIcon, string toolTipText)> GetSelectedTabInfoAsync(string currentPath)
 		{
+			PerformanceTrace.Mark("tab-info-start");
 			string? tabLocationHeader;
 			IconSource iconSource = new ImageIconSource();
 			string toolTipText = currentPath;
@@ -398,8 +406,10 @@ namespace Files.App.Helpers
 				}
 			}
 
+			PerformanceTrace.Mark("tab-info-path-resolved");
 			if (iconSource is ImageIconSource imageIcon && imageIcon.ImageSource is null)
 			{
+				PerformanceTrace.Mark("tab-info-icon-request");
 				var result = await FileThumbnailHelper.GetIconAsync(
 					currentPath,
 					Constants.ShellIconSizes.Small,
@@ -408,6 +418,7 @@ namespace Files.App.Helpers
 
 				if (result is not null)
 					imageIcon.ImageSource = await result.ToBitmapAsync();
+				PerformanceTrace.Mark("tab-info-icon-done");
 			}
 
 			return (tabLocationHeader, iconSource is ImageIconSource { ImageSource: null } ? GetInitialTabIcon(currentPath) : iconSource, toolTipText);

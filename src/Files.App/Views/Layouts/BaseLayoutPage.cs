@@ -627,12 +627,14 @@ namespace Files.App.Views.Layouts
 
 				// Restore the filter that was active when this entry was left, so Back and Forward
 				// return to the same filtered view instead of the whole folder.
+				PerformanceTrace.Mark("layout-overrides-start");
 				if (args.DirectoryFilter is { IsEmpty: false } restoredFilter)
 					shellViewModel.DirectoryFilter = restoredFilter;
 
 				parentShellPage.InstanceViewModel.FolderSettings.ApplyTransientOverrides(
 					args.ViewOverrides ?? DirectoryViewOverrides.Empty);
 				ParentShellPageInstance?.ToolbarViewModel.RefreshAddressSuffix();
+				PerformanceTrace.Mark("layout-overrides-done");
 
 				// pathRoot will be empty on recycle bin path
 				var workingDir = shellViewModel.WorkingDirectory ?? string.Empty;
@@ -651,6 +653,7 @@ namespace Files.App.Views.Layouts
 				parentShellPage.InstanceViewModel.IsPageTypeReleaseNotes = false;
 				parentShellPage.InstanceViewModel.IsPageTypeSettings = false;
 				parentShellPage.ToolbarViewModel.PathControlDisplayText = navigationPath;
+				PerformanceTrace.Mark("layout-page-flags-done");
 
 				var transientOverrides = folderSettings.GetTransientOverrides();
 

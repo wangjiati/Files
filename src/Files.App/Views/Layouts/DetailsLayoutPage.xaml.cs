@@ -136,8 +136,10 @@ namespace Files.App.Views.Layouts
 			ColumnFilterCommand = new RelayCommand<object>(OpenColumnFilter);
 
 			InitializeComponent();
+			PerformanceTrace.Mark("details-xaml-ready");
 			DataContext = this;
 			UpdateFilterLocationColumn();
+			PerformanceTrace.Mark("details-data-ready");
 
 			ColumnsViewModel.PropertyChanged += ColumnsViewModel_PropertyChanged;
 			ColumnsViewModel.IconColumn.PropertyChanged += IconColumn_PropertyChanged;
@@ -151,6 +153,12 @@ namespace Files.App.Views.Layouts
 			var selectionRectangle = RectangleSelection.Create(FileList, SelectionRectangle, FileList_SelectionChanged);
 			selectionRectangle.SelectionStarted += SelectionRectangle_SelectionStarted;
 			selectionRectangle.SelectionEnded += SelectionRectangle_SelectionEnded;
+			if (PerformanceTrace.IsEnabled)
+			{
+				Loaded += (_, _) => PerformanceTrace.Mark("details-loaded");
+				FileList.Loaded += (_, _) => PerformanceTrace.Mark("details-filelist-loaded");
+				LayoutUpdated += DetailsLayoutPage_TraceLayoutUpdated;
+			}
 
 			UpdateSortOptionsCommand = new RelayCommand<string>(x =>
 			{
@@ -181,9 +189,23 @@ namespace Files.App.Views.Layouts
 				}
 			});
 
+			PerformanceTrace.Mark("details-handlers-ready");
 			ApplyHeaderColumnOrder();
 			ActualThemeChanged += (_, _) => RecreateColumnHeaders();
 			PerformanceTrace.Mark("details-ctor-end");
+		}
+
+		private int _traceLayoutCount;
+
+		private void DetailsLayoutPage_TraceLayoutUpdated(object? sender, object e)
+		{
+			if (++_traceLayoutCount > 4)
+			{
+				LayoutUpdated -= DetailsLayoutPage_TraceLayoutUpdated;
+				return;
+			}
+
+			PerformanceTrace.Mark($"details-layout-{_traceLayoutCount}");
 		}
 
 		// Methods
@@ -271,6 +293,7 @@ namespace Files.App.Views.Layouts
 				navArgs.FocusOnNavigation = true;
 
 			base.OnNavigatedTo(eventArgs);
+			PerformanceTrace.Mark("details-after-base-navigation");
 
 			var parentShellPage = ParentShellPageInstance
 				?? throw new InvalidOperationException("The details layout must be associated with a shell page.");
@@ -321,6 +344,7 @@ namespace Files.App.Views.Layouts
 				IsTypeSearchResults = InstanceViewModel?.IsPageTypeSearchResults ?? false
 			});
 
+			PerformanceTrace.Mark("details-before-container-style");
 			RootGrid_SizeChanged(null, null);
 
 			SetItemContainerStyle();
@@ -1370,6 +1394,7 @@ namespace Files.App.Views.Layouts
 
 		private void FileList_Loaded(object sender, RoutedEventArgs e)
 		{
+			PerformanceTrace.Mark("details-filelist-loaded-event");
 			ContentScroller = FileList.FindDescendant<ScrollViewer>(x => x.Name == "ScrollViewer");
 			const double OffsetCorrection = 88; // HeaderGrid (40) + ListViewHeaderItem (44 + 4 margin)
 

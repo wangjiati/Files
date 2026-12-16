@@ -95,7 +95,9 @@ namespace Files.App
 #endif
 		}
 
-		private static async Task WaitForFirstFolderAsync()
+		internal static bool HasInitialFolderLoaded => serverWarmupTrigger.Task.IsCompleted;
+
+		internal static async Task WaitForStartupBackgroundAsync()
 		{
 #if DISTRIBUTION_MSIX
 			await Task.WhenAny(serverWarmupTrigger.Task, Task.Delay(TimeSpan.FromSeconds(3)));
@@ -178,6 +180,7 @@ namespace Files.App
 					// Configure Ioc here so Ioc.Default-dependent constructions warm off-thread too.
 					Ioc.Default.ConfigureServices(provider);
 					Logger = provider.GetRequiredService<ILogger<App>>();
+					PerformanceTrace.Attach(Logger);
 
 					try
 					{
@@ -271,7 +274,7 @@ namespace Files.App
 
 				await telemetryInitialization;
 				if (!isStartupTask)
-					await WaitForFirstFolderAsync();
+					await WaitForStartupBackgroundAsync();
 				await AppLifecycleHelper.InitializeAppComponentsAsync();
 			}
 		}

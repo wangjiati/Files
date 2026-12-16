@@ -11,15 +11,47 @@ namespace Files.App.Helpers
 	/// </summary>
 	internal static class PerformanceTrace
 	{
-		private static readonly bool IsEnabled = Environment.GetEnvironmentVariable("FILES_PERF_TRACE") == "1";
+		internal static readonly bool IsEnabled = Environment.GetEnvironmentVariable("FILES_PERF_TRACE") == "1";
 		private static readonly Stopwatch Watch = Stopwatch.StartNew();
+		private static readonly Lock Gate = new();
+		private static readonly List<(string Stage, long Elapsed)> Pending = [];
+		private static ILogger? Sink;
+
+		internal static void Attach(ILogger logger)
+		{
+			if (!IsEnabled)
+				return;
+
+			(string Stage, long Elapsed)[] pending;
+			lock (Gate)
+			{
+				Sink = logger;
+				pending = Pending.ToArray();
+				Pending.Clear();
+			}
+
+			foreach (var (stage, elapsed) in pending)
+				logger.LogInformation("PerfTrace: {Stage} +{Elapsed}ms", stage, elapsed);
+		}
 
 		public static void Mark(string stage)
 		{
 			if (!IsEnabled)
 				return;
 
-			App.Logger?.LogInformation("PerfTrace: {Stage} +{Elapsed}ms", stage, Watch.ElapsedMilliseconds);
+			var elapsed = Watch.ElapsedMilliseconds;
+			ILogger? logger;
+			lock (Gate)
+			{
+				logger = Sink;
+				if (logger is null)
+				{
+					Pending.Add((stage, elapsed));
+					return;
+				}
+			}
+
+			logger.LogInformation("PerfTrace: {Stage} +{Elapsed}ms", stage, elapsed);
 		}
 	}
 }

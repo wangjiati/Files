@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // SPDX-License-Identifier: MPL-2.0
 
+using Files.App.Helpers;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using System.Runtime.InteropServices;
@@ -89,20 +90,25 @@ namespace Files.App.Data.Items
 		/// <param name="minHeight">Min height to set when initialized.</param>
 		public unsafe WindowEx(int minWidth = 400, int minHeight = 300)
 		{
+			PerformanceTrace.Mark("windowex-ctor-start");
 			WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+			PerformanceTrace.Mark("windowex-handle-ready");
 			MinWidth = minWidth;
 			MinHeight = minHeight;
 			IsMaximizable = true;
 			IsMinimizable = true;
+			PerformanceTrace.Mark("windowex-presenter-ready");
 
 			_newWndProc = new(NewWindowProc);
 			var pNewWndProc = Marshal.GetFunctionPointerForDelegate<WNDPROC>(_newWndProc);
 			_oldWndProc = PInvoke.SetWindowLongPtr(new(WindowHandle), WINDOW_LONG_PTR_INDEX.GWL_WNDPROC, pNewWndProc);
+			PerformanceTrace.Mark("windowex-wndproc-ready");
 
 			Closed += WindowEx_Closed;
 			Activated += WindowEx_Activated;
 			AppWindow.Destroying += (_, _) => windows.Remove(this);
 			windows.Add(this);
+			PerformanceTrace.Mark("windowex-ctor-end");
 		}
 
 		protected virtual bool PersistPlacement => false;

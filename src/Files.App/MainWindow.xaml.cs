@@ -35,14 +35,18 @@ namespace Files.App
 
 		public MainWindow() : base(416, 316)
 		{
+			PerformanceTrace.Mark("mainwindow-ctor-start");
 			InitializeComponent();
+			PerformanceTrace.Mark("mainwindow-xaml-ready");
 
 			ExtendsContentIntoTitleBar = true;
+			PerformanceTrace.Mark("mainwindow-extends-ready");
 			Title = "Files";
 			AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
 			AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
 			AppWindow.TitleBar.ButtonPressedBackgroundColor = Colors.Transparent;
 			AppWindow.TitleBar.ButtonHoverBackgroundColor = Colors.Transparent;
+			PerformanceTrace.Mark("mainwindow-ctor-end");
 		}
 
 		private void InitializeWindowIcon()
@@ -65,6 +69,7 @@ namespace Files.App
 			Task commit = Task.CompletedTask;
 			try
 			{
+				PerformanceTrace.Mark("backdrop-commit-request");
 				commit = CompositionTarget.GetCompositorForCurrentThread().RequestCommitAsync().AsTask();
 			}
 			catch (Exception ex)
@@ -88,6 +93,7 @@ namespace Files.App
 					Debug.WriteLine(ex);
 				}
 			}
+			PerformanceTrace.Mark("backdrop-commit-ready");
 
 			var firstFrame = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 			CompositionTarget.Rendered += OnRendered;
@@ -95,6 +101,7 @@ namespace Files.App
 			try
 			{
 				Activate();
+				PerformanceTrace.Mark("window-activate-called");
 
 				// Let the initial content paint before starting the remaining initialization, but never wait forever.
 				if (await Task.WhenAny(firstFrame.Task, Task.Delay(FirstFrameTimeout)) != firstFrame.Task)
@@ -110,8 +117,8 @@ namespace Files.App
 
 			void OnRendered(object? sender, RenderedEventArgs args)
 			{
-				if (rootFrame.IsLoaded)
-					firstFrame.TrySetResult(true);
+				if (rootFrame.IsLoaded && firstFrame.TrySetResult(true))
+					PerformanceTrace.Mark("composition-rendered");
 			}
 
 			void OnClosed(object sender, WindowEventArgs args)

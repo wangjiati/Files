@@ -347,13 +347,25 @@ namespace Files.App.ViewModels
 			PerformanceTrace.Mark("mainpage-tabs-added");
 
 			PerformanceTrace.Mark("mainpage-sidebar-start");
-			var sidebarUpdates = Task.WhenAll(
-				DrivesViewModel.UpdateDrivesAsync(),
-				NetworkService.UpdateComputersAsync(),
-				NetworkService.UpdateShortcutsAsync());
+			var drivesUpdate = DrivesViewModel.UpdateDrivesAsync();
 			PerformanceTrace.Mark("mainpage-sidebar-started");
-			await sidebarUpdates;
-			PerformanceTrace.Mark("mainpage-sidebar-updated");
+			_ = UpdateSidebarNetworkLocationsAsync();
+			await drivesUpdate;
+			PerformanceTrace.Mark("mainpage-drives-updated");
+
+			async Task UpdateSidebarNetworkLocationsAsync()
+			{
+				// Shell network enumeration is slow and not needed for the first folder paint.
+				if (!App.HasInitialFolderLoaded)
+					await App.WaitForStartupBackgroundAsync();
+
+				PerformanceTrace.Mark("network-update-start");
+				await Task.WhenAll(
+					NetworkService.UpdateComputersAsync(),
+					NetworkService.UpdateShortcutsAsync());
+				PerformanceTrace.Mark("network-update-done");
+				PerformanceTrace.Mark("mainpage-sidebar-updated");
+			}
 		}
 
 		private async Task RestoreSessionTabsAsync(List<string> sessionTabs)

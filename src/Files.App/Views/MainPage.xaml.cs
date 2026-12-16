@@ -55,7 +55,22 @@ namespace Files.App.Views
 				return;
 
 			isDeferredInitializationPending = false;
+			if (PerformanceTrace.IsEnabled)
+				LayoutUpdated += MainPage_TraceLayoutUpdated;
 			_ = ViewModel.StartDeferredInitializationAsync(parameter);
+		}
+
+		private int _traceLayoutCount;
+
+		private void MainPage_TraceLayoutUpdated(object? sender, object e)
+		{
+			if (++_traceLayoutCount > 4)
+			{
+				LayoutUpdated -= MainPage_TraceLayoutUpdated;
+				return;
+			}
+
+			PerformanceTrace.Mark($"mainpage-layout-{_traceLayoutCount}");
 		}
 
 		private DispatcherQueueTimer _updateDateDisplayTimer;
@@ -647,6 +662,7 @@ namespace Files.App.Views
 
 		private void Page_Loaded(object sender, RoutedEventArgs e)
 		{
+			PerformanceTrace.Mark("mainpage-loaded-start");
 			ViewModel.OnPageLoaded();
 
 			// Loaded can fire again for a cached page; re-attach and re-apply settings-driven
@@ -672,6 +688,7 @@ namespace Files.App.Views
 			{
 				DispatcherQueue.TryEnqueue(async () => await AppRunningAsAdminPromptAsync());
 			}
+			PerformanceTrace.Mark("mainpage-loaded-end");
 		}
 
 		private void Page_Unloaded(object sender, RoutedEventArgs e)
