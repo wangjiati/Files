@@ -5901,6 +5901,9 @@
   <data name="MindMapDepth" xml:space="preserve">
     <value>显示层级</value>
   </data>
+  <data name="MindMapMaxRows" xml:space="preserve">
+    <value>最大行数</value>
+  </data>
   <data name="MindMapBranchColors" xml:space="preserve">
     <value>分支配色</value>
   </data>
@@ -5914,7 +5917,7 @@
     <value>折叠</value>
   </data>
   <data name="MindMapMoreFiles" xml:space="preserve">
-    <value>还有 {0} 个文件未显示，单击全部显示</value>
+    <value>显示更多（{0}）</value>
   </data>
   <data name="MindMapCollapseAll" xml:space="preserve">
     <value>折叠全部</value>

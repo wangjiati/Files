@@ -23,6 +23,9 @@ namespace Files.App.Helpers
 
 			foreach (var node in tree.Visible)
 			{
+				if (node.IsMoreFiles)
+					continue;
+
 				builder.Append(FormatLine(node));
 				builder.Append('\n');
 			}

@@ -20,14 +20,14 @@ namespace Files.App.UnitTests.MindMap
 
 		// A root and one child, joined by a curve
 		private static MapNode RootNode() => new(
-			0, -1, 24, 26, 100, 28, 40, 1, "Root", true, true, false, false, null,
+			0, -1, 24, 26, 100, 28, 40, 1, "Root", true, true, false, false, false,
 			false, false, false, Palette.Root, Palette.CardStroke, Palette.RootText, "folder",
-			false, 34, 32, 57, 26, 60, 28, 0, 0, 0, 0, 0);
+			false, 34, 32, 57, 26, 60, 28, 0, 0);
 
 		private static MapNode ChildNode() => new(
-			1, 0, 180, 58, 100, 28, 72, 2, "A & B", true, false, false, true, "+3",
+			1, 0, 180, 58, 100, 28, 72, 2, "A & B", true, false, false, true, false,
 			false, false, false, Palette.Card, Palette.CardStroke, Palette.Text, "folder",
-			false, 190, 64, 213, 58, 40, 28, 260, 63, 30, 248, 61);
+			false, 190, 64, 213, 58, 40, 28, 248, 61);
 
 		private static MapMessage Map(MapNode[] nodes, MapEdge[] edges)
 			=> new("map", 400, 200, 100, Metrics, Style, "Segoe UI", Palette, nodes, edges);

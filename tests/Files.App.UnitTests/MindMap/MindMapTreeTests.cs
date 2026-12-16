@@ -91,10 +91,15 @@ namespace Files.App.UnitTests.MindMap
 			}
 			tree.SetChildren(tree.Root, items);
 
-			Assert.AreEqual(10, tree.GetShownChildren(tree.Root).Count);   // 2 folders + 8 files
+			var shown = tree.GetShownChildren(tree.Root);
+			Assert.AreEqual(11, shown.Count);   // 2 folders + 8 files + the show-more row
 			Assert.AreEqual(1, tree.Root.HiddenFileCount);
-			Assert.IsFalse(tree.GetShownChildren(tree.Root).Any(n => n.Name == "f9.txt"));
-			Assert.IsTrue(tree.GetShownChildren(tree.Root).Any(n => n.Name == "Zeta"));
+			Assert.IsFalse(shown.Any(n => n.Name == "f9.txt"));
+			Assert.IsTrue(shown.Any(n => n.Name == "Zeta"));
+			Assert.IsTrue(shown[^1].IsMoreFiles);
+			Assert.AreSame(tree.Root, shown[^1].Parent);
+			Assert.IsTrue(tree.Visible.Contains(shown[^1]));
+			Assert.AreEqual(tree.Visible.Count - 1, shown[^1].Index);
 		}
 
 		[TestMethod]
@@ -114,19 +119,41 @@ namespace Files.App.UnitTests.MindMap
 			tree.ShowAllFiles(tree.Root);
 			Assert.AreEqual(9, tree.GetShownChildren(tree.Root).Count);
 			Assert.AreEqual(0, tree.Root.HiddenFileCount);
+			Assert.IsFalse(tree.Visible.Any(n => n.IsMoreFiles));
 		}
 
 		[TestMethod]
-		public void Toggle_OnCollapsedFolderWithWithheldFiles_ShowsAllFiles()
+		public void Toggle_OnExpandedFolderWithWithheldFiles_KeepsTheCapAndShowMoreRow()
 		{
 			var tree = new MindMapTree(Folder(@"C:\Root"));
 			tree.SetChildren(tree.Root, Enumerable.Range(1, 9).Select(i => File($@"C:\Root\f{i}.txt")).ToList());
 			tree.Toggle(tree.Root);
 			Assert.IsFalse(tree.Root.IsExpanded);
+			Assert.IsEmpty(tree.GetShownChildren(tree.Root));
 			tree.Toggle(tree.Root);
 			Assert.IsTrue(tree.Root.IsExpanded);
-			Assert.IsTrue(tree.Root.ShowAllFiles);
-			Assert.AreEqual(9, tree.GetShownChildren(tree.Root).Count);
+			Assert.IsFalse(tree.Root.ShowAllFiles);
+			Assert.AreEqual(9, tree.GetShownChildren(tree.Root).Count); // 8 files + the show-more row
+			Assert.IsTrue(tree.GetShownChildren(tree.Root)[^1].IsMoreFiles);
+		}
+
+		[TestMethod]
+		public void SetFileCap_UpdatesTheRowsAndTheShowMoreCount()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"), 2);
+			tree.SetChildren(tree.Root, Enumerable.Range(1, 6).Select(i => File($@"C:\Root\f{i}.txt")).ToList());
+
+			Assert.AreEqual(3, tree.GetShownChildren(tree.Root).Count); // 2 files + the show-more row
+			Assert.AreEqual(4, tree.Root.HiddenFileCount);
+
+			tree.SetFileCap(4);
+			Assert.AreEqual(5, tree.GetShownChildren(tree.Root).Count); // 4 files + the show-more row
+			Assert.AreEqual(2, tree.Root.HiddenFileCount);
+
+			tree.SetFileCap(0);
+			Assert.AreEqual(6, tree.GetShownChildren(tree.Root).Count);
+			Assert.AreEqual(0, tree.Root.HiddenFileCount);
+			Assert.IsFalse(tree.Visible.Any(n => n.IsMoreFiles));
 		}
 
 		[TestMethod]
@@ -288,10 +315,12 @@ namespace Files.App.UnitTests.MindMap
 			tree.SetChildren(tree.Root, Enumerable.Range(1, 9).Select(i => File($@"C:\Root\f{i}.txt")).ToList());
 			var f9 = tree.Root.Children![8];
 			Assert.IsFalse(f9.IsVisible);
+			Assert.IsTrue(tree.Visible.Any(n => n.IsMoreFiles));
 
 			Assert.IsTrue(tree.Reveal([f9]));
 			Assert.IsTrue(tree.Root.ShowAllFiles);
 			Assert.IsTrue(f9.IsVisible);
+			Assert.IsFalse(tree.Visible.Any(n => n.IsMoreFiles));
 			Assert.IsFalse(tree.Reveal([f9]));
 
 			// A hit within the cap has nothing withheld to lift

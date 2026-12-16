@@ -252,6 +252,12 @@ namespace Files.App.Data.Contracts
 		int MindMapInitialDepth { get; set; }
 
 		/// <summary>
+		/// Gets or sets the number of file rows a folder shows in the mind map before the rest are
+		/// reached through the show-more row.
+		/// </summary>
+		int MindMapMaxRows { get; set; }
+
+		/// <summary>
 		/// Gets or sets a value indicating the zoom of the mind map, in percent.
 		/// </summary>
 		double MindMapZoomPercent { get; set; }

@@ -114,7 +114,7 @@ namespace Files.App.Views.Layouts
 		/// <summary>
 		/// The nodes that are drawn, the root not counted.
 		/// </summary>
-		internal int VisibleNodeCount => Tree is null ? 0 : Tree.Visible.Count - 1;
+		internal int VisibleNodeCount => Tree is null ? 0 : Tree.Visible.Count(node => node != Tree.Root && !node.IsMoreFiles);
 
 		/// <summary>
 		/// The text the map is searched for, or an empty string while it is not.
@@ -136,7 +136,7 @@ namespace Files.App.Views.Layouts
 		protected override bool CanGetItemFromElement(object element) => false;
 
 		protected override IEnumerable<ListedItem> SelectableItems
-			=> Tree?.Visible.Where(node => node != Tree.Root).Select(node => node.Item) ?? [];
+			=> Tree?.Visible.Where(node => node != Tree.Root && !node.IsMoreFiles).Select(node => node.Item) ?? [];
 
 		// Constructor
 
@@ -248,6 +248,9 @@ namespace Files.App.Views.Layouts
 				if (map.X < place.X || map.X > place.X + place.Width || map.Y < place.Y || map.Y > place.Y + place.Height)
 					continue;
 
+				if (place.Node.IsMoreFiles)
+					continue;
+
 				var item = place.Node.Item;
 
 				// Only what a drop can go into takes one: a folder, an executable or a script
@@ -276,7 +279,7 @@ namespace Files.App.Views.Layouts
 
 		// The base class reads the collection view, which this page never fills: its rows come from the tree
 		protected override IEnumerable<ListedItem> GetAllItems()
-			=> Tree?.Visible.Select(node => node.Item) ?? [];
+			=> Tree?.Visible.Where(node => !node.IsMoreFiles).Select(node => node.Item) ?? [];
 
 		protected override int GetItemId(ListedItem item)
 			=> Tree?.Find(item)?.Index ?? -1;
@@ -347,8 +350,15 @@ namespace Files.App.Views.Layouts
 						_ = LogFailureAsync(ToggleNodeAsync(handleNode));
 					break;
 
-				case "chip":
-					OnChip(message);
+				case "more":
+					OnMore(message);
+					break;
+
+				case "contextmenu":
+					if (GetNodeById(message) is { IsMoreFiles: true })
+						break;
+
+					base.OnWebMessage(message);
 					break;
 
 				case "zoom":
@@ -421,6 +431,12 @@ namespace Files.App.Views.Layouts
 				return;
 			}
 
+			if (node.IsMoreFiles)
+			{
+				ShowMoreFiles(node);
+				return;
+			}
+
 			if (ctrl)
 			{
 				if (Selection.Contains(node.Item))
@@ -432,7 +448,7 @@ namespace Files.App.Views.Layouts
 			{
 				var first = Math.Min(anchor.Index, node.Index);
 				var last = Math.Max(anchor.Index, node.Index);
-				SetSelection(tree.Visible.Skip(first).Take(last - first + 1).Where(n => n != tree.Root).Select(n => n.Item));
+				SetSelection(tree.Visible.Skip(first).Take(last - first + 1).Where(n => n != tree.Root && !n.IsMoreFiles).Select(n => n.Item));
 			}
 			else
 			{
@@ -494,7 +510,7 @@ namespace Files.App.Views.Layouts
 
 		private async Task OnDoubleClickCore(JsonElement message)
 		{
-			if (GetNodeById(message) is not { } node || node == Tree?.Root)
+			if (GetNodeById(message) is not { } node || node == Tree?.Root || node.IsMoreFiles)
 				return;
 
 			if (IsRenamingItem)
@@ -504,17 +520,18 @@ namespace Files.App.Views.Layouts
 			await OpenItemOrMindMapAsync(node.Item);
 		}
 
-		private void OnChip(JsonElement message)
+		private void OnMore(JsonElement message)
 		{
-			if (GetNodeById(message) is not { } node || Tree is not { } tree)
+			if (GetNodeById(message) is { IsMoreFiles: true } node)
+				ShowMoreFiles(node);
+		}
+
+		private void ShowMoreFiles(MindMapNode node)
+		{
+			if (Tree is not { } tree || node.Parent is not { } folder)
 				return;
 
-			tree.ShowAllFiles(node);
-
-			// A folded folder draws no file at all, so the chip opens it as well
-			if (node.IsLoaded && !node.IsExpanded)
-				tree.ExpandAfterLoad(node);
-
+			tree.ShowAllFiles(folder);
 			RenderMap();
 		}
 
@@ -661,8 +678,8 @@ namespace Files.App.Views.Layouts
 		private static MindMapNode? GetUnselectedTarget(MindMapTree tree, MindMapDirection direction)
 			=> direction switch
 			{
-				MindMapDirection.End => tree.Visible.LastOrDefault(node => node != tree.Root),
-				MindMapDirection.Up or MindMapDirection.Down or MindMapDirection.Home => tree.Visible.FirstOrDefault(node => node != tree.Root),
+				MindMapDirection.End => tree.Visible.LastOrDefault(node => node != tree.Root && !node.IsMoreFiles),
+				MindMapDirection.Up or MindMapDirection.Down or MindMapDirection.Home => tree.Visible.FirstOrDefault(node => node != tree.Root && !node.IsMoreFiles),
 				_ => null,
 			};
 
@@ -720,10 +737,10 @@ namespace Files.App.Views.Layouts
 					return;
 
 				// A map that shows nothing but its root has no first node to go to
-				if (tree.Visible.Count < 2)
-					return;
+				next = tree.Visible.Skip(1).FirstOrDefault(node => !node.IsMoreFiles);
 
-				next = tree.Visible[1];
+				if (next is null)
+					return;
 			}
 
 			ItemManipulationModel.SetSelectedItem(next.Item);
@@ -752,6 +769,14 @@ namespace Files.App.Views.Layouts
 				{
 					tree.CollapseDeeperThan(LayoutSettingsService.MindMapInitialDepth);
 					_ = LogFailureAsync(ExpandAllAsync());
+				}
+			}
+			else if (propertyName == nameof(ILayoutSettingsService.MindMapMaxRows))
+			{
+				if (Tree is { } tree)
+				{
+					tree.SetFileCap(LayoutSettingsService.MindMapMaxRows);
+					RenderMap();
 				}
 			}
 			else if (propertyName == nameof(ILayoutSettingsService.MindMapZoomPercent))
@@ -839,7 +864,7 @@ namespace Files.App.Views.Layouts
 			// it is set here the way ResetItemOpacity sets it for the listed items
 			rootItem.Opacity = rootItem.IsHiddenItem ? Constants.UI.DimItemOpacity : 1d;
 
-			var tree = new MindMapTree(rootItem);
+			var tree = new MindMapTree(rootItem, LayoutSettingsService.MindMapMaxRows);
 			Tree = tree;
 
 			var items = OrderChildren(Snapshot(shellViewModel));
@@ -1601,20 +1626,23 @@ namespace Files.App.Views.Layouts
 			EnqueueIconLoads();
 		}
 
-		// The width of a row: the card padding, three column gaps, the icon, the name, the chip and the
+		// The width of a row: the card padding, three column gaps, the icon, the name and the
 		// handle, and two pixels so that a name that just fits is not trimmed by rounding
 		private double NaturalWidth(MindMapNode node)
 		{
 			var name = NameWidth(node);
-			var showChip = node.HiddenFileCount > 0;
-			var chip = showChip ? ChipWidth(node.HiddenFileCount) : 0;
 			var handle = node.IsExpandable ? 22 : 0;
 
-			return 20 + 21 + zoomMetrics.IconSize + name + chip + handle + 2;
+			return 20 + 21 + zoomMetrics.IconSize + name + handle + 2;
 		}
 
 		private double NameWidth(MindMapNode node)
-			=> MeasureName(node.Name, FontWeightOf(node.Level, node.IsFolder), zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0));
+			=> MeasureName(DisplayName(node), FontWeightOf(node.Level, node.IsFolder), zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0));
+
+		private static string DisplayName(MindMapNode node)
+			=> node.IsMoreFiles
+				? Strings.MindMapMoreFiles.GetLocalizedFormatResource(node.Parent?.HiddenFileCount ?? 0)
+				: node.Name;
 
 		private static Windows.UI.Text.FontWeight FontWeightOf(int level, bool isFolder)
 			=> level == 1 ? FontWeights.Bold : isFolder ? FontWeights.SemiBold : FontWeights.Normal;
@@ -1632,36 +1660,29 @@ namespace Files.App.Views.Layouts
 			return width;
 		}
 
-		private static double ChipWidth(int hidden)
-			=> 14 + UIHelpers.MeasureTextWidth($"+{hidden}", FontWeights.SemiBold, 11);
-
 		// The card of a node that writes its name upright, as the organization chart does: the icon on
-		// top, the name in a column of its characters below it, and the chip and the handle at the bottom
+		// top, the name in a column of its characters below it, and the handle at the bottom
 		private const double UprightPadding = 8;
 		private const double UprightGap = 6;
 		private const double UprightWidth = 52;
-		private const double UprightChipHeight = 20;
 		private const double UprightHandleSize = 22;
 		private const int UprightMaxCharacters = 12;
 
 		private static double UprightLineHeight => zoomMetrics.FontSize + 4;
 
 		private static int UprightCharacters(MindMapNode node)
-			=> Math.Min(node.Name.Length, UprightMaxCharacters);
+			=> Math.Min(DisplayName(node).Length, UprightMaxCharacters);
 
 		private (double Width, double Height) UprightCardSize(MindMapNode node)
 		{
-			var showChip = node.HiddenFileCount > 0;
 			var hasHandle = node.IsExpandable;
-			var chipWidth = showChip ? ChipWidth(node.HiddenFileCount) : 0;
 
 			var height = UprightPadding + zoomMetrics.IconSize + UprightGap
 				+ UprightCharacters(node) * UprightLineHeight + UprightGap
-				+ (showChip ? UprightChipHeight : 0)
 				+ (hasHandle ? UprightHandleSize : 0)
 				+ UprightPadding;
 
-			return (Math.Max(UprightWidth, chipWidth + 2 * UprightPadding), height);
+			return (UprightWidth, height);
 		}
 
 		private MapNode BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected, MindMapPalette palette, bool upright)
@@ -1669,15 +1690,13 @@ namespace Files.App.Views.Layouts
 			var node = place.Node;
 			var tree = Tree!;
 			var isRoot = node == tree.Root;
-			var showChip = node.HiddenFileCount > 0;
 			var hasHandle = node.IsExpandable;
-			var chipWidth = showChip ? ChipWidth(node.HiddenFileCount) : 0;
 			var handleWidth = hasHandle ? 22 : 0;
 			var branchColors = LayoutSettingsService.MindMapBranchColors;
 
 			// Where the parts of the card lie: beside each other, or one below the other for a name
 			// that is written upright
-			double iconX, iconY, nameX, nameY, nameW, nameH, chipX, chipY, handleX, handleY;
+			double iconX, iconY, nameX, nameY, nameW, nameH, handleX, handleY;
 
 			if (upright)
 			{
@@ -1689,21 +1708,15 @@ namespace Files.App.Views.Layouts
 				nameH = UprightCharacters(node) * UprightLineHeight;
 				handleY = hasHandle ? place.Y + place.Height - UprightPadding - UprightHandleSize : 0;
 				handleX = place.X + (place.Width - UprightHandleSize) / 2;
-				chipY = showChip
-					? hasHandle ? handleY - UprightChipHeight : place.Y + place.Height - UprightPadding - UprightChipHeight
-					: 0;
-				chipX = place.X + (place.Width - chipWidth) / 2;
 			}
 			else
 			{
 				iconX = place.X + 10;
 				iconY = place.Y + place.Height / 2 - zoomMetrics.IconSize / 2;
 				nameX = place.X + 10 + zoomMetrics.IconSize + 7;
-				nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - chipWidth - handleWidth);
+				nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - handleWidth);
 				nameY = place.Y;
 				nameH = place.Height;
-				chipX = nameX + nameW + 7;
-				chipY = place.Y + place.Height / 2 - 9;
 				handleX = place.X + place.Width - 10 - handleWidth;
 				handleY = place.Y + place.Height / 2 - 11;
 			}
@@ -1717,12 +1730,12 @@ namespace Files.App.Views.Layouts
 				place.Height,
 				place.CenterY,
 				node.Level,
-				node.Name,
+				DisplayName(node),
 				node.IsFolder,
 				node.IsExpanded,
 				node.IsLoading,
 				hasHandle,
-				showChip ? $"+{node.HiddenFileCount}" : null,
+				node.IsMoreFiles,
 				dimmed.Contains(node),
 				selected.Contains(node.Item),
 				RenamingItem == node.Item,
@@ -1732,7 +1745,7 @@ namespace Files.App.Views.Layouts
 						? palette.Branches[tree.GetBranchIndex(node) % palette.Branches.Length]
 						: palette.CardStroke
 					: null,
-				isRoot ? palette.RootText : palette.Text,
+				isRoot ? palette.RootText : node.IsMoreFiles ? palette.Root : palette.Text,
 				IconKeyOf(node),
 				upright,
 				iconX,
@@ -1741,9 +1754,6 @@ namespace Files.App.Views.Layouts
 				nameY,
 				nameW,
 				nameH,
-				chipX,
-				chipY,
-				chipWidth,
 				handleX,
 				handleY);
 		}
@@ -1905,7 +1915,7 @@ namespace Files.App.Views.Layouts
 
 		// The key the page draws an icon by: one for folders and one per extension
 		private static string IconKeyOf(MindMapNode node)
-			=> node.IsFolder ? "folder" : "file:" + (node.Item.FileExtension ?? string.Empty).ToLowerInvariant();
+			=> node.IsMoreFiles ? string.Empty : node.IsFolder ? "folder" : "file:" + (node.Item.FileExtension ?? string.Empty).ToLowerInvariant();
 
 		// Asks for the icons the drawn nodes need and sends the ones that arrived
 		private void EnqueueIconLoads()
@@ -1917,6 +1927,9 @@ namespace Files.App.Views.Layouts
 
 			foreach (var node in tree.Visible)
 			{
+				if (node.IsMoreFiles)
+					continue;
+
 				var key = IconKeyOf(node);
 
 				if (!requestedIcons.Add(key))

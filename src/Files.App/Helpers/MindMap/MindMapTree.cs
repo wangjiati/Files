@@ -1,6 +1,8 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Windows.Storage;
+
 namespace Files.App.Helpers
 {
 	/// <summary>
@@ -12,11 +14,14 @@ namespace Files.App.Helpers
 	{
 		public const int MaxLevel = 16;
 		public const int DefaultInitialDepth = 3;
+		public const int MinFileCap = 1;
+		public const int MaxFileCap = 100;
 		public const int DefaultFileCap = 8;
 		public const int MaxAutoLoadPerLevel = 200;
 
 		// Keyed by reference: a row container only knows its own ListedItem
 		private readonly Dictionary<ListedItem, MindMapNode> nodeByItem = new(ReferenceEqualityComparer.Instance);
+		private readonly Dictionary<MindMapNode, MindMapNode> moreNodes = [];
 
 		public MindMapTree(ListedItem rootItem, int fileCap = DefaultFileCap)
 		{
@@ -39,7 +44,19 @@ namespace Files.App.Helpers
 		/// <summary>
 		/// How many files a folder shows before the rest are withheld. Zero or less withholds nothing.
 		/// </summary>
-		public int FileCap { get; }
+		public int FileCap { get; private set; }
+
+		/// <summary>
+		/// Sets how many files a folder shows and redraws the tree for the new cap.
+		/// </summary>
+		public void SetFileCap(int fileCap)
+		{
+			if (fileCap == FileCap)
+				return;
+
+			FileCap = fileCap;
+			Refresh();
+		}
 
 		/// <summary>
 		/// Marks the folder as loading so that it is not requested a second time.
@@ -144,7 +161,8 @@ namespace Files.App.Helpers
 
 		/// <summary>
 		/// The children drawn below a node: none unless the node is an expanded loaded folder.
-		/// Under the file cap every folder is kept plus the first <see cref="FileCap"/> files.
+		/// Under the file cap every folder is kept plus the first <see cref="FileCap"/> files,
+		/// followed by the row that shows the withheld files when clicked.
 		/// </summary>
 		public IReadOnlyList<MindMapNode> GetShownChildren(MindMapNode node)
 		{
@@ -154,7 +172,7 @@ namespace Files.App.Helpers
 			if (FileCap <= 0 || node.ShowAllFiles || node.FileCount <= FileCap)
 				return children;
 
-			var shown = new List<MindMapNode>(children.Count);
+			var shown = new List<MindMapNode>(children.Count + 1);
 			var fileCount = 0;
 
 			foreach (var child in children)
@@ -166,6 +184,9 @@ namespace Files.App.Helpers
 				if (!child.IsFolder)
 					fileCount++;
 			}
+
+			if (moreNodes.TryGetValue(node, out var more))
+				shown.Add(more);
 
 			return shown;
 		}
@@ -198,6 +219,8 @@ namespace Files.App.Helpers
 		{
 			// Nodes below collapsed folders are not visible, but Find must still reach them
 			nodeByItem.Clear();
+			var activeMore = new HashSet<MindMapNode>();
+
 			foreach (var node in EnumerateAll())
 			{
 				node.Index = -1;
@@ -207,12 +230,39 @@ namespace Files.App.Helpers
 
 				// An item that is listed twice resolves to its first node
 				nodeByItem.TryAdd(node.Item, node);
+
+				if (node.HiddenFileCount > 0)
+				{
+					if (!moreNodes.TryGetValue(node, out var more))
+					{
+						more = new MindMapNode(CreateMoreItem(), node.Level + 1, node, isMoreFiles: true);
+						moreNodes[node] = more;
+					}
+
+					more.Index = -1;
+					nodeByItem.TryAdd(more.Item, more);
+					activeMore.Add(node);
+				}
+			}
+
+			foreach (var folder in moreNodes.Keys.Where(folder => !activeMore.Contains(folder)).ToList())
+			{
+				moreNodes[folder].Index = -1;
+				moreNodes.Remove(folder);
 			}
 
 			var visible = new List<MindMapNode>();
 			AddVisible(Root, visible);
 			Visible = visible;
 		}
+
+		private static ListedItem CreateMoreItem() => new(null)
+		{
+			ItemPath = string.Empty,
+			ItemNameRaw = string.Empty,
+			PrimaryItemAttribute = StorageItemTypes.File,
+			ItemType = string.Empty,
+		};
 
 		/// <summary>
 		/// Expands the loaded folders of one visible level the way a freshly loaded folder is expanded.
@@ -245,10 +295,6 @@ namespace Files.App.Helpers
 		{
 			if (!node.CanExpand)
 				return false;
-
-			// Opening a folder that withholds files shows all of them
-			if (node.HiddenFileCount > 0 && !node.IsExpanded)
-				node.ShowAllFiles = true;
 
 			node.IsExpanded = !node.IsExpanded && node.Children is { Count: > 0 };
 

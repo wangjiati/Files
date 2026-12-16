@@ -6029,6 +6029,9 @@
   <data name="MindMapDepth" xml:space="preserve">
     <value>Levels to show</value>
   </data>
+  <data name="MindMapMaxRows" xml:space="preserve">
+    <value>Max rows</value>
+  </data>
   <data name="MindMapBranchColors" xml:space="preserve">
     <value>Branch colors</value>
   </data>
@@ -6042,7 +6045,7 @@
     <value>Collapse</value>
   </data>
   <data name="MindMapMoreFiles" xml:space="preserve">
-    <value>{0} more files are not shown. Click to show all of them.</value>
+    <value>Show more ({0})</value>
   </data>
   <data name="MindMapCollapseAll" xml:space="preserve">
     <value>Collapse all</value>

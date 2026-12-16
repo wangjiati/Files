@@ -361,6 +361,12 @@ namespace Files.App.Services.Settings
 			set => Set(Math.Clamp(value, 1, MindMapTree.MaxLevel));
 		}
 
+		public int MindMapMaxRows
+		{
+			get => Math.Clamp(Get(MindMapTree.DefaultFileCap), MindMapTree.MinFileCap, MindMapTree.MaxFileCap);
+			set => Set(Math.Clamp(value, MindMapTree.MinFileCap, MindMapTree.MaxFileCap));
+		}
+
 		public double MindMapZoomPercent
 		{
 			get => Math.Clamp(Get(MindMapZoomMetrics.DefaultPercent), MindMapZoomMetrics.MinPercent, MindMapZoomMetrics.MaxPercent);

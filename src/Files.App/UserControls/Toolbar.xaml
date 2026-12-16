@@ -1076,6 +1076,16 @@
 										TickFrequency="1"
 										TickPlacement="BottomRight"
 										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapInitialDepth, Mode=TwoWay}" />
+									<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapMaxRows}" />
+									<Slider
+										x:Name="MindMapMaxRowsSlider"
+										Padding="4,0,4,0"
+										Maximum="100"
+										Minimum="1"
+										SnapsTo="Ticks"
+										TickFrequency="1"
+										TickPlacement="BottomRight"
+										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapMaxRows, Mode=TwoWay}" />
 								</StackPanel>
 
 							</Grid>

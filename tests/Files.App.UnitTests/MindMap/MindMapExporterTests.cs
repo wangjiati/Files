@@ -5,6 +5,7 @@ using Files.App.Helpers;
 using Files.App.Utils;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.IO;
+using System.Linq;
 using Windows.Storage;
 using FileAttributes = System.IO.FileAttributes;
 
@@ -67,6 +68,17 @@ namespace Files.App.UnitTests.MindMap
 			var tree = ThreeLevelTree();
 			tree.CollapseAll();
 			Assert.AreEqual("# Root\n## A\n## b\n", MindMapExporter.ExportMarkdown(tree));
+		}
+
+		[TestMethod]
+		public void ExportMarkdown_LeavesOutTheShowMoreRow()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			tree.SetChildren(tree.Root, Enumerable.Range(1, 9).Select(i => File($@"C:\Root\f{i}.txt")).ToList());
+
+			var lines = MindMapExporter.ExportMarkdown(tree).Split('\n');
+			Assert.AreEqual(10, lines.Length); // root + 8 shown files + trailing empty line
+			Assert.IsFalse(lines.Any(line => line.Contains("Show more", System.StringComparison.OrdinalIgnoreCase)));
 		}
 	}
 }

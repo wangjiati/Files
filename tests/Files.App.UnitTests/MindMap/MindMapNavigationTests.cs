@@ -5,6 +5,7 @@ using Files.App.Helpers;
 using Files.App.Utils;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.IO;
+using System.Linq;
 using Windows.Storage;
 using FileAttributes = System.IO.FileAttributes;
 
@@ -68,6 +69,19 @@ namespace Files.App.UnitTests.MindMap
 			var fresh = new MindMapTree(Folder(@"C:\Root"));
 			fresh.SetChildren(fresh.Root, [Folder(@"C:\Root\New")]);
 			Assert.IsNull(MindMapNavigation.Move(fresh, fresh.Root.Children![0], MindMapDirection.Right));   // Not loaded: the same
+		}
+
+		[TestMethod]
+		public void Move_SkipsTheShowMoreRow()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			tree.SetChildren(tree.Root, Enumerable.Range(1, 9).Select(i => File($@"C:\Root\f{i}.txt")).ToList());
+			var f8 = tree.Root.Children![7];
+			Assert.IsTrue(tree.Visible.Any(n => n.IsMoreFiles));
+
+			Assert.AreEqual(f8, MindMapNavigation.Move(tree, tree.Root.Children[6], MindMapDirection.Down));
+			Assert.IsNull(MindMapNavigation.Move(tree, f8, MindMapDirection.Down));
+			Assert.AreEqual(f8, MindMapNavigation.Move(tree, tree.Root, MindMapDirection.End));
 		}
 
 		[TestMethod]

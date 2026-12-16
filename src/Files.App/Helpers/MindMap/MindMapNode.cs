@@ -9,11 +9,12 @@ namespace Files.App.Helpers
 	/// </summary>
 	public sealed class MindMapNode
 	{
-		public MindMapNode(ListedItem item, int level, MindMapNode? parent)
+		public MindMapNode(ListedItem item, int level, MindMapNode? parent, bool isMoreFiles = false)
 		{
 			Item = item;
 			Level = level;
 			Parent = parent;
+			IsMoreFiles = isMoreFiles;
 
 			// Invisible until the tree has placed it
 			Index = -1;
@@ -61,6 +62,12 @@ namespace Files.App.Helpers
 
 		public string Name => Item.ItemNameRaw ?? string.Empty;
 		public string Path => Item.ItemPath ?? string.Empty;
+		/// <summary>
+		/// The row that shows the files a folder withholds under the tree's file cap when clicked.
+		/// It is not an item of the folder and never takes part in selection or commands.
+		/// </summary>
+		public bool IsMoreFiles { get; }
+
 		public bool IsFolder => Item.IsFolder;
 		public bool IsVisible => Index >= 0;
 		public bool CanExpand => IsFolder && Level < MindMapTree.MaxLevel;

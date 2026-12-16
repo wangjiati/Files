@@ -58,6 +58,22 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
+		public void MindMapMaxRows_DefaultsToEight_AndIsClampedToOneThroughHundred()
+		{
+			var settings = LoadSettings();
+			Assert.AreEqual(MindMapTree.DefaultFileCap, settings.MindMapMaxRows);
+
+			settings.MindMapMaxRows = 500;
+			Assert.AreEqual(MindMapTree.MaxFileCap, settings.MindMapMaxRows);
+
+			settings.MindMapMaxRows = 0;
+			Assert.AreEqual(MindMapTree.MinFileCap, settings.MindMapMaxRows);
+
+			settings.MindMapMaxRows = 24;
+			Assert.AreEqual(24, LoadSettings().MindMapMaxRows);
+		}
+
+		[TestMethod]
 		public void MindMapZoomPercent_IsClampedToTenThroughThousand()
 		{
 			var settings = LoadSettings();

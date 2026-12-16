@@ -9,7 +9,7 @@ namespace Files.App.Helpers
 {
 	/// <summary>
 	/// Writes the map a page was sent as an SVG picture, the way the page draws it: the lines of the
-	/// map, the cards of the nodes with their icon, name, chip and handle, in the colors of the theme.
+	/// map, the cards of the nodes with their icon, name and handle, in the colors of the theme.
 	/// What the user did to the map, such as selecting or searching, is left out.
 	/// </summary>
 	internal static class MindMapSvgExporter
@@ -96,21 +96,6 @@ namespace Files.App.Helpers
 						.Append($" font-family=\"{Escape(map.Font)}\" font-size=\"{Number(size)}\" font-weight=\"{weight}\"")
 						.Append($" fill=\"{node.TextColor}\" dominant-baseline=\"middle\">")
 						.Append(Escape(fitName(node)))
-						.Append("</text>\n");
-				}
-
-				if (node.Chip is { } chip)
-				{
-					builder.Append("<rect")
-						.Append($" x=\"{Number(node.ChipX + 0.5)}\" y=\"{Number(node.ChipY + 0.5)}\"")
-						.Append($" width=\"{Number(node.ChipW - 1)}\" height=\"17\" rx=\"9\"")
-						.Append($" fill=\"{theme.Chip}\" stroke=\"{theme.ChipStroke}\" stroke-width=\"1\" />\n");
-
-					builder.Append("<text")
-						.Append($" x=\"{Number(node.ChipX + 7)}\" y=\"{Number(node.ChipY + 9)}\"")
-						.Append($" font-family=\"{Escape(map.Font)}\" font-size=\"11\" font-weight=\"600\"")
-						.Append($" fill=\"{theme.ChipText}\" dominant-baseline=\"middle\">")
-						.Append(Escape(chip))
 						.Append("</text>\n");
 				}
 

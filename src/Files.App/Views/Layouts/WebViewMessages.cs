@@ -58,7 +58,7 @@ namespace Files.App.Views.Layouts
 		bool Expanded,
 		bool Loading,
 		bool Handle,
-		string? Chip,
+		bool More,
 		bool Dimmed,
 		bool Selected,
 		bool Renaming,
@@ -73,9 +73,6 @@ namespace Files.App.Views.Layouts
 		double NameY,
 		double NameW,
 		double NameH,
-		double ChipX,
-		double ChipY,
-		double ChipW,
 		double HandleX,
 		double HandleY);
 

@@ -14,7 +14,7 @@
   const missing = document.getElementById('missing');
 
   const GRID = 256;                 // the size of a cell of the hit index
-  const GUARD_MS = 500;             // a click right behind one on a handle or a chip lands on what moved
+  const GUARD_MS = 500;             // a click right behind one on a handle or Show more lands on what moved
   const RESTRICTED = /[\\/:*?"<>|]/g;
   const MAX_EXPORT_SIDE = 16384;    // the longest side a canvas can be given
   const BRACE_HOOK = 8;             // how far the ends of a brace reach toward the children
@@ -113,7 +113,7 @@
     state.grid = grid;
   }
 
-  // The node under a point of the map, with the part of it: name, icon, handle, chip or the rest
+  // The node under a point of the map, with the part of it: name, icon, handle or the rest
   function hit(mapX, mapY) {
     const cell = state.grid.get(Math.floor(mapX / GRID) + ',' + Math.floor(mapY / GRID));
     if (!cell) return null;
@@ -127,12 +127,10 @@
       if (node.upright) {
         // The parts of a card that writes its name upright lie one below the other
         if (node.handle && mapY >= node.handleY) part = 'handle';
-        else if (node.chip && mapY >= node.chipY && (!node.handle || mapY < node.handleY)) part = 'chip';
         else if (mapY >= node.nameY && mapY < node.nameY + node.nameH) part = 'name';
         else if (mapY < node.nameY) part = 'icon';
       } else {
         if (node.handle && mapX >= node.handleX) part = 'handle';
-        else if (node.chip && mapX >= node.chipX && mapX < node.handleX) part = 'chip';
         else if (mapX >= node.nameX && mapX < node.nameX + node.nameW) part = 'name';
         else if (mapX < node.nameX) part = 'icon';
       }
@@ -341,18 +339,6 @@
       target.fillText(trim(target, node.name, node.nameW, font), node.nameX, middle + 1);
     }
 
-    if (node.chip) {
-      target.font = `600 11px ${state.font}`;
-      roundRect(target, node.chipX + 0.5, node.chipY + 0.5, node.chipW - 1, 17, 9);
-      target.fillStyle = theme.chip;
-      target.fill();
-      target.strokeStyle = theme.chipStroke;
-      target.lineWidth = hair;
-      target.stroke();
-      target.fillStyle = theme.chipText;
-      target.fillText(node.chip, node.chipX + 7, node.chipY + 9);
-    }
-
     if (node.handle) {
       const size = 22;
       const top = node.handleY;
@@ -517,9 +503,7 @@
         name.id = 'ItemName';
         const handle = document.createElement('span');
         handle.id = 'ToggleHandle';
-        const chip = document.createElement('span');
-        chip.id = 'ChipTextBlock';
-        row.append(name, handle, chip);
+        row.append(name, handle);
         mirror.appendChild(row);
       }
 
@@ -534,14 +518,12 @@
         row.setAttribute('aria-expanded', node.folder ? (node.expanded ? 'true' : 'false') : 'undefined');
         row.dataset.id = String(node.id);
 
-        const [name, handle, chip] = row.children;
+        const [name, handle] = row.children;
         name.textContent = node.name;
         name.setAttribute('aria-label', node.name);
         name.style.display = node.renaming ? 'none' : '';
         handle.textContent = node.handle ? (node.expanded ? '▾' : '▸') : '';
         handle.style.display = node.handle ? '' : 'none';
-        chip.textContent = node.chip || '';
-        chip.style.display = node.chip ? '' : 'none';
       });
     }
 
@@ -804,9 +786,9 @@
       return;
     }
 
-    if (found.part === 'handle' || found.part === 'chip') {
+    if (found.part === 'handle' || found.node.more) {
       state.guardUntil = performance.now() + GUARD_MS;
-      post({ type: found.part, id: found.node.id });
+      post({ type: found.part === 'handle' ? 'handle' : 'more', id: found.node.id });
       return;
     }
 

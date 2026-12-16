@@ -31,18 +31,16 @@ namespace Files.App.Helpers
 			switch (direction)
 			{
 				case MindMapDirection.Up:
-					return current.Index > 0 ? tree.Visible[current.Index - 1] : null;
+					return Neighbor(tree, current.Index, -1);
 
 				case MindMapDirection.Down:
-					return current.Index >= 0 && current.Index < tree.Visible.Count - 1
-						? tree.Visible[current.Index + 1]
-						: null;
+					return Neighbor(tree, current.Index, 1);
 
 				case MindMapDirection.Home:
 					return tree.Visible[0];
 
 				case MindMapDirection.End:
-					return tree.Visible[^1];
+					return Neighbor(tree, tree.Visible.Count, -1);
 
 				case MindMapDirection.Right:
 					// A folder that offers its handle expands in place instead of moving on
@@ -57,6 +55,18 @@ namespace Files.App.Helpers
 				default:
 					return null;
 			}
+		}
+
+		// The next node in the direction that can take the selection: the show-more row is not an item
+		private static MindMapNode? Neighbor(MindMapTree tree, int index, int step)
+		{
+			for (var i = index + step; i >= 0 && i < tree.Visible.Count; i += step)
+			{
+				if (!tree.Visible[i].IsMoreFiles)
+					return tree.Visible[i];
+			}
+
+			return null;
 		}
 	}
 }
