@@ -186,6 +186,66 @@
 				<Setter Property="MinHeight" Value="1" />
 				<Setter Property="Margin" Value="0" />
 			</Style>
+
+			<Style x:Key="DetailsSelectionCheckboxStyle" TargetType="CheckBox">
+				<Setter Property="MinWidth" Value="0" />
+				<Setter Property="MinHeight" Value="0" />
+				<Setter Property="Padding" Value="0" />
+				<Setter Property="Template">
+					<Setter.Value>
+						<ControlTemplate TargetType="CheckBox">
+							<Grid
+								Width="20"
+								Height="20"
+								Background="Transparent">
+								<Border
+									x:Name="Box"
+									Width="16"
+									Height="16"
+									HorizontalAlignment="Center"
+									VerticalAlignment="Center"
+									Background="{ThemeResource ControlFillColorDefaultBrush}"
+									BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+									BorderThickness="1"
+									CornerRadius="3">
+									<FontIcon
+										x:Name="Glyph"
+										FontSize="10"
+										Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+										Glyph="&#xE73E;"
+										Visibility="Collapsed" />
+								</Border>
+								<VisualStateManager.VisualStateGroups>
+									<VisualStateGroup x:Name="CommonStates">
+										<VisualState x:Name="Normal" />
+										<VisualState x:Name="PointerOver" />
+										<VisualState x:Name="Pressed" />
+										<VisualState x:Name="Disabled" />
+									</VisualStateGroup>
+									<VisualStateGroup x:Name="CheckStates">
+										<VisualState x:Name="Unchecked" />
+										<VisualState x:Name="Checked">
+											<VisualState.Setters>
+												<Setter Target="Box.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+												<Setter Target="Box.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+												<Setter Target="Glyph.Visibility" Value="Visible" />
+											</VisualState.Setters>
+										</VisualState>
+										<VisualState x:Name="Indeterminate">
+											<VisualState.Setters>
+												<Setter Target="Box.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+												<Setter Target="Box.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+												<Setter Target="Glyph.Glyph" Value="&#xE738;" />
+												<Setter Target="Glyph.Visibility" Value="Visible" />
+											</VisualState.Setters>
+										</VisualState>
+									</VisualStateGroup>
+								</VisualStateManager.VisualStateGroups>
+							</Grid>
+						</ControlTemplate>
+					</Setter.Value>
+				</Setter>
+			</Style>
 		</ResourceDictionary>
 	</local:BaseGroupableLayoutPage.Resources>
 
@@ -427,7 +487,7 @@
 												Margin="2"
 												HorizontalAlignment="Left"
 												VerticalAlignment="Bottom"
-												x:Load="True"
+												x:Load="{x:Bind HasIconOverlay, Mode=OneWay}"
 												Source="{x:Bind IconOverlay, Mode=OneWay}"
 												Stretch="Uniform" />
 											<uc:LinkBadge
@@ -459,6 +519,7 @@
 											Checked="ItemSelected_Checked"
 											DoubleTapped="SelectionCheckbox_DoubleTapped"
 											Opacity="0"
+											Style="{StaticResource DetailsSelectionCheckboxStyle}"
 											Unchecked="ItemSelected_Unchecked" />
 
 									</Grid>
@@ -604,6 +665,7 @@
 											Text="{x:Bind SizeText, Mode=OneWay}"
 											Visibility="{x:Bind ShowViewSizeButton, Mode=OneWay, Converter={StaticResource NegatedBoolToVisibilityConverter}}" />
 										<HyperlinkButton
+											x:Name="ViewSizeButton"
 											Padding="0"
 											HorizontalAlignment="Left"
 											VerticalAlignment="Center"
@@ -612,7 +674,7 @@
 											FontFamily="{ThemeResource ContentControlThemeFontFamily}"
 											FontSize="{StaticResource CaptionTextBlockFontSize}"
 											FontWeight="Normal"
-											Visibility="{x:Bind ShowViewSizeButton, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+											x:Load="{x:Bind ShowViewSizeButton, Mode=OneWay}" />
 									</Grid>
 
 									<!--  Item Sync Status Badge  -->

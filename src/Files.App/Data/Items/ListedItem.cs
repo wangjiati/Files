@@ -237,12 +237,12 @@ namespace Files.App.Utils
 			get => iconOverlay;
 			set
 			{
-				if (value is not null)
-				{
-					SetProperty(ref iconOverlay, value);
-				}
+				if (value is not null && SetProperty(ref iconOverlay, value))
+					OnPropertyChanged(nameof(HasIconOverlay));
 			}
 		}
+
+		public bool HasIconOverlay => iconOverlay is not null;
 
 		// 0 = not requested, 1 = loading, 2 = loaded; avoids repeat shell overlay lookups when a row reloads
 		internal int IconOverlayLoadState;

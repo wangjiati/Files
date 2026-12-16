@@ -399,9 +399,9 @@ namespace Files.App.Helpers
 					PerformanceTrace.Mark("tab-info-root-lookup-start");
 					var rootItem = await FilesystemTasks.WrapNullable(() => DriveHelpers.GetRootFromPathAsync(currentPath));
 					PerformanceTrace.Mark("tab-info-root-lookup-done");
-					if (rootItem)
+					if (rootItem.Result is { } rootFolder)
 					{
-						var currentFolderResult = await FilesystemTasks.WrapNullable(() => StorageFileExtensions.DangerousGetFolderFromPathAsync(currentPath, rootItem.Result));
+						var currentFolderResult = await FilesystemTasks.WrapNullable(() => StorageFileExtensions.DangerousGetFolderFromPathAsync(currentPath, rootFolder));
 						if (currentFolderResult.Result is { } currentFolder && !string.IsNullOrEmpty(currentFolder.DisplayName))
 							tabLocationHeader = currentFolder.DisplayName;
 					}
