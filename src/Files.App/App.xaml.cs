@@ -154,6 +154,9 @@ namespace Files.App
 				// WinRT thumbnails can initialize the same Shell cache outside our icon helpers.
 				_ = STATask.RunPooled(WindowsStorableHelpers.InitializeShellImageList, Logger);
 
+				// Native AOT opens the main page directly; JIT builds show the lightweight splash page for the first frame.
+				var showSplashScreen = System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
+
 				if (!isStartupTask)
 				{
 					// Construct the window while appearance settings are loaded.
@@ -186,9 +189,10 @@ namespace Files.App
 				MainWindow.Instance.Closed += Window_Closed;
 				MainWindow.Instance.Activated += Window_Activated;
 
-				// Open the main page before activation; the splash page added a serial image wait
-				// before the first navigation on JIT builds.
-				MainWindow.Instance.ShowMainPage();
+				if (showSplashScreen)
+					MainWindow.Instance.ShowSplashScreen();
+				else
+					MainWindow.Instance.ShowMainPage();
 
 				if (!await MainWindow.Instance.ActivateWithBackdropAsync())
 					return;

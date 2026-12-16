@@ -2560,6 +2560,15 @@ namespace Files.App.ViewModels
 			return (attributes & CloudPlaceholderAttributes) != 0;
 		}
 
+		private static bool HasFinalPreloadedIcon(ListedItem item)
+			=> item.FileImage is not null &&
+				!item.IsFolder &&
+				item.PreloadedIconData is not null &&
+				!item.IsShortcut &&
+				!HasPerFileIcon(item.FileExtension) &&
+				!MayHaveThumbnail(item.FileExtension) &&
+				!MayHaveIconOverlay(item);
+
 		private static void SetFileTag(ListedItem item)
 		{
 			if (item.FileTags is not { Length: > 0 })
@@ -2662,7 +2671,8 @@ namespace Files.App.ViewModels
 					}
 
 					token.ThrowIfCancellationRequested();
-					await LoadThumbnailAsync(item, token);
+					if (!HasFinalPreloadedIcon(item))
+						await LoadThumbnailAsync(item, token);
 
 					var isItemNetwork = await DriveHelpers.IsNetworkStorageItemAsync(item.GetRequiredPath());
 

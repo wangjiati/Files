@@ -204,7 +204,7 @@ namespace Files.App
 					{
 						await InitializeFromCmdLineArgsAsync(rootFrame, parsedCommands, activationPath);
 					}
-					else
+					else if (!TryStartDeferredMainPage(rootFrame, null))
 					{
 						rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
 					}
