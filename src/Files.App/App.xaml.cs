@@ -63,6 +63,38 @@ namespace Files.App
 
 		public static Microsoft.UI.Dispatching.DispatcherQueue? UiDispatcher { get; private set; }
 
+		private static int deferredServerWarmupRequested;
+		private static readonly TaskCompletionSource<bool> serverWarmupTrigger = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		// The server startup warmups are CPU/shell heavy; run them after the first folder is visible
+		// instead of competing with window creation and the first listing.
+		private static void QueueDeferredServerWarmup(IAppServerService appServer)
+		{
+#if DISTRIBUTION_MSIX
+			if (Interlocked.Exchange(ref deferredServerWarmupRequested, 1) != 0)
+				return;
+
+			_ = Task.Run(async () =>
+			{
+				await Task.WhenAny(serverWarmupTrigger.Task, Task.Delay(TimeSpan.FromSeconds(3))).ConfigureAwait(false);
+				await Task.Delay(TimeSpan.FromMilliseconds(300)).ConfigureAwait(false);
+				PerformanceTrace.Mark("server-warmup-start");
+				await SafetyExtensions.IgnoreExceptions(appServer.InitializeAsync, Logger).ConfigureAwait(false);
+				PerformanceTrace.Mark("server-warmup-done");
+			});
+#else
+			_ = Task.Run(async () => await SafetyExtensions.IgnoreExceptions(appServer.InitializeAsync, Logger));
+#endif
+		}
+
+		internal static void NotifyInitialFolderLoaded()
+		{
+#if DISTRIBUTION_MSIX
+			if (Volatile.Read(ref deferredServerWarmupRequested) == 1)
+				serverWarmupTrigger.TrySetResult(true);
+#endif
+		}
+
 		/// <summary>
 		/// Initializes an instance of <see cref="App"/>.
 		/// </summary>
@@ -161,7 +193,9 @@ namespace Files.App
 				if (!isStartupTask)
 				{
 					// Construct the window while appearance settings are loaded.
+					PerformanceTrace.Mark("mainwindow-create-start");
 					_ = MainWindow.Instance;
+					PerformanceTrace.Mark("mainwindow-create-end");
 				}
 
 				var serviceProvider = await servicesTask;
@@ -171,11 +205,9 @@ namespace Files.App
 				PerformanceTrace.Mark("settings-resolved");
 				var appServer = serviceProvider.GetRequiredService<IAppServerService>();
 				PerformanceTrace.Mark("server-resolved");
-				// Starting the out-of-process server can block the WinRT call until it answers; keep that off the UI thread.
-				var serverInitialization = Task.Run(async () => await SafetyExtensions.IgnoreExceptions(appServer.InitializeAsync, Logger));
-				PerformanceTrace.Mark("server-init-queued");
 				if (isStartupTask && userSettingsService.GeneralSettingsService.CloseToBackground)
 				{
+					var serverInitialization = Task.Run(async () => await SafetyExtensions.IgnoreExceptions(appServer.InitializeAsync, Logger));
 					await serverInitialization;
 					await SafetyExtensions.IgnoreExceptions(async () => await appServer.DisposeAsync(), Logger);
 					Exit();
@@ -184,6 +216,9 @@ namespace Files.App
 
 				if (isStartupTask)
 					Program.RegisterCurrentInstance();
+
+				QueueDeferredServerWarmup(appServer);
+				PerformanceTrace.Mark("server-init-queued");
 
 				PerformanceTrace.Mark("managers-start");
 				// TODO: Replace with DI

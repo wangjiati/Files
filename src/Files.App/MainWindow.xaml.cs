@@ -363,6 +363,7 @@ namespace Files.App
 				//  just ensure that the window is active
 				if (Instance.Content is not Frame rootFrame)
 				{
+					PerformanceTrace.Mark("window-ensure-start");
 					// Create a Frame to act as the navigation context and navigate to the first page
 					rootFrame = new() { CacheSize = 1 };
 					rootFrame.Loaded += (_, _) =>
@@ -377,8 +378,11 @@ namespace Files.App
 
 					// Place the frame in the current Window
 					Instance.Content = rootFrame;
+					PerformanceTrace.Mark("window-content-set");
 					Ioc.Default.GetRequiredService<IAppThemeModeService>().SetAppThemeMode(this, callThemeModeChangedEvent: false);
+					PerformanceTrace.Mark("window-theme-set");
 					Ioc.Default.GetRequiredService<IResourcesService>().LoadAppResources(Ioc.Default.GetRequiredService<IAppearanceSettingsService>());
+					PerformanceTrace.Mark("window-resources-loaded");
 				}
 
 				if (SystemBackdrop is null)
@@ -387,6 +391,7 @@ namespace Files.App
 					var backdrop = new AppSystemBackdrop();
 					backdrop.SetInputActive(true);
 					SystemBackdrop = backdrop;
+					PerformanceTrace.Mark("window-backdrop-set");
 				}
 
 				return rootFrame;
