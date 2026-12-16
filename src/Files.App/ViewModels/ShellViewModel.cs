@@ -3635,7 +3635,8 @@ namespace Files.App.ViewModels
 			// Ordinary local drives can start opening and enumerating immediately instead of waiting
 			// for the UI thread to finish laying out the page between those two awaits.
 			if (!enumFromStorageFolder && !isNetwork && !isNetdisk && !isMtp && !isShellFolder && !isWslDistro &&
-				library is null && path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' &&
+				library is null && !ZipStorageFolder.IsZipPath(path) &&
+				path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' &&
 				(path[2] == '\\' || path[2] == '/'))
 			{
 				return await EnumerateLocalDriveFolderAsync(path, workingDirectory, cancellationToken);
@@ -3908,10 +3909,9 @@ namespace Files.App.ViewModels
 							CurrentFolder = folder;
 					});
 
-					var folderTask = FilesystemTasks.Wrap(() => StorageFileExtensions.DangerousGetFolderWithPathFromPathAsync(path));
 					PerformanceTrace.Mark("enumerate-list-start");
 					await ApplyWin32ListAsync(path, workingDirectory, hFile, findData, cancellationToken);
-					resolvedFolder = await folderTask;
+					resolvedFolder = await FilesystemTasks.Wrap(() => StorageFileExtensions.DangerousGetFolderWithPathFromPathAsync(path));
 				}
 				finally
 				{
