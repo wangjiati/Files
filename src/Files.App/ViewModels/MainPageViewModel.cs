@@ -215,21 +215,29 @@ namespace Files.App.ViewModels
 
 		// Methods
 
-		public async Task OnNavigatedToAsync(NavigationEventArgs e)
+		public Task OnNavigatedToAsync(NavigationEventArgs e)
 		{
 			if (e.NavigationMode == NavigationMode.Back)
-				return;
+				return Task.CompletedTask;
 
 			var parameter = e.Parameter;
 			var ignoreStartupSettings = false;
 			if (parameter is MainPageNavigationArguments mainPageNavigationArguments)
 			{
 				if (mainPageNavigationArguments.DeferInitialization)
-					return;
+					return Task.CompletedTask;
 				parameter = mainPageNavigationArguments.Parameter;
 				ignoreStartupSettings = mainPageNavigationArguments.IgnoreStartupSettings;
 			}
 
+			return InitializePageAsync(parameter, ignoreStartupSettings);
+		}
+
+		internal Task StartDeferredInitializationAsync(object? parameter)
+			=> InitializePageAsync(parameter, ignoreStartupSettings: false);
+
+		private async Task InitializePageAsync(object? parameter, bool ignoreStartupSettings)
+		{
 			// Reset the signal when tabs are loaded again.
 			if (startupTabsTcs.Task.IsCompleted)
 				startupTabsTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);

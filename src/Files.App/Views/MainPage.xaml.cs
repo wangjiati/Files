@@ -45,6 +45,18 @@ namespace Files.App.Views
 		private static readonly InputSystemCursor SizeNorthSouthCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeNorthSouth);
 
 		private bool keyReleased = true;
+		private bool isDeferredInitializationPending;
+
+		internal bool IsDeferredInitializationPending => isDeferredInitializationPending;
+
+		internal void StartDeferredInitialization(object? parameter)
+		{
+			if (!isDeferredInitializationPending)
+				return;
+
+			isDeferredInitializationPending = false;
+			_ = ViewModel.StartDeferredInitializationAsync(parameter);
+		}
 
 		private DispatcherQueueTimer _updateDateDisplayTimer;
 		private WindowMessageMonitor? _titleBarMessageMonitor;
@@ -510,6 +522,13 @@ namespace Files.App.Views
 			AttachToSingletonEvents();
 			AttachToTabBarEvents();
 
+			if (e.Parameter is MainPageNavigationArguments { DeferInitialization: true })
+			{
+				isDeferredInitializationPending = true;
+				return;
+			}
+
+			isDeferredInitializationPending = false;
 			_ = ViewModel.OnNavigatedToAsync(e);
 		}
 

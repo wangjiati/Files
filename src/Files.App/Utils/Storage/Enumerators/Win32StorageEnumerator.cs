@@ -420,9 +420,9 @@ namespace Files.App.Utils.Storage
 					ItemFileAttributes = attributes,
 				};
 			}
-			else if (FileExtensionHelpers.IsShortcutOrUrlFile(findData.cFileName))
+			else if (FileExtensionHelpers.IsShortcutOrUrlFile(itemFileExtension))
 			{
-				var isUrl = FileExtensionHelpers.IsWebLinkFile(findData.cFileName);
+				var isUrl = FileExtensionHelpers.IsWebLinkFile(itemFileExtension);
 
 				// Listing only needs the data stored in the link file; resolving the target
 				// can block on moved or unreachable targets and is done when the item is opened
@@ -496,7 +496,8 @@ namespace Files.App.Utils.Storage
 			}
 			else
 			{
-				if (ZipStorageFolder.IsZipPath(itemPath) && await ZipStorageFolder.CheckDefaultZipApp(itemPath))
+				// Win32 enumeration only lists real folders, so an archive path can only be the listed file itself.
+				if (FileExtensionHelpers.IsBrowsableZipFile(itemPath, out _) && await ZipStorageFolder.CheckDefaultZipApp(itemPath))
 				{
 					return new ZipItem(null)
 					{

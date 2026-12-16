@@ -2285,7 +2285,7 @@ namespace Files.App.ViewModels
 			// Non-cached thumbnails take longer to generate
 			if (item.IsFolder || !FileExtensionHelpers.IsExecutableFile(item.FileExtension))
 			{
-				if (!returnIconOnly)
+				if (!returnIconOnly && (item.IsFolder || MayHaveThumbnail(item.FileExtension)))
 				{
 					// Get cached thumbnail
 					result = await FileThumbnailHelper.GetIconAsync(
@@ -2300,8 +2300,7 @@ namespace Files.App.ViewModels
 
 				// Skip the per-item icon fetch when the preloaded per-extension icon cannot differ from the final icon
 				var preloadedIconIsFinal = item.PreloadedIconData is not null && !item.IsFolder &&
-					(loadNonCachedThumbnail && FileExtensionHelpers.IsImageFile(item.FileExtension) ||
-					returnIconOnly && !item.IsShortcut && !HasPerFileIcon(item.FileExtension));
+					!item.IsShortcut && !HasPerFileIcon(item.FileExtension);
 
 				if (result is null && !preloadedIconIsFinal)
 				{
@@ -2316,11 +2315,11 @@ namespace Files.App.ViewModels
 				}
 				else if (result is null)
 				{
-					// The final icon is the shared per-extension icon; apply it so an image from a previous layout size doesn't linger
+					// The final icon is the shared per-extension icon; apply it only if the row doesn't show it yet
 					await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
 					{
 						var image = await iconCacheService.GetIconImageAsync(item.ItemPath, item.FileExtension, item.IsFolder, thumbnailSize);
-						if (image is not null)
+						if (image is not null && !ReferenceEquals(item.FileImage, image))
 							item.FileImage = image;
 					}, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
 
@@ -2339,10 +2338,14 @@ namespace Files.App.ViewModels
 				cancellationToken.ThrowIfCancellationRequested();
 			}
 
-			// Get icon overlay
-			var iconOverlay = await FileThumbnailHelper.GetIconOverlayAsync(item.ItemPath, thumbnailSize, true);
+			// Get icon overlay; plain local items have no shell overlay handler and skip the cross-process lookup
+			byte[]? iconOverlay = null;
+			if (MayHaveIconOverlay(item))
+			{
+				iconOverlay = await FileThumbnailHelper.GetIconOverlayAsync(item.ItemPath, thumbnailSize, item.IsFolder);
 
-			cancellationToken.ThrowIfCancellationRequested();
+				cancellationToken.ThrowIfCancellationRequested();
+			}
 
 			if (result is not null || iconOverlay is not null)
 			{
@@ -2449,10 +2452,121 @@ namespace Files.App.ViewModels
 		// Types whose icon is embedded in the file itself rather than shared by the extension
 		private static readonly string[] _perFileIconExtensions = [".ico", ".cur", ".ani", ".scr", ".msc", ".appref-ms", ".lnk", ".url"];
 
+		private const FileAttributes RecallOnOpenAttribute = (FileAttributes)0x00040000;
+		private const FileAttributes RecallOnDataAccessAttribute = (FileAttributes)0x00400000;
+		private const FileAttributes CloudPlaceholderAttributes = FileAttributes.ReparsePoint | FileAttributes.Offline | RecallOnOpenAttribute | RecallOnDataAccessAttribute;
+
+		private static readonly HashSet<string> _additionalImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+		{
+			".heic", ".heif", ".avif", ".jxl", ".raw", ".dng", ".ico", ".cur", ".svg"
+		};
+
+		private static readonly HashSet<string> _additionalMediaExtensions = new(StringComparer.OrdinalIgnoreCase)
+		{
+			".wmv", ".mpg", ".mpeg", ".m2ts", ".mts", ".vob", ".flv", ".f4v", ".m4b", ".opus", ".aiff", ".alac", ".ape"
+		};
+
+		private static readonly HashSet<string> _additionalThumbnailExtensions = new(StringComparer.OrdinalIgnoreCase)
+		{
+			".pdf", ".xps", ".oxps", ".doc", ".docx", ".docm", ".dot", ".dotx", ".rtf", ".xls", ".xlsx", ".xlsm", ".xlsb",
+			".ppt", ".pptx", ".pptm", ".pps", ".ppsx", ".odt", ".ods", ".odp", ".epub", ".mobi", ".msg", ".eml"
+		};
+
+		private static readonly HashSet<string> _versionInfoExtensions = new(StringComparer.OrdinalIgnoreCase)
+		{
+			".dll", ".sys", ".ocx", ".cpl", ".scr", ".msi", ".msp", ".msix", ".msixbundle", ".appx", ".appxbundle", ".cab", ".com"
+		};
+
+		private static readonly HashSet<string> _elevationExtensions = new(StringComparer.OrdinalIgnoreCase)
+		{
+			".msi", ".msc", ".cpl", ".scr", ".com", ".msix", ".appx", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh"
+		};
+
+		private static bool IsBareLocalDrivePath(string path)
+			=> path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && path[2] == '\\';
+
+		private static bool MayBeCloudPlaceholder(FileAttributes? attributes)
+			=> attributes is { } value && (value & CloudPlaceholderAttributes) != 0;
+
+		private static bool MayHaveThumbnail(string? extension)
+		{
+			if (extension is null)
+				return false;
+
+			return FileExtensionHelpers.IsImageFile(extension) ||
+				FileExtensionHelpers.IsVideoFile(extension) ||
+				FileExtensionHelpers.IsAudioFile(extension) ||
+				FileExtensionHelpers.IsFontFile(extension) ||
+				_additionalImageExtensions.Contains(extension) ||
+				_additionalMediaExtensions.Contains(extension) ||
+				_additionalThumbnailExtensions.Contains(extension);
+		}
+
+		private static bool MayHaveExtendedFileProperties(string? extension)
+		{
+			if (extension is null)
+				return false;
+
+			return FileExtensionHelpers.IsImageFile(extension) ||
+				FileExtensionHelpers.IsVideoFile(extension) ||
+				FileExtensionHelpers.IsAudioFile(extension) ||
+				FileExtensionHelpers.IsExecutableFile(extension) ||
+				_additionalImageExtensions.Contains(extension) ||
+				_additionalMediaExtensions.Contains(extension) ||
+				_versionInfoExtensions.Contains(extension);
+		}
+
+		private static string[] GetExtraFilePropertyNames(string? extension)
+		{
+			if (extension is null)
+				return [];
+
+			if (FileExtensionHelpers.IsImageFile(extension) || _additionalImageExtensions.Contains(extension))
+				return ["System.Image.Dimensions"];
+
+			if (FileExtensionHelpers.IsVideoFile(extension) ||
+				FileExtensionHelpers.IsAudioFile(extension) ||
+				_additionalMediaExtensions.Contains(extension))
+			{
+				return ["System.Media.Duration"];
+			}
+
+			return ["System.FileVersion"];
+		}
+
+		private static bool MayRequireElevation(ListedItem item)
+		{
+			if (item.IsShortcut)
+				return true;
+
+			var extension = item.FileExtension;
+			if (extension is null)
+				return false;
+
+			return FileExtensionHelpers.IsExecutableFile(extension) ||
+				FileExtensionHelpers.IsScriptFile(extension) ||
+				_elevationExtensions.Contains(extension);
+		}
+
+		private static bool MayHaveIconOverlay(ListedItem item)
+		{
+			if (item.IsShortcut)
+				return true;
+
+			// Items without Win32 attributes come from shell/virtual providers; keep their shell overlays.
+			if (item.ItemFileAttributes is not { } attributes)
+				return true;
+
+			return (attributes & CloudPlaceholderAttributes) != 0;
+		}
+
 		private static void SetFileTag(ListedItem item)
 		{
+			if (item.FileTags is not { Length: > 0 })
+				return;
+
 			var dbInstance = FileTagsHelper.GetDbInstance();
-			dbInstance.SetTags(item.GetRequiredPath(), item.FileFRN, item.FileTags ?? []);
+			dbInstance.SetTags(item.GetRequiredPath(), item.FileFRN, item.FileTags);
 		}
 
 		// Loads extended file properties off the critical path so a slow per-file read never blocks the row's essentials.
@@ -2557,31 +2671,45 @@ namespace Files.App.ViewModels
 					{
 						if (!item.IsShortcut && !FtpHelpers.IsFtpPath(item.ItemPath))
 						{
-							matchingStorageFile = await GetFileFromPathAsync(item.GetRequiredPath(), token);
-							if (matchingStorageFile is not null)
+							var itemPath = item.GetRequiredPath();
+							var isLocalWin32Item = !isItemNetwork &&
+								item.ItemFileAttributes is not null &&
+								IsBareLocalDrivePath(itemPath) &&
+								!item.IsLibrary && !item.IsArchive &&
+								currentStorageFolder?.Item is not ZipStorageFolder;
+
+							if (isLocalWin32Item)
 							{
+								var attributes = item.ItemFileAttributes!.Value;
+								var mayBeCloud = MayBeCloudPlaceholder(attributes);
+								var hasExtendedProperties = MayHaveExtendedFileProperties(item.FileExtension);
+
+								if (mayBeCloud || hasExtendedProperties)
+									matchingStorageFile = await GetFileFromPathAsync(itemPath, token);
+
 								token.ThrowIfCancellationRequested();
 
-								// A network share is never a cloud placeholder root, so skip that round-trip
-								var syncStatus = isItemNetwork ? CloudDriveSyncStatus.Unknown : await CheckCloudDriveSyncStatusAsync(matchingStorageFile);
-								var fileFRN = await FileTagsHelper.GetFileFRN(matchingStorageFile);
-								var fileTag = await Task.Run(() => FileTagsHelper.ReadFileTag(item.GetRequiredPath()));
+								var syncStatus = mayBeCloud && matchingStorageFile is not null
+									? await CheckCloudDriveSyncStatusAsync(matchingStorageFile)
+									: CloudDriveSyncStatus.Unknown;
+								var (fileFRN, fileTag) = await Task.Run(() => (FileTagsHelper.GetFileFRN(itemPath), FileTagsHelper.ReadFileTag(itemPath)));
 
-								// Extended properties open each file; load them in the background on a share
-								var extraProperties = isItemNetwork ? null : await GetExtraProperties(matchingStorageFile);
+								IDictionary<string, object>? properties = null;
+								if (matchingStorageFile is not null && hasExtendedProperties)
+								{
+									var extraProperties = await GetExtraProperties(matchingStorageFile);
+									properties = extraProperties?.Result;
+								}
 
 								var syncStatusUI = CloudDriveSyncStatusUI.FromCloudDriveSyncStatus(syncStatus);
-								var isElevationRequired = !syncStatusUI.LoadSyncStatus && await Task.Run(() => CheckElevationRights(item));
+								var isElevationRequired = !syncStatusUI.LoadSyncStatus &&
+									MayRequireElevation(item) &&
+									await Task.Run(() => CheckElevationRights(item));
 
 								token.ThrowIfCancellationRequested();
 
 								await dispatcherQueue.EnqueueOrInvokeAsync(() =>
 								{
-									var properties = extraProperties?.Result;
-									if (extraProperties is not null && properties is null)
-										throw new InvalidOperationException("A file-property lookup did not return properties.");
-
-									item.FolderRelativeId = matchingStorageFile.FolderRelativeId;
 									item.SyncStatusUI = syncStatusUI;
 									item.FileFRN = fileFRN;
 									item.FileTags = fileTag;
@@ -2610,12 +2738,74 @@ namespace Files.App.ViewModels
 								},
 								Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
 
-								await Task.Run(() => SetFileTag(item));
-
-								if (isItemNetwork)
-									_ = LoadExtendedFilePropertiesInBackgroundAsync(item, matchingStorageFile, token);
+								if (fileTag.Length > 0)
+									await Task.Run(() => SetFileTag(item));
 
 								wasSyncStatusLoaded = true;
+							}
+							else
+							{
+								matchingStorageFile = await GetFileFromPathAsync(itemPath, token);
+								if (matchingStorageFile is not null)
+								{
+									token.ThrowIfCancellationRequested();
+
+									// A network share is never a cloud placeholder root, so skip that round-trip
+									var syncStatus = isItemNetwork ? CloudDriveSyncStatus.Unknown : await CheckCloudDriveSyncStatusAsync(matchingStorageFile);
+									var fileFRN = await FileTagsHelper.GetFileFRN(matchingStorageFile);
+									var fileTag = await Task.Run(() => FileTagsHelper.ReadFileTag(itemPath));
+
+									// Extended properties open each file; load them in the background on a share
+									var extraProperties = isItemNetwork ? null : await GetExtraProperties(matchingStorageFile);
+
+									var syncStatusUI = CloudDriveSyncStatusUI.FromCloudDriveSyncStatus(syncStatus);
+									var isElevationRequired = !syncStatusUI.LoadSyncStatus && await Task.Run(() => CheckElevationRights(item));
+
+									token.ThrowIfCancellationRequested();
+
+									await dispatcherQueue.EnqueueOrInvokeAsync(() =>
+									{
+										var properties = extraProperties?.Result;
+										if (extraProperties is not null && properties is null)
+											throw new InvalidOperationException("A file-property lookup did not return properties.");
+
+										item.FolderRelativeId = matchingStorageFile.FolderRelativeId;
+										item.SyncStatusUI = syncStatusUI;
+										item.FileFRN = fileFRN;
+										item.FileTags = fileTag;
+										item.IsElevationRequired = isElevationRequired;
+										item.ImageDimensions = properties?["System.Image.Dimensions"]?.ToString() ?? string.Empty;
+										item.FileVersion = properties?["System.FileVersion"]?.ToString() ?? string.Empty;
+										item.MediaDuration = ulong.TryParse(properties?["System.Media.Duration"]?.ToString(), out ulong duration)
+												? TimeSpan.FromTicks((long)duration).ToString(@"hh\:mm\:ss")
+												: string.Empty;
+
+										switch (true)
+										{
+											case var _ when !string.IsNullOrEmpty(item.ImageDimensions):
+												item.ContextualProperty = $"{Strings.PropertyDimensions.GetLocalizedResource()}: {item.ImageDimensions}";
+												break;
+											case var _ when !string.IsNullOrEmpty(item.MediaDuration):
+												item.ContextualProperty = $"{Strings.PropertyDuration.GetLocalizedResource()}: {item.MediaDuration}";
+												break;
+											case var _ when !string.IsNullOrEmpty(item.FileVersion):
+												item.ContextualProperty = $"{Strings.PropertyVersion.GetLocalizedResource()}: {item.FileVersion}";
+												break;
+											default:
+												item.ContextualProperty = $"{Strings.Modified.GetLocalizedResource()}: {item.ItemDateModified}";
+												break;
+										}
+									},
+									Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
+
+									if (fileTag.Length > 0)
+										await Task.Run(() => SetFileTag(item));
+
+									if (isItemNetwork)
+										_ = LoadExtendedFilePropertiesInBackgroundAsync(item, matchingStorageFile, token);
+
+									wasSyncStatusLoaded = true;
+								}
 							}
 						}
 					}
@@ -2623,50 +2813,46 @@ namespace Files.App.ViewModels
 					{
 						if (!item.IsShortcut && !item.IsHiddenItem && !FtpHelpers.IsFtpPath(item.ItemPath))
 						{
-							BaseStorageFolder? matchingStorageFolder = await GetFolderFromPathAsync(item.GetRequiredPath(), token);
-							if (matchingStorageFolder is not null)
+							var folderPath = item.GetRequiredPath();
+							var folderAttributes = item.ItemFileAttributes;
+							var isLocalWin32Folder = !isItemNetwork &&
+								folderAttributes is not null &&
+								IsBareLocalDrivePath(folderPath) &&
+								!item.IsArchive && !item.IsLibrary &&
+								currentStorageFolder?.Item is not ZipStorageFolder;
+
+							if (isLocalWin32Folder)
 							{
-								// Compare against the raw name that the assignment below replaces, so an unchanged
-								// display-name resolution never triggers a name update or reorder pass
-								if (!string.Equals(matchingStorageFolder.DisplayName, item.ItemNameRaw, StringComparison.Ordinal)
-									&& !matchingStorageFolder.DisplayName.StartsWith("$R", StringComparison.Ordinal))
-								{
-									token.ThrowIfCancellationRequested();
-									await dispatcherQueue.EnqueueOrInvokeAsync(() =>
-									{
-										item.ItemNameRaw = matchingStorageFolder.DisplayName;
-									});
-									await fileListCache.AddDisplayName(item.GetRequiredPath(), matchingStorageFolder.DisplayName);
-									if (folderSettings.DirectorySortOption == SortOption.Name && !isLoadingItems)
-									{
-										await OrderFilesAndFoldersAsync();
-										await ApplyFilesAndFoldersChangesAsync();
-									}
-								}
+								var mayBeCloud = MayBeCloudPlaceholder(folderAttributes!.Value);
+								var needsStorageFolder = mayBeCloud || item.IsDriveRoot;
+								BaseStorageFolder? localStorageFolder = needsStorageFolder
+									? (await GetFolderFromPathAsync(folderPath, token)).Result
+									: null;
 
 								token.ThrowIfCancellationRequested();
-								// A network share is never a cloud placeholder root, so skip that round-trip
-								var syncStatus = isItemNetwork ? CloudDriveSyncStatus.Unknown : await CheckCloudDriveSyncStatusAsync(matchingStorageFolder);
-								var fileFRN = await FileTagsHelper.GetFileFRN(matchingStorageFolder);
-								var fileTag = await Task.Run(() => FileTagsHelper.ReadFileTag(item.GetRequiredPath()));
 
-								// Folder extended properties only carry drive storage details, irrelevant on a network subfolder
-								var extraProperties = isItemNetwork ? null : await GetExtraProperties(matchingStorageFolder);
+								var syncStatus = mayBeCloud && localStorageFolder is not null
+									? await CheckCloudDriveSyncStatusAsync(localStorageFolder)
+									: CloudDriveSyncStatus.Unknown;
+								var (fileFRN, fileTag) = await Task.Run(() => (FileTagsHelper.GetFileFRN(folderPath), FileTagsHelper.ReadFileTag(folderPath)));
+
+								IDictionary<string, object>? properties = null;
+								if (localStorageFolder is not null && item.IsDriveRoot)
+								{
+									var extraProperties = await GetExtraProperties(localStorageFolder);
+									properties = extraProperties?.Result;
+								}
 
 								token.ThrowIfCancellationRequested();
 
 								await dispatcherQueue.EnqueueOrInvokeAsync(() =>
 								{
-									item.FolderRelativeId = matchingStorageFolder.FolderRelativeId;
 									item.SyncStatusUI = CloudDriveSyncStatusUI.FromCloudDriveSyncStatus(syncStatus);
 									item.FileFRN = fileFRN;
 									item.FileTags = fileTag;
 
-									if (extraProperties is not null)
+									if (properties is not null)
 									{
-										var properties = extraProperties.Result
-											?? throw new InvalidOperationException("A folder-property lookup did not return properties.");
-
 										// Drive Storage Details
 										if (properties["System.SFGAOFlags"] is uint attributesRaw &&
 											properties["System.Capacity"] is ulong capacityRaw &&
@@ -2682,17 +2868,93 @@ namespace Files.App.ViewModels
 											item.FileSize = string.Format(Strings.DriveFreeSpaceAndCapacity.GetLocalizedResource(), freeSpace.ToSizeString(), maxSpace.ToSizeString());
 											item.ShowDriveStorageDetails = true;
 										}
-
 									}
-									else
+									else if (localStorageFolder is not null)
 									{
 										item.ContextualProperty = $"{Strings.Modified.GetLocalizedResource()}: {item.ItemDateModified}";
 									}
 								},
 								Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
 
-								await Task.Run(() => SetFileTag(item));
+								if (fileTag.Length > 0)
+									await Task.Run(() => SetFileTag(item));
+
 								wasSyncStatusLoaded = true;
+							}
+							else
+							{
+								BaseStorageFolder? matchingStorageFolder = await GetFolderFromPathAsync(folderPath, token);
+								if (matchingStorageFolder is not null)
+								{
+									// Compare against the raw name that the assignment below replaces, so an unchanged
+									// display-name resolution never triggers a name update or reorder pass
+									if (!string.Equals(matchingStorageFolder.DisplayName, item.ItemNameRaw, StringComparison.Ordinal)
+										&& !matchingStorageFolder.DisplayName.StartsWith("$R", StringComparison.Ordinal))
+									{
+										token.ThrowIfCancellationRequested();
+										await dispatcherQueue.EnqueueOrInvokeAsync(() =>
+										{
+											item.ItemNameRaw = matchingStorageFolder.DisplayName;
+										});
+										await fileListCache.AddDisplayName(folderPath, matchingStorageFolder.DisplayName);
+										if (folderSettings.DirectorySortOption == SortOption.Name && !isLoadingItems)
+										{
+											await OrderFilesAndFoldersAsync();
+											await ApplyFilesAndFoldersChangesAsync();
+										}
+									}
+
+									token.ThrowIfCancellationRequested();
+									// A network share is never a cloud placeholder root, so skip that round-trip
+									var syncStatus = isItemNetwork ? CloudDriveSyncStatus.Unknown : await CheckCloudDriveSyncStatusAsync(matchingStorageFolder);
+									var fileFRN = await FileTagsHelper.GetFileFRN(matchingStorageFolder);
+									var fileTag = await Task.Run(() => FileTagsHelper.ReadFileTag(folderPath));
+
+									// Folder extended properties only carry drive storage details, irrelevant on a network subfolder
+									var extraProperties = isItemNetwork ? null : await GetExtraProperties(matchingStorageFolder);
+
+									token.ThrowIfCancellationRequested();
+
+									await dispatcherQueue.EnqueueOrInvokeAsync(() =>
+									{
+										item.FolderRelativeId = matchingStorageFolder.FolderRelativeId;
+										item.SyncStatusUI = CloudDriveSyncStatusUI.FromCloudDriveSyncStatus(syncStatus);
+										item.FileFRN = fileFRN;
+										item.FileTags = fileTag;
+
+										if (extraProperties is not null)
+										{
+											var properties = extraProperties.Result
+												?? throw new InvalidOperationException("A folder-property lookup did not return properties.");
+
+											// Drive Storage Details
+											if (properties["System.SFGAOFlags"] is uint attributesRaw &&
+												properties["System.Capacity"] is ulong capacityRaw &&
+												properties["System.FreeSpace"] is ulong freeSpaceRaw &&
+												((SFGAO_FLAGS)attributesRaw).HasFlag(SFGAO_FLAGS.SFGAO_REMOVABLE) &&
+												!((SFGAO_FLAGS)attributesRaw).HasFlag(SFGAO_FLAGS.SFGAO_FILESYSTEM))
+											{
+												var maxSpace = ByteSize.FromBytes(capacityRaw);
+												var freeSpace = ByteSize.FromBytes(freeSpaceRaw);
+
+												item.MaxSpace = maxSpace;
+												item.SpaceUsed = maxSpace - freeSpace;
+												item.FileSize = string.Format(Strings.DriveFreeSpaceAndCapacity.GetLocalizedResource(), freeSpace.ToSizeString(), maxSpace.ToSizeString());
+												item.ShowDriveStorageDetails = true;
+											}
+
+										}
+										else
+										{
+											item.ContextualProperty = $"{Strings.Modified.GetLocalizedResource()}: {item.ItemDateModified}";
+										}
+									},
+									Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
+
+									if (fileTag.Length > 0)
+										await Task.Run(() => SetFileTag(item));
+									wasSyncStatusLoaded = true;
+								}
 							}
 						}
 					}
@@ -2721,7 +2983,8 @@ namespace Files.App.ViewModels
 							},
 							Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
 
-							await Task.Run(() => SetFileTag(item));
+							if (fileTag.Length > 0)
+								await Task.Run(() => SetFileTag(item));
 						});
 					}
 					else
@@ -3710,6 +3973,23 @@ namespace Files.App.ViewModels
 
 		public async Task<CloudDriveSyncStatus> CheckCloudDriveSyncStatusAsync(IStorageItem? item)
 		{
+			// Local non-placeholder items have no placeholder properties; avoid a WinRT property round-trip.
+			// Archive and virtual storage paths are not real filesystem paths, so only gate real-backed items.
+			if (item is SystemStorageFile or SystemStorageFolder or NativeStorageFile &&
+				item.Path is { Length: > 0 } itemPath &&
+				IsBareLocalDrivePath(itemPath))
+			{
+				try
+				{
+					if (!MayBeCloudPlaceholder(File.GetAttributes(itemPath)))
+						return CloudDriveSyncStatus.Unknown;
+				}
+				catch
+				{
+					// Fall through to the provider query for files that cannot be stat'ed
+				}
+			}
+
 			int? syncStatus = null;
 			if (item is BaseStorageFile file && file.Properties is not null)
 			{
@@ -3744,10 +4024,22 @@ namespace Files.App.ViewModels
 		private async Task<FilesystemResult<IDictionary<string, object>>?> GetExtraProperties(IStorageItem matchingStorageItem)
 		{
 			if (matchingStorageItem is BaseStorageFile file && file.Properties != null)
-				return await FilesystemTasks.Wrap(() => file.Properties.RetrievePropertiesAsync((string[])["System.Image.Dimensions", "System.Media.Duration", "System.FileVersion"]).AsTask());
+			{
+				var extension = Path.GetExtension(file.Path);
+				if (!MayHaveExtendedFileProperties(extension))
+					return null;
 
+				var propertyNames = GetExtraFilePropertyNames(extension);
+				return await FilesystemTasks.Wrap(() => file.Properties.RetrievePropertiesAsync(propertyNames).AsTask());
+			}
 			else if (matchingStorageItem is BaseStorageFolder folder && folder.Properties != null)
+			{
+				// Folder extended properties only carry removable-drive storage details.
+				if (string.IsNullOrEmpty(folder.Path) || PathNormalization.GetPathRoot(folder.Path) != folder.Path)
+					return null;
+
 				return await FilesystemTasks.Wrap(() => folder.Properties.RetrievePropertiesAsync((string[])["System.FreeSpace", "System.Capacity", "System.SFGAOFlags"]).AsTask());
+			}
 
 			return null;
 		}

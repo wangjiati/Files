@@ -122,7 +122,7 @@ namespace Files.App
 				var appActivationArguments = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
 				var isStartupTask = appActivationArguments.Data is Windows.ApplicationModel.Activation.IStartupTaskActivatedEventArgs;
 
-				// Build the DI container off-thread while the window initializes
+				// Build the DI container and initialize the Shell image list off-thread while the window initializes
 				var appModel = AppModel;
 				var servicesTask = Task.Run(() =>
 				{
@@ -151,8 +151,8 @@ namespace Files.App
 					return provider;
 				});
 
-				// Native AOT opens the main page directly; JIT builds retain the splash screen.
-				var showSplashScreen = System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
+				// WinRT thumbnails can initialize the same Shell cache outside our icon helpers.
+				_ = STATask.RunPooled(WindowsStorableHelpers.InitializeShellImageList, Logger);
 
 				if (!isStartupTask)
 				{
@@ -173,9 +173,6 @@ namespace Files.App
 					return;
 				}
 
-				// WinRT thumbnails can initialize the same Shell cache outside our icon helpers.
-				await STATask.RunPooled(WindowsStorableHelpers.InitializeShellImageList, Logger);
-
 				if (isStartupTask)
 					Program.RegisterCurrentInstance();
 
@@ -189,15 +186,9 @@ namespace Files.App
 				MainWindow.Instance.Closed += Window_Closed;
 				MainWindow.Instance.Activated += Window_Activated;
 
-				if (showSplashScreen)
-				{
-					SplashScreenLoadingTCS = new TaskCompletionSource();
-					MainWindow.Instance.ShowSplashScreen();
-				}
-				else
-				{
-					MainWindow.Instance.ShowMainPage();
-				}
+				// Open the main page before activation; the splash page added a serial image wait
+				// before the first navigation on JIT builds.
+				MainWindow.Instance.ShowMainPage();
 
 				if (!await MainWindow.Instance.ActivateWithBackdropAsync())
 					return;
@@ -211,12 +202,6 @@ namespace Files.App
 
 
 				Logger.LogInformation($"App launched. Launch args type: {appActivationArguments.Data.GetType().Name}");
-
-				if (SplashScreenLoadingTCS is not null)
-				{
-					await SplashScreenLoadingTCS.Task.WithTimeoutAsync(TimeSpan.FromMilliseconds(500));
-					SplashScreenLoadingTCS = null;
-				}
 
 				_ = SafetyExtensions.IgnoreExceptions(() => appServer.SetWindowHandleAsync(MainWindow.Instance.WindowHandle), Logger);
 				_ = MainWindow.Instance.InitializeApplicationAsync(appActivationArguments.Data);

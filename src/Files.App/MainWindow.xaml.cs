@@ -166,6 +166,11 @@ namespace Files.App
 						else
 							await InitializeFromCmdLineArgsAsync(rootFrame, ppm, Program.ConsumeLaunchCwd());
 					}
+					else if (rootFrame.Content is MainPage { IsDeferredInitializationPending: true } deferredMainPage)
+					{
+						// The page shown before first paint starts its tabs in place instead of being rebuilt.
+						deferredMainPage.StartDeferredInitialization(activationArguments);
+					}
 					else if (rootFrame.Content is null || rootFrame.Content is SplashScreenPage || !MainPageViewModel.AppInstances.Any())
 					{
 						// When the navigation stack isn't restored navigate to the first page,
@@ -214,7 +219,11 @@ namespace Files.App
 						}
 
 						var index = 0;
-						if (rootFrame.Content is null || rootFrame.Content is SplashScreenPage || !MainPageViewModel.AppInstances.Any())
+						if (TryStartDeferredMainPage(rootFrame, fileArgs.Files.First().Path))
+						{
+							index = 1;
+						}
+						else if (rootFrame.Content is null || rootFrame.Content is SplashScreenPage || !MainPageViewModel.AppInstances.Any())
 						{
 							// When the navigation stack isn't restored navigate to the first page,
 							// configuring the new page by passing required information as a navigation parameter
@@ -235,7 +244,8 @@ namespace Files.App
 					catch (Exception ex)
 					{
 						App.Logger.LogWarning(ex, "Failed to open files.");
-						if (rootFrame.Content is null || rootFrame.Content is SplashScreenPage || !MainPageViewModel.AppInstances.Any())
+						if (!TryStartDeferredMainPage(rootFrame, null) &&
+							(rootFrame.Content is null || rootFrame.Content is SplashScreenPage || !MainPageViewModel.AppInstances.Any()))
 							rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
 						else
 							Win32Helper.BringToForegroundEx(new(WindowHandle));
@@ -244,12 +254,14 @@ namespace Files.App
 
 				case IStartupTaskActivatedEventArgs startupArgs:
 					// Just launch the app with no arguments
-					rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
+					if (!TryStartDeferredMainPage(rootFrame, null))
+						rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
 					break;
 
 				default:
 					// Just launch the app with no arguments
-					rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
+					if (!TryStartDeferredMainPage(rootFrame, null))
+						rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
 					break;
 			}
 
@@ -265,6 +277,15 @@ namespace Files.App
 
 			if (Windows.Win32.PInvoke.IsIconic(new(WindowHandle)) && appWindow?.Presenter is OverlappedPresenter overlapped)
 				overlapped.Restore();
+		}
+
+		private static bool TryStartDeferredMainPage(Frame rootFrame, object? parameter)
+		{
+			if (rootFrame.Content is not MainPage { IsDeferredInitializationPending: true } deferredMainPage)
+				return false;
+
+			deferredMainPage.StartDeferredInitialization(parameter);
+			return true;
 		}
 
 		private async Task InitializeFromProtocolAsync(Frame rootFrame, Uri uri)
@@ -406,7 +427,11 @@ namespace Files.App
 					RightPaneNavPathParam = boundsWidth > Constants.UI.MultiplePaneWidthThreshold && (generalSettingsService?.AlwaysOpenDualPaneInNewTab ?? false) ? "Home" : null,
 				};
 
-				if (rootFrame.Content is MainPage && MainPageViewModel.AppInstances.Any())
+				if (TryStartDeferredMainPage(rootFrame, paneNavigationArgs))
+				{
+					// The deferred page consumes the initial navigation parameter itself
+				}
+				else if (rootFrame.Content is MainPage && MainPageViewModel.AppInstances.Any())
 				{
 					// Bring to foreground (#14730)
 					Win32Helper.BringToForegroundEx(new(WindowHandle));

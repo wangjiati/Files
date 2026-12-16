@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using System.Collections.Concurrent;
 using Windows.Devices.Enumeration;
 using Windows.Devices.Portable;
 using Windows.Storage;
@@ -12,6 +13,8 @@ namespace Files.App.Utils.Storage
 {
 	public static class DriveHelpers
 	{
+		private static readonly ConcurrentDictionary<string, bool> networkRootCache = new(StringComparer.OrdinalIgnoreCase);
+
 		public static async void EjectDeviceAsync(string path)
 		{
 			await ContextMenu.InvokeVerb("eject", path);
@@ -132,10 +135,17 @@ namespace Files.App.Utils.Storage
 			if (string.IsNullOrEmpty(root))
 				return Task.FromResult(false);
 
+			if (networkRootCache.TryGetValue(root, out var cached))
+				return Task.FromResult(cached);
+
 			return Task.Run(() =>
 			{
-				try { return new SystemIO.DriveInfo(root).DriveType == SystemIO.DriveType.Network; }
-				catch { return false; }
+				bool isNetwork;
+				try { isNetwork = new SystemIO.DriveInfo(root).DriveType == SystemIO.DriveType.Network; }
+				catch { isNetwork = false; }
+
+				networkRootCache[root] = isNetwork;
+				return isNetwork;
 			});
 		}
 

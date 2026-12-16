@@ -53,12 +53,16 @@ namespace Files.Shared.Helpers
 			if (string.IsNullOrWhiteSpace(filePathToCheck))
 				return false;
 
-			// Don't check folder paths to avoid issues
-			// https://github.com/files-community/Files/issues/17094
-			if (Directory.Exists(filePathToCheck))
+			string pathExtension = Path.GetExtension(filePathToCheck);
+			if (pathExtension.Length == 0)
 				return false;
 
-			string pathExtension = Path.GetExtension(filePathToCheck);
+			// Don't check folder paths to avoid issues
+			// https://github.com/files-community/Files/issues/17094
+			// A bare extension such as ".txt" can never name a folder on disk; skip the probe.
+			var isBareExtension = filePathToCheck.Length == pathExtension.Length && pathExtension[0] == '.';
+			if (!isBareExtension && Directory.Exists(filePathToCheck))
+				return false;
 			foreach (string ext in extensions)
 				if (pathExtension.Equals(ext, StringComparison.OrdinalIgnoreCase))
 					return true;
