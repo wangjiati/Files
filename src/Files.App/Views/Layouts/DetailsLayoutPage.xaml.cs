@@ -190,7 +190,6 @@ namespace Files.App.Views.Layouts
 			});
 
 			PerformanceTrace.Mark("details-handlers-ready");
-			ApplyHeaderColumnOrder();
 			ActualThemeChanged += (_, _) => RecreateColumnHeaders();
 			PerformanceTrace.Mark("details-ctor-end");
 		}
@@ -348,6 +347,9 @@ namespace Files.App.Views.Layouts
 			RootGrid_SizeChanged(null, null);
 
 			SetItemContainerStyle();
+			// Headers create controls and load their templates; do that after RefreshItems has already
+			// started enumerating the folder so the two overlap.
+			ApplyHeaderColumnOrder();
 			PerformanceTrace.Mark("details-navigated-end");
 		}
 

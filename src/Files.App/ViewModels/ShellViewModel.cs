@@ -3619,7 +3619,10 @@ namespace Files.App.ViewModels
 			{
 				// Special handling for network drives. GetDriveType is a local mount lookup, not a network round-trip.
 				if (!isNetwork)
-					isNetdisk = new DriveInfo(path).DriveType == System.IO.DriveType.Network;
+				{
+					var driveRoot = Path.GetPathRoot(path);
+					isNetdisk = !string.IsNullOrEmpty(driveRoot) && new DriveInfo(driveRoot).DriveType == System.IO.DriveType.Network;
+				}
 			}
 			catch { }
 

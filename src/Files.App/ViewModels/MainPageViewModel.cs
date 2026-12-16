@@ -358,6 +358,8 @@ namespace Files.App.ViewModels
 				// Shell network enumeration is slow and not needed for the first folder paint.
 				if (!App.HasInitialFolderLoaded)
 					await App.WaitForStartupBackgroundAsync();
+				// Let the first folder settle and the user start interacting before enumerating network locations.
+				await Task.Delay(TimeSpan.FromSeconds(4));
 
 				PerformanceTrace.Mark("network-update-start");
 				await Task.WhenAll(

@@ -27,8 +27,7 @@ namespace Files.App
 		private readonly Lock _canWindowToFrontLock = new();
 		private bool _isWindowIconInitialized;
 
-		// A stalled compositor commit or a frame that never renders must not keep the window hidden.
-		private static readonly TimeSpan InitialCommitTimeout = TimeSpan.FromMilliseconds(1000);
+		// A frame that never renders must not keep the window hidden.
 		private static readonly TimeSpan FirstFrameTimeout = TimeSpan.FromSeconds(3);
 
 		protected override bool PersistPlacement => true;
@@ -76,32 +75,19 @@ namespace Files.App
 			{
 				Debug.WriteLine(ex);
 			}
-
-			if (await Task.WhenAny(commit, Task.Delay(InitialCommitTimeout)) != commit)
-			{
-				// Observe the abandoned task so it cannot surface as an unobserved exception later.
-				commit.ContinueWith(task => _ = task.Exception, TaskScheduler.Default);
-			}
-			else
-			{
-				try
-				{
-					await commit;
-				}
-				catch (Exception ex)
-				{
-					Debug.WriteLine(ex);
-				}
-			}
-			PerformanceTrace.Mark("backdrop-commit-ready");
+			PerformanceTrace.Mark("backdrop-commit-requested");
 
 			var firstFrame = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 			CompositionTarget.Rendered += OnRendered;
 			Closed += OnClosed;
 			try
 			{
+				// Show and activate the window immediately; the compositor presents the requested commit as soon as it is ready.
 				Activate();
 				PerformanceTrace.Mark("window-activate-called");
+
+				if (!commit.IsCompleted)
+					_ = commit.ContinueWith(task => _ = task.Exception, TaskScheduler.Default);
 
 				// Let the initial content paint before starting the remaining initialization, but never wait forever.
 				if (await Task.WhenAny(firstFrame.Task, Task.Delay(FirstFrameTimeout)) != firstFrame.Task)

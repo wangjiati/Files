@@ -86,7 +86,7 @@ namespace Files.App.Utils.Storage
 			// Network share
 			else if (
 						  (devicePath.StartsWith(@"\\", StringComparison.Ordinal) ||
-							 new SystemIO.DriveInfo(devicePath).DriveType is SystemIO.DriveType.Network) &&
+							 new SystemIO.DriveInfo(rootPath).DriveType is SystemIO.DriveType.Network) &&
 						  !devicePath.StartsWith(@"\\SHELL\", StringComparison.Ordinal)
 					)
 			{
@@ -110,8 +110,12 @@ namespace Files.App.Utils.Storage
 
 			try
 			{
-				return path.StartsWith(@"\\", StringComparison.Ordinal) ||
-					new SystemIO.DriveInfo(path).DriveType is SystemIO.DriveType.Network;
+				if (path.StartsWith(@"\\", StringComparison.Ordinal))
+					return true;
+
+				var root = SystemIO.Path.GetPathRoot(path);
+				return !string.IsNullOrEmpty(root) &&
+					new SystemIO.DriveInfo(root).DriveType is SystemIO.DriveType.Network;
 			}
 			catch
 			{

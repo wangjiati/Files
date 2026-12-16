@@ -327,7 +327,7 @@ namespace Files.App.Helpers
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(ImageIconSource))]
-		public static async Task<(string? tabLocationHeader, IconSource tabIcon, string toolTipText)> GetSelectedTabInfoAsync(string currentPath)
+		public static async Task<(string? tabLocationHeader, IconSource tabIcon, string toolTipText)> GetSelectedTabInfoAsync(string currentPath, bool includeIcon = true)
 		{
 			PerformanceTrace.Mark("tab-info-start");
 			string? tabLocationHeader;
@@ -396,7 +396,9 @@ namespace Files.App.Helpers
 				{
 					tabLocationHeader = currentPath.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar).Split('\\', StringSplitOptions.RemoveEmptyEntries).Last();
 
+					PerformanceTrace.Mark("tab-info-root-lookup-start");
 					var rootItem = await FilesystemTasks.WrapNullable(() => DriveHelpers.GetRootFromPathAsync(currentPath));
+					PerformanceTrace.Mark("tab-info-root-lookup-done");
 					if (rootItem)
 					{
 						var currentFolderResult = await FilesystemTasks.WrapNullable(() => StorageFileExtensions.DangerousGetFolderFromPathAsync(currentPath, rootItem.Result));
@@ -407,7 +409,7 @@ namespace Files.App.Helpers
 			}
 
 			PerformanceTrace.Mark("tab-info-path-resolved");
-			if (iconSource is ImageIconSource imageIcon && imageIcon.ImageSource is null)
+			if (includeIcon && iconSource is ImageIconSource imageIcon && imageIcon.ImageSource is null)
 			{
 				PerformanceTrace.Mark("tab-info-icon-request");
 				var result = await FileThumbnailHelper.GetIconAsync(
@@ -421,7 +423,7 @@ namespace Files.App.Helpers
 				PerformanceTrace.Mark("tab-info-icon-done");
 			}
 
-			return (tabLocationHeader, iconSource is ImageIconSource { ImageSource: null } ? GetInitialTabIcon(currentPath) : iconSource, toolTipText);
+			return (tabLocationHeader, includeIcon && iconSource is not ImageIconSource { ImageSource: null } ? iconSource : GetInitialTabIcon(currentPath), toolTipText);
 		}
 
 		public static async Task UpdateInstancePropertiesAsync(object? navigationArg)
@@ -433,15 +435,15 @@ namespace Files.App.Helpers
 				{
 					if (!string.IsNullOrEmpty(paneArgs.LeftPaneNavPathParam) && !string.IsNullOrEmpty(paneArgs.RightPaneNavPathParam))
 					{
-						var leftTabInfo = await GetSelectedTabInfoAsync(paneArgs.LeftPaneNavPathParam);
-						var rightTabInfo = await GetSelectedTabInfoAsync(paneArgs.RightPaneNavPathParam);
+						var leftTabInfo = await GetSelectedTabInfoAsync(paneArgs.LeftPaneNavPathParam, includeIcon: false);
+						var rightTabInfo = await GetSelectedTabInfoAsync(paneArgs.RightPaneNavPathParam, includeIcon: false);
 						windowTitle = $"{leftTabInfo.tabLocationHeader} | {rightTabInfo.tabLocationHeader}";
 					}
 					else
-						(windowTitle, _, _) = await GetSelectedTabInfoAsync(paneArgs.LeftPaneNavPathParam ?? string.Empty);
+						(windowTitle, _, _) = await GetSelectedTabInfoAsync(paneArgs.LeftPaneNavPathParam ?? string.Empty, includeIcon: false);
 				}
 				else if (navigationArg is string pathArgs)
-					(windowTitle, _, _) = await GetSelectedTabInfoAsync(pathArgs);
+					(windowTitle, _, _) = await GetSelectedTabInfoAsync(pathArgs, includeIcon: false);
 
 				if (navigationArg == MainPageViewModel.SelectedTabItem?.NavigationParameter?.NavigationParameter)
 					MainWindow.Instance.AppWindow.Title = $"{windowTitle} - Files";

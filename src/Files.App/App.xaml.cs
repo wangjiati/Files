@@ -255,6 +255,8 @@ namespace Files.App
 					MainWindow.Instance.ShowMainPage();
 
 				PerformanceTrace.Mark("page-shown");
+				// Warm shell file-type names while the compositor commits the initial frame.
+				_ = Task.Run(Files.App.Utils.Storage.FileTypesHelper.Prewarm);
 				if (!await MainWindow.Instance.ActivateWithBackdropAsync())
 					return;
 

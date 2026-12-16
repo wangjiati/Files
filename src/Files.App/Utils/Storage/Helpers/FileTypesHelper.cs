@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // SPDX-License-Identifier: MPL-2.0
 
+using Files.App.Helpers;
 using System.Collections.Concurrent;
 using Windows.Win32;
 using Windows.Win32.Storage.FileSystem;
@@ -15,6 +16,20 @@ namespace Files.App.Utils.Storage
 	{
 		// The type name is identical for every file of an extension, so cache it by extension.
 		private static readonly ConcurrentDictionary<string, string> typeNameCache = new(StringComparer.OrdinalIgnoreCase);
+
+		/// <summary>
+		/// Warms the shell type-name lookup and the shared localized folder/file labels off the startup UI path.
+		/// </summary>
+		public static void Prewarm()
+		{
+			PerformanceTrace.Mark("filetype-prewarm-start");
+			_ = GetLocalizedTypeName(".txt");
+			_ = GetLocalizedTypeName(".exe");
+			_ = GetLocalizedTypeName(".png");
+			_ = Strings.File.GetLocalizedResource();
+			_ = Strings.Folder.GetLocalizedResource();
+			PerformanceTrace.Mark("filetype-prewarm-done");
+		}
 
 		public static unsafe string GetLocalizedTypeName(string? extension)
 		{

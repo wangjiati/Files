@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Data.Enums;
+using Files.App.Helpers;
 using Files.App.Services.SizeProvider;
 using Files.App.Utils.Storage.Links;
 using Files.Shared.Helpers;
@@ -350,7 +351,9 @@ namespace Files.App.Utils.Storage
 				itemFileExtension = Path.GetExtension(itemPath);
 
 				// Resolve the localized type here (cached by extension) so it's correct from the first paint and sorts right
+				PerformanceTrace.Mark("file-type-lookup-start");
 				var localizedType = FileTypesHelper.GetLocalizedTypeName(itemFileExtension);
+				PerformanceTrace.Mark("file-type-lookup-done");
 				itemType = !string.IsNullOrEmpty(localizedType)
 					? localizedType
 					: itemFileExtension!.Trim('.') + " " + itemType;
