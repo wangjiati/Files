@@ -327,9 +327,17 @@ namespace Files.App.ViewModels
 						PerformanceTrace.Mark("mainpage-addtab-returned");
 					}
 					else if (parameter is PaneNavigationArguments paneArgs)
+					{
+						PerformanceTrace.Mark("mainpage-addtab-start");
 						await NavigationHelpers.AddNewTabByParamAsync(typeof(ShellPanesPage), paneArgs);
+						PerformanceTrace.Mark("mainpage-addtab-returned");
+					}
 					else if (parameter is TabBarItemParameter tabArgs)
+					{
+						PerformanceTrace.Mark("mainpage-addtab-start");
 						await NavigationHelpers.AddNewTabByParamAsync(tabArgs.InitialPageType, tabArgs.NavigationParameter);
+						PerformanceTrace.Mark("mainpage-addtab-returned");
+					}
 				}
 			}
 			finally
@@ -338,10 +346,14 @@ namespace Files.App.ViewModels
 			}
 			PerformanceTrace.Mark("mainpage-tabs-added");
 
-			await Task.WhenAll(
+			PerformanceTrace.Mark("mainpage-sidebar-start");
+			var sidebarUpdates = Task.WhenAll(
 				DrivesViewModel.UpdateDrivesAsync(),
 				NetworkService.UpdateComputersAsync(),
 				NetworkService.UpdateShortcutsAsync());
+			PerformanceTrace.Mark("mainpage-sidebar-started");
+			await sidebarUpdates;
+			PerformanceTrace.Mark("mainpage-sidebar-updated");
 		}
 
 		private async Task RestoreSessionTabsAsync(List<string> sessionTabs)

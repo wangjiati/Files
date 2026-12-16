@@ -3,6 +3,7 @@
 
 using Files.Shared.Helpers;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Dispatching;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -70,8 +71,16 @@ namespace Files.App.Utils.Storage
 
 			try
 			{
-				var buffer = await Server.IconService.GetIconAsync(path ?? string.Empty, size, isFolder, options, overlay);
-				return buffer.Length == 0 ? null : buffer.ToArray();
+				// The WinRT call into the server can do synchronous RPC setup; never run that on the UI thread.
+				async Task<byte[]?> LoadFromServerAsync()
+				{
+					var buffer = await Server.IconService.GetIconAsync(path ?? string.Empty, size, isFolder, options, overlay);
+					return buffer.Length == 0 ? null : buffer.ToArray();
+				}
+
+				return DispatcherQueue.GetForCurrentThread() is not null
+					? await Task.Run<byte[]?>(LoadFromServerAsync)
+					: await LoadFromServerAsync();
 			}
 			catch (Exception ex) when (ex is not OperationCanceledException)
 			{

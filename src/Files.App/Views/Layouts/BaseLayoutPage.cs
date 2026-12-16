@@ -349,7 +349,9 @@ namespace Files.App.Views.Layouts
 				{
 					var parentShellPage = ParentShellPageInstance
 						?? throw new InvalidOperationException("The layout does not have a parent shell page.");
+					PerformanceTrace.Mark("selection-toolbar-start");
 					parentShellPage.ToolbarViewModel.SelectedItems = value;
+					PerformanceTrace.Mark("selection-toolbar-end");
 				}
 			}
 		}

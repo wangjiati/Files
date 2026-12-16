@@ -60,8 +60,16 @@ namespace Files.App.Services
 
 				var scaledSize = size * App.AppModel.AppWindowDPI;
 				var pixels = new[] { 16, 24, 32, 48, 64, 96, 128, 256 }.FirstOrDefault(value => value >= scaledSize, 256);
-				var buffer = await Server.IconService.GetGenericIconAsync(extension ?? string.Empty, isFolder, pixels);
-				var icon = buffer.Length == 0 ? null : buffer.ToArray();
+				// Keep the synchronous part of the cross-process WinRT call off the UI thread.
+				async Task<byte[]?> LoadFromServerAsync()
+				{
+					var buffer = await Server.IconService.GetGenericIconAsync(extension ?? string.Empty, isFolder, pixels);
+					return buffer.Length == 0 ? null : buffer.ToArray();
+				}
+
+				var icon = DispatcherQueue.GetForCurrentThread() is not null
+					? await Task.Run<byte[]?>(LoadFromServerAsync)
+					: await LoadFromServerAsync();
 				_cache.Set(key, icon);
 				return icon;
 			}

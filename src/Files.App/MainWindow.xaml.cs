@@ -162,7 +162,10 @@ namespace Files.App
 						// WINUI3: When launching from commandline the argument is not ICommandLineActivatedEventArgs (#10370)
 						var ppm = CommandLineParser.ParseUntrustedCommands(activationArguments);
 						if (ppm.IsEmpty())
-							rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
+						{
+							if (!TryStartDeferredMainPage(rootFrame, null))
+								rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
+						}
 						else
 							await InitializeFromCmdLineArgsAsync(rootFrame, ppm, Program.ConsumeLaunchCwd());
 					}

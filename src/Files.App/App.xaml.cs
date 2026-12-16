@@ -168,8 +168,12 @@ namespace Files.App
 				PerformanceTrace.Mark("services-ready");
 
 				var userSettingsService = Ioc.Default.GetRequiredService<IUserSettingsService>();
+				PerformanceTrace.Mark("settings-resolved");
 				var appServer = serviceProvider.GetRequiredService<IAppServerService>();
-				var serverInitialization = SafetyExtensions.IgnoreExceptions(appServer.InitializeAsync, Logger);
+				PerformanceTrace.Mark("server-resolved");
+				// Starting the out-of-process server can block the WinRT call until it answers; keep that off the UI thread.
+				var serverInitialization = Task.Run(async () => await SafetyExtensions.IgnoreExceptions(appServer.InitializeAsync, Logger));
+				PerformanceTrace.Mark("server-init-queued");
 				if (isStartupTask && userSettingsService.GeneralSettingsService.CloseToBackground)
 				{
 					await serverInitialization;

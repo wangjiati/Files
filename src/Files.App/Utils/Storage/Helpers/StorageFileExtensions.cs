@@ -176,10 +176,10 @@ namespace Files.App.Utils.Storage
 			return pathBoxItems;
 		}
 
-		public static async Task<List<PathBoxItem>> GetDirectoryPathComponentsWithDisplayNameAsync(string value)
+		public static async Task<List<PathBoxItem>> GetDirectoryPathComponentsWithDisplayNameAsync(string value, Action<List<PathBoxItem>>? onImmediate = null)
 		{
 			var pathBoxItems = GetDirectoryPathComponents(value);
-			var lookups = new List<Task>(pathBoxItems.Count);
+			var lookups = new List<Task<(PathBoxItem Item, string? DisplayName)>>(pathBoxItems.Count);
 
 			foreach (var item in pathBoxItems)
 			{
@@ -190,25 +190,51 @@ namespace Files.App.Utils.Storage
 				else if (item.Path == "Settings")
 					item.Title = Strings.Settings.GetLocalizedResource();
 				else
-					lookups.Add(ResolveDisplayNameAsync(item, item.Path!));
+				{
+					var path = item.Path!;
+					// WinRT folder lookups do measurable synchronous work before yielding; start them off the UI thread.
+					lookups.Add(Task.Run(async () => (Item: item, DisplayName: await ResolveDisplayNameAsync(path))));
+				}
 			}
+
+			UpdateChevronToolTips(pathBoxItems);
+			onImmediate?.Invoke(pathBoxItems);
 
 			// Each ancestor lookup is an independent shell call; resolving them together
 			// keeps the address bar latency on deep paths to the slowest segment instead of the sum.
 			if (lookups.Count > 0)
-				await Task.WhenAll(lookups);
+			{
+				var resolved = await Task.WhenAll(lookups);
+				var titlesChanged = false;
+				foreach (var (item, displayName) in resolved)
+				{
+					if (!string.IsNullOrEmpty(displayName) && item.Title != displayName)
+					{
+						item.Title = displayName;
+						titlesChanged = true;
+					}
+				}
 
-			foreach (var item in pathBoxItems)
-				item.ChevronToolTip = string.Format(Strings.BreadcrumbBarChevronButtonToolTip.GetLocalizedResource(), item.Title);
+				if (titlesChanged)
+				{
+					UpdateChevronToolTips(pathBoxItems);
+					onImmediate?.Invoke(pathBoxItems);
+				}
+			}
 
 			return pathBoxItems;
 
-			static async Task ResolveDisplayNameAsync(PathBoxItem item, string path)
+			static void UpdateChevronToolTips(List<PathBoxItem> items)
+			{
+				foreach (var item in items)
+					item.ChevronToolTip = string.Format(Strings.BreadcrumbBarChevronButtonToolTip.GetLocalizedResource(), item.Title);
+			}
+
+			static async Task<string?> ResolveDisplayNameAsync(string path)
 			{
 				BaseStorageFolder? folder = await FilesystemTasks.WrapNullable(() => DangerousGetFolderFromPathAsync(path));
 
-				if (!string.IsNullOrEmpty(folder?.DisplayName))
-					item.Title = folder.DisplayName;
+				return folder?.DisplayName;
 			}
 		}
 

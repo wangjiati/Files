@@ -162,6 +162,7 @@ namespace Files.App.Helpers
 
 		private static async Task UpdateTabInfoAsync(TabBarItem tabItem, object? navigationArg)
 		{
+			PerformanceTrace.Mark("tabinfo-start");
 			tabItem.AllowStorageItemDrop = true;
 
 			// Reflect the new folder name while the shell lookup for the display name and icon is still running.
@@ -205,6 +206,8 @@ namespace Files.App.Helpers
 			{
 				result = await GetSelectedTabInfoAsync(pathArgs);
 			}
+
+			PerformanceTrace.Mark("tabinfo-lookup-done");
 
 			// Don't update tabItem if the contents of the tab have already changed
 			if (result.Item1 is not null && tabItem.ContentFrame is not null)

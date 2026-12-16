@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using CommunityToolkit.WinUI;
+using Files.App.Helpers;
 using Files.App.ViewModels.Layouts;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -341,6 +342,7 @@ namespace Files.App.Views.Layouts
 			if (e is not null && e.AddedItems.Count == 0 && e.RemovedItems.Count == 0)
 				return;
 
+			PerformanceTrace.Mark("selection-changed-start");
 			var selectedItems = ListViewBase.SelectedItems.Cast<ListedItem>().Where(x => x is not null).ToList();
 
 			if (SelectedItemsMatch(selectedItems))
@@ -348,10 +350,9 @@ namespace Files.App.Views.Layouts
 
 			SelectedItems = selectedItems;
 
-			if (e is null)
-				return;
-
-			OnSelectionChanged(e);
+			if (e is not null)
+				OnSelectionChanged(e);
+			PerformanceTrace.Mark("selection-changed-end");
 		}
 
 		protected abstract void OnSelectionChanged(SelectionChangedEventArgs e);

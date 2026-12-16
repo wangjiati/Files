@@ -549,23 +549,31 @@ namespace Files.App.Views.Shells
 					throw new InvalidOperationException("The working directory is not available for the path bar.");
 
 				var generation = Interlocked.Increment(ref pathUpdateGeneration);
-				var components = await StorageFileExtensions.GetDirectoryPathComponentsWithDisplayNameAsync(newWorkingDir);
 
-				// A newer navigation or single-item override superseded this path update
+				// Show the path immediately; resolved display names replace it later if they differ.
+				void ApplyComponents(List<PathBoxItem> items)
+				{
+					// A newer navigation or single-item override superseded this path update
+					if (generation != Volatile.Read(ref pathUpdateGeneration))
+						return;
+
+					// Guard against a rare race where a native CollectionChanged subscriber (e.g. the
+					// bound BreadcrumbBar) is in a torn-down state during navigation and throws NRE.
+					try
+					{
+						ToolbarViewModel.PathComponents.Clear();
+						foreach (var component in items)
+							ToolbarViewModel.PathComponents.Add(component);
+					}
+					catch (NullReferenceException)
+					{
+					}
+				}
+
+				await StorageFileExtensions.GetDirectoryPathComponentsWithDisplayNameAsync(newWorkingDir, ApplyComponents);
+
 				if (generation != Volatile.Read(ref pathUpdateGeneration))
 					return;
-
-				// Guard against a rare race where a native CollectionChanged subscriber (e.g. the
-				// bound BreadcrumbBar) is in a torn-down state during navigation and throws NRE.
-				try
-				{
-					ToolbarViewModel.PathComponents.Clear();
-					foreach (var component in components)
-						ToolbarViewModel.PathComponents.Add(component);
-				}
-				catch (NullReferenceException)
-				{
-				}
 			}
 			else
 			{
