@@ -3857,7 +3857,8 @@ namespace Files.App.ViewModels
 			int errorCode = 0;
 
 			PerformanceTrace.Mark("enumerate-task-start");
-			await Task.Run(async () =>
+			// A dedicated worker starts immediately even when startup RPCs hold the shared pool threads.
+			await Task.Factory.StartNew(async () =>
 			{
 				PerformanceTrace.Mark("enumerate-worker-start");
 				var hFile = FindFirstFileExFromAppSafe(
@@ -3927,7 +3928,7 @@ namespace Files.App.ViewModels
 				{
 					hFile.Dispose();
 				}
-			});
+			}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
 			PerformanceTrace.Mark("enumerate-task-done");
 
 			HasNoWatcher = false;

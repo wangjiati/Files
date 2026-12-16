@@ -65,6 +65,7 @@ namespace Files.App
 
 		private static int deferredServerWarmupRequested;
 		private static readonly TaskCompletionSource<bool> serverWarmupTrigger = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		private static readonly TaskCompletionSource<bool> initialFolderLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		// The server startup warmups are CPU/shell heavy; run them after the first folder is visible
 		// instead of competing with window creation and the first listing.
@@ -89,6 +90,7 @@ namespace Files.App
 
 		internal static void NotifyInitialFolderLoaded()
 		{
+			initialFolderLoaded.TrySetResult(true);
 #if DISTRIBUTION_MSIX
 			if (Volatile.Read(ref deferredServerWarmupRequested) == 1)
 				serverWarmupTrigger.TrySetResult(true);
@@ -96,6 +98,10 @@ namespace Files.App
 		}
 
 		internal static bool HasInitialFolderLoaded => serverWarmupTrigger.Task.IsCompleted;
+
+		internal static bool HasLoadedInitialFolder => initialFolderLoaded.Task.IsCompleted;
+
+		internal static Task WaitForInitialFolderLoadedAsync() => initialFolderLoaded.Task;
 
 		internal static async Task WaitForStartupBackgroundAsync()
 		{

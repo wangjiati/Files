@@ -347,11 +347,20 @@ namespace Files.App.ViewModels
 			PerformanceTrace.Mark("mainpage-tabs-added");
 
 			PerformanceTrace.Mark("mainpage-sidebar-start");
-			var drivesUpdate = DrivesViewModel.UpdateDrivesAsync();
 			PerformanceTrace.Mark("mainpage-sidebar-started");
+			_ = UpdateSidebarDrivesAsync();
 			_ = UpdateSidebarNetworkLocationsAsync();
-			await drivesUpdate;
-			PerformanceTrace.Mark("mainpage-drives-updated");
+
+			async Task UpdateSidebarDrivesAsync()
+			{
+				// Drive RPCs block worker threads while they wait on the server; give the first folder listing priority.
+				if (!App.HasLoadedInitialFolder)
+					await Task.WhenAny(App.WaitForInitialFolderLoadedAsync(), Task.Delay(TimeSpan.FromMilliseconds(900)));
+				if (App.AppModel.IsMainWindowClosed)
+					return;
+				await DrivesViewModel.UpdateDrivesAsync();
+				PerformanceTrace.Mark("mainpage-drives-updated");
+			}
 
 			async Task UpdateSidebarNetworkLocationsAsync()
 			{

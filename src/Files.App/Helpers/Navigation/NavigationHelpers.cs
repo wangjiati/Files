@@ -170,7 +170,10 @@ namespace Files.App.Helpers
 		private static async Task UpdateTabInfoAsync(TabBarItem tabItem, object? navigationArg)
 		{
 			PerformanceTrace.Mark("tabinfo-start");
+			var includeIcon = App.HasLoadedInitialFolder;
 			tabItem.AllowStorageItemDrop = true;
+			if (!includeIcon)
+				PerformanceTrace.Mark("tabinfo-icon-deferred");
 
 			// Reflect the new folder name while the shell lookup for the display name and icon is still running.
 			if (navigationArg is string quickPath && !string.IsNullOrEmpty(quickPath))
@@ -193,8 +196,8 @@ namespace Files.App.Helpers
 			{
 				if (!string.IsNullOrEmpty(paneArgs.LeftPaneNavPathParam) && !string.IsNullOrEmpty(paneArgs.RightPaneNavPathParam))
 				{
-					var leftTabInfo = await GetSelectedTabInfoAsync(paneArgs.LeftPaneNavPathParam);
-					var rightTabInfo = await GetSelectedTabInfoAsync(paneArgs.RightPaneNavPathParam);
+					var leftTabInfo = await GetSelectedTabInfoAsync(paneArgs.LeftPaneNavPathParam, includeIcon);
+					var rightTabInfo = await GetSelectedTabInfoAsync(paneArgs.RightPaneNavPathParam, includeIcon);
 					result = ($"{leftTabInfo.tabLocationHeader} | {rightTabInfo.tabLocationHeader}",
 						leftTabInfo.tabIcon,
 						$"{leftTabInfo.toolTipText} | {rightTabInfo.toolTipText}");
@@ -206,15 +209,22 @@ namespace Files.App.Helpers
 							? string.IsNullOrEmpty(paneArgs.RightPaneNavPathParam)
 								? string.Empty
 								: paneArgs.RightPaneNavPathParam
-							: paneArgs.LeftPaneNavPathParam);
+							: paneArgs.LeftPaneNavPathParam,
+						includeIcon);
 				}
 			}
 			else if (navigationArg is string pathArgs)
 			{
-				result = await GetSelectedTabInfoAsync(pathArgs);
+				result = await GetSelectedTabInfoAsync(pathArgs, includeIcon);
 			}
 
 			PerformanceTrace.Mark("tabinfo-lookup-done");
+
+			if (!includeIcon)
+			{
+				// The shell icon RPC can block a worker thread for most of startup; fetch it once the first listing is done.
+				_ = RefreshDeferredTabIconAsync(tabItem);
+			}
 
 			// Don't update tabItem if the contents of the tab have already changed
 			if (result.Item1 is not null && tabItem.ContentFrame is not null)
@@ -233,6 +243,16 @@ namespace Files.App.Helpers
 					RefreshTabPathHints();
 				}
 			}
+		}
+
+		private static async Task RefreshDeferredTabIconAsync(TabBarItem tabItem)
+		{
+			if (Interlocked.Exchange(ref tabItem.DeferredIconRefreshStarted, 1) != 0)
+				return;
+
+			await Task.WhenAny(App.WaitForInitialFolderLoadedAsync(), Task.Delay(TimeSpan.FromSeconds(3)));
+			if (MainPageViewModel.AppInstances.Contains(tabItem))
+				await SafetyExtensions.IgnoreExceptions(() => UpdateTabInfoAsync(tabItem, tabItem.NavigationParameter?.NavigationParameter), App.Logger);
 		}
 
 		internal static void RefreshTabPathHints()

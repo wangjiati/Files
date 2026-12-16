@@ -11,6 +11,8 @@ namespace Files.App.UserControls.TabBar
 	/// </summary>
 	public sealed partial class TabBarItem : ObservableObject, ITabBarItem, IDisposable
 	{
+		internal int DeferredIconRefreshStarted;
+
 		public Frame? ContentFrame { get; private set; }
 
 		public event EventHandler<TabBarItemParameter>? ContentChanged;
