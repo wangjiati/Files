@@ -61,6 +61,17 @@ namespace Files.App
 			Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 			WinRT.ComWrappersSupport.InitializeComWrappers();
 
+			// Shell RPCs, icon loads and enumeration often block on COM or I/O. Keep enough warm
+			// workers on low-core machines so one blocked RPC cannot delay the first folder load.
+			var minWorkerThreads = Math.Max(8, Environment.ProcessorCount);
+			ThreadPool.GetMinThreads(out var currentWorkerThreads, out var currentCompletionPortThreads);
+			if (currentWorkerThreads < minWorkerThreads || currentCompletionPortThreads < minWorkerThreads)
+			{
+				ThreadPool.SetMinThreads(
+					Math.Max(currentWorkerThreads, minWorkerThreads),
+					Math.Max(currentCompletionPortThreads, minWorkerThreads));
+			}
+
 #if DISTRIBUTION_PORTABLE
 			try
 			{
