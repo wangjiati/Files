@@ -17,7 +17,7 @@ namespace Files.App.Helpers
 	{
 		internal static readonly bool IsEnabled = Environment.GetEnvironmentVariable("FILES_PERF_TRACE") == "1";
 		private static readonly Stopwatch Watch = Stopwatch.StartNew();
-		private static readonly long ProcessStartOffsetMs = GetProcessStartOffsetMs();
+		private static readonly long ProcessStartOffsetMs = IsEnabled ? GetProcessStartOffsetMs() : 0;
 		private static readonly Lock Gate = new();
 		private static readonly List<(string Stage, long Elapsed)> Pending = [];
 		private static ILogger? Sink;

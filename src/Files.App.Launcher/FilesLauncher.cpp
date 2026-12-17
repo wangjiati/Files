@@ -92,8 +92,13 @@ void SetIdentityStateValue(const wchar_t* name, const std::wstring& value)
 // Remembering the failure keeps the package enumeration and the deployment attempt off every launch.
 constexpr ULONGLONG RegistrationFailureRetryInterval = 30ull * 60ull * 10000000ull;
 
-bool IsRegistrationFailureFresh()
+bool IsRegistrationFailureFresh(const std::wstring& root)
 {
+	// Failures belong to the portable root that produced them. Older markers have no
+	// root and are retried once rather than suppressing an unrelated installation.
+	if (_wcsicmp(GetIdentityStateValue(L"FailureRoot").c_str(), root.c_str()) != 0)
+		return false;
+
 	std::wstring value = GetIdentityStateValue(L"FailureFileTime");
 	if (value.empty())
 		return false;
@@ -112,7 +117,7 @@ bool IsRegistrationFailureFresh()
 	return now.QuadPart >= stored.QuadPart && (now.QuadPart - stored.QuadPart) < RegistrationFailureRetryInterval;
 }
 
-void SetRegistrationFailure()
+void SetRegistrationFailure(const std::wstring& root)
 {
 	FILETIME nowFileTime = {};
 	GetSystemTimeAsFileTime(&nowFileTime);
@@ -120,12 +125,14 @@ void SetRegistrationFailure()
 	now.LowPart = nowFileTime.dwLowDateTime;
 	now.HighPart = nowFileTime.dwHighDateTime;
 
+	SetIdentityStateValue(L"FailureRoot", root);
 	SetIdentityStateValue(L"FailureFileTime", std::to_wstring(now.QuadPart));
 }
 
 void ClearRegistrationFailure()
 {
 	SetIdentityStateValue(L"FailureFileTime", L"");
+	SetIdentityStateValue(L"FailureRoot", L"");
 }
 
 // Registers the optional identity package that ships beside the portable launcher and
@@ -201,12 +208,6 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 		}
 	}
 
-	if (IsRegistrationFailureFresh())
-	{
-		LauncherLog(L"identity: skipping a recent registration failure");
-		return {};
-	}
-
 	try
 	{
 		winrt::Windows::Management::Deployment::PackageManager manager;
@@ -256,19 +257,32 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 			return true;
 		};
 
+		// Resolve the cheap repository first: a previous pending publication may have completed,
+		// and a stale failure marker must not hide an identity that is already usable.
+		bool registered = resolveFromRepository();
+		if (!registered && IsRegistrationFailureFresh(root))
+		{
+			LauncherLog(L"identity: skipping a recent registration failure");
+			return {};
+		}
+
 		// The per-user package repository is a registry walk; enumerating every installed package
 		// through the deployment API costs far more, so it only runs when the repository has no entry.
-		if (!resolveFromRepository())
+		if (!registered)
 		{
 			refresh(manager);
 			if (familyName.empty())
 				resolveFromRepository();
 		}
 
-		const bool registered = !familyName.empty();
+		registered = !familyName.empty();
 		LauncherLog(registered ? L"identity: package already registered" : L"identity: package not registered");
 		if (!registered || _wcsicmp(GetIdentityStateValue(L"Root").c_str(), root.c_str()) != 0)
 		{
+			// Do not leave a previous root's AUMID paired with this root if registration
+			// is interrupted or publication finishes in a later launch.
+			SetIdentityStateValue(L"Aumid", L"");
+
 			if (!installedFullName.empty())
 				manager.RemovePackageAsync(installedFullName).get();
 
@@ -281,7 +295,7 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 				WCHAR message[256] = {};
 				swprintf_s(message, L"identity: registration failed hresult 0x%08X", static_cast<uint32_t>(deploymentResult.ExtendedErrorCode()));
 				LauncherLog(message);
-				SetRegistrationFailure();
+				SetRegistrationFailure(root);
 				return {};
 			}
 			LauncherLog(L"identity: registration completed");
@@ -315,8 +329,9 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 
 		if (familyName.empty())
 		{
+			// Registration succeeded but publication is still pending. Let the next launch
+			// resolve the repository again instead of caching a deployment failure.
 			LauncherLog(L"identity: family name unavailable after registration");
-			SetRegistrationFailure();
 			return {};
 		}
 
@@ -331,13 +346,13 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 		WCHAR message[512] = {};
 		swprintf_s(message, L"identity: hresult 0x%08X %s", static_cast<uint32_t>(ex.code()), ex.message().c_str());
 		LauncherLog(message);
-		SetRegistrationFailure();
+		SetRegistrationFailure(root);
 		return {};
 	}
 	catch (...)
 	{
 		LauncherLog(L"identity: unknown failure");
-		SetRegistrationFailure();
+		SetRegistrationFailure(root);
 		return {};
 	}
 }
