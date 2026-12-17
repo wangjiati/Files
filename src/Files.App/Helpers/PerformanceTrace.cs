@@ -9,13 +9,31 @@ namespace Files.App.Helpers
 	/// <summary>
 	/// Optional startup/navigation timestamps, enabled with FILES_PERF_TRACE=1.
 	/// </summary>
+	/// <remarks>
+	/// Elapsed values are milliseconds since the process was created, so the marks of a run can be
+	/// compared with the launch time measured outside the process.
+	/// </remarks>
 	internal static class PerformanceTrace
 	{
 		internal static readonly bool IsEnabled = Environment.GetEnvironmentVariable("FILES_PERF_TRACE") == "1";
 		private static readonly Stopwatch Watch = Stopwatch.StartNew();
+		private static readonly long ProcessStartOffsetMs = GetProcessStartOffsetMs();
 		private static readonly Lock Gate = new();
 		private static readonly List<(string Stage, long Elapsed)> Pending = [];
 		private static ILogger? Sink;
+
+		private static long GetProcessStartOffsetMs()
+		{
+			try
+			{
+				using var process = Process.GetCurrentProcess();
+				return (long)(DateTime.Now - process.StartTime).TotalMilliseconds;
+			}
+			catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
+			{
+				return 0;
+			}
+		}
 
 		internal static void Attach(ILogger logger)
 		{
@@ -39,7 +57,7 @@ namespace Files.App.Helpers
 			if (!IsEnabled)
 				return;
 
-			var elapsed = Watch.ElapsedMilliseconds;
+			var elapsed = ProcessStartOffsetMs + Watch.ElapsedMilliseconds;
 			ILogger? logger;
 			lock (Gate)
 			{

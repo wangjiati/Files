@@ -71,7 +71,6 @@ namespace Files.App
 		// instead of competing with window creation and the first listing.
 		private static void QueueDeferredServerWarmup(IAppServerService appServer)
 		{
-#if DISTRIBUTION_MSIX
 			if (Interlocked.Exchange(ref deferredServerWarmupRequested, 1) != 0)
 				return;
 
@@ -83,18 +82,13 @@ namespace Files.App
 				await SafetyExtensions.IgnoreExceptions(appServer.InitializeAsync, Logger).ConfigureAwait(false);
 				PerformanceTrace.Mark("server-warmup-done");
 			});
-#else
-			_ = Task.Run(async () => await SafetyExtensions.IgnoreExceptions(appServer.InitializeAsync, Logger));
-#endif
 		}
 
 		internal static void NotifyInitialFolderLoaded()
 		{
 			initialFolderLoaded.TrySetResult(true);
-#if DISTRIBUTION_MSIX
 			if (Volatile.Read(ref deferredServerWarmupRequested) == 1)
 				serverWarmupTrigger.TrySetResult(true);
-#endif
 		}
 
 		internal static bool HasInitialFolderLoaded => serverWarmupTrigger.Task.IsCompleted;
@@ -105,12 +99,8 @@ namespace Files.App
 
 		internal static async Task WaitForStartupBackgroundAsync()
 		{
-#if DISTRIBUTION_MSIX
 			await Task.WhenAny(serverWarmupTrigger.Task, Task.Delay(TimeSpan.FromSeconds(3)));
 			await Task.Delay(TimeSpan.FromMilliseconds(300));
-#else
-			await Task.CompletedTask;
-#endif
 		}
 
 		/// <summary>
@@ -174,7 +164,8 @@ namespace Files.App
 			{
 				PerformanceTrace.Mark("activate-start");
 				var startup = Stopwatch.StartNew();
-				var appActivationArguments = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
+				var appActivationArguments = Program.LaunchActivationArguments
+					?? Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
 				var isStartupTask = appActivationArguments.Data is Windows.ApplicationModel.Activation.IStartupTaskActivatedEventArgs;
 
 				// Build the DI container and initialize the Shell image list off-thread while the window initializes
@@ -256,9 +247,18 @@ namespace Files.App
 				MainWindow.Instance.Activated += Window_Activated;
 
 				if (showSplashScreen)
+				{
 					MainWindow.Instance.ShowSplashScreen();
+				}
 				else
+				{
 					MainWindow.Instance.ShowMainPage();
+
+					// The main page is already the window content, so the first tab can be built
+					// before the window is presented: the first frame then shows the folder pane
+					// and the listing starts while the compositor commits that frame.
+					_ = SafetyExtensions.IgnoreExceptions(() => MainWindow.Instance.InitializeApplicationAsync(appActivationArguments.Data), Logger);
+				}
 
 				PerformanceTrace.Mark("page-shown");
 				// Warm shell file-type names while the compositor commits the initial frame.
@@ -278,7 +278,8 @@ namespace Files.App
 				Logger.LogInformation($"App launched. Launch args type: {appActivationArguments.Data.GetType().Name}");
 
 				_ = SafetyExtensions.IgnoreExceptions(() => appServer.SetWindowHandleAsync(MainWindow.Instance.WindowHandle), Logger);
-				_ = MainWindow.Instance.InitializeApplicationAsync(appActivationArguments.Data);
+				if (showSplashScreen)
+					_ = MainWindow.Instance.InitializeApplicationAsync(appActivationArguments.Data);
 
 				await telemetryInitialization;
 				if (!isStartupTask)

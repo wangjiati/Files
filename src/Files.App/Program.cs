@@ -32,6 +32,12 @@ namespace Files.App
 			$"{AppRuntime.Current.ProductId}.{AppRuntime.Current.InstanceScope}.Window.";
 
 		/// <summary>
+		/// Gets the activation arguments the process was started with, so the launch path does not
+		/// have to ask the app model for them a second time.
+		/// </summary>
+		internal static AppActivationArguments? LaunchActivationArguments { get; private set; }
+
+		/// <summary>
 		/// Reads and clears the working directory captured by the source process
 		/// in <see cref="Main"/>, falling back to the current process's working
 		/// directory if no value is pending. (#16982)
@@ -53,6 +59,7 @@ namespace Files.App
 		[STAThread]
 		private static void Main()
 		{
+			PerformanceTrace.Mark("program-main-start");
 #if DISTRIBUTION_PORTABLE
 			AppRuntime.Initialize(DistributionKind.Portable, ResolvePortableRoot());
 #else
@@ -88,11 +95,13 @@ namespace Files.App
 #endif
 
 			var OpenTabInExistingInstance = AppRuntime.LocalState.GetBoolean("OpenTabInExistingInstance", true);
+			PerformanceTrace.Mark("program-runtime-ready");
 
 			AppActivationArguments activatedArgs;
 			try
 			{
 				activatedArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
+				LaunchActivationArguments = activatedArgs;
 			}
 			catch (COMException ex) when (ex.HResult == unchecked((int)0x80040154))
 			{
@@ -180,12 +189,14 @@ namespace Files.App
 
 			if (activatedArgs.Data is not IStartupTaskActivatedEventArgs)
 				RegisterCurrentInstance();
+			PerformanceTrace.Mark("program-instance-registered");
 
 			// Optional XAML performance changes must be opted into before XAML initialization
 			XamlOptionalChanges.EnableChange(XamlChangeId.DefaultStyleOptimizations);
 			XamlOptionalChanges.EnableChange(XamlChangeId.OptimizeApplyStyles);
 			XamlOptionalChanges.EnableChange(XamlChangeId.IconNoGridOptimization);
 			XamlOptionalChanges.EnableChange(XamlChangeId.DeferContextFlyoutInit);
+			PerformanceTrace.Mark("program-xaml-start");
 
 			Application.Start((p) =>
 			{

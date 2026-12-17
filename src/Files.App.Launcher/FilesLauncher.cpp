@@ -88,6 +88,46 @@ void SetIdentityStateValue(const wchar_t* name, const std::wstring& value)
 	RegCloseKey(key);
 }
 
+// Registration can fail for a long time, for example while the signing certificate is not trusted.
+// Remembering the failure keeps the package enumeration and the deployment attempt off every launch.
+constexpr ULONGLONG RegistrationFailureRetryInterval = 30ull * 60ull * 10000000ull;
+
+bool IsRegistrationFailureFresh()
+{
+	std::wstring value = GetIdentityStateValue(L"FailureFileTime");
+	if (value.empty())
+		return false;
+
+	ULARGE_INTEGER stored = {};
+	stored.QuadPart = _wcstoui64(value.c_str(), nullptr, 10);
+	if (stored.QuadPart == 0)
+		return false;
+
+	FILETIME nowFileTime = {};
+	GetSystemTimeAsFileTime(&nowFileTime);
+	ULARGE_INTEGER now = {};
+	now.LowPart = nowFileTime.dwLowDateTime;
+	now.HighPart = nowFileTime.dwHighDateTime;
+
+	return now.QuadPart >= stored.QuadPart && (now.QuadPart - stored.QuadPart) < RegistrationFailureRetryInterval;
+}
+
+void SetRegistrationFailure()
+{
+	FILETIME nowFileTime = {};
+	GetSystemTimeAsFileTime(&nowFileTime);
+	ULARGE_INTEGER now = {};
+	now.LowPart = nowFileTime.dwLowDateTime;
+	now.HighPart = nowFileTime.dwHighDateTime;
+
+	SetIdentityStateValue(L"FailureFileTime", std::to_wstring(now.QuadPart));
+}
+
+void ClearRegistrationFailure()
+{
+	SetIdentityStateValue(L"FailureFileTime", L"");
+}
+
 // Registers the optional identity package that ships beside the portable launcher and
 // returns its AppUserModelId. On Windows builds where unpackaged WinUI 3 applications lose
 // the IME candidate window, launching through the package identity restores it; when the
@@ -97,7 +137,7 @@ void SetIdentityStateValue(const wchar_t* name, const std::wstring& value)
 // report a freshly registered package through PackageManager for a while (observed on an
 // office Windows 11 build), so the repository is used as a fallback before giving up on
 // package activation.
-std::wstring ResolveFamilyNameFromRepository(const std::wstring& packageName)
+std::wstring ResolveFamilyNameFromRepository(const std::wstring& packageName, std::wstring* packageFullName = nullptr)
 {
 	const wchar_t* repository = L"Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages";
 
@@ -121,6 +161,8 @@ std::wstring ResolveFamilyNameFromRepository(const std::wstring& packageName)
 
 		// PackageFullName is Name_Version_Architecture[_ResourceId]_PublisherId.
 		family = packageName + L"_" + fullName.substr(lastSeparator + 1);
+		if (packageFullName)
+			*packageFullName = fullName;
 		break;
 	}
 
@@ -142,6 +184,26 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 	if (GetFileAttributesW(identityPath.c_str()) == INVALID_FILE_ATTRIBUTES)
 	{
 		LauncherLog(L"identity: package file missing beside the launcher");
+		return {};
+	}
+
+	// Fast path: the AUMID of the package registered for this root is cached in the registry.
+	// Enumerating the per-user package repository costs hundreds of milliseconds on every launch,
+	// so it only runs when the cache does not belong to this root. Activation failure clears the
+	// cache, which makes the next launch resolve the package again.
+	if (_wcsicmp(GetIdentityStateValue(L"Root").c_str(), root.c_str()) == 0)
+	{
+		std::wstring cachedAumid = GetIdentityStateValue(L"Aumid");
+		if (!cachedAumid.empty())
+		{
+			LauncherLog(L"identity: using cached AUMID");
+			return cachedAumid;
+		}
+	}
+
+	if (IsRegistrationFailureFresh())
+	{
+		LauncherLog(L"identity: skipping a recent registration failure");
 		return {};
 	}
 
@@ -182,18 +244,26 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 
 		auto resolveFromRepository = [&]()
 		{
-			auto repositoryFamily = ResolveFamilyNameFromRepository(identityPackageName);
+			std::wstring repositoryFullName;
+			auto repositoryFamily = ResolveFamilyNameFromRepository(identityPackageName, &repositoryFullName);
 			if (repositoryFamily.empty())
 				return false;
 
 			familyName = winrt::hstring(repositoryFamily);
+			if (installedFullName.empty() && !repositoryFullName.empty())
+				installedFullName = winrt::hstring(repositoryFullName);
 			LauncherLog(L"identity: family name resolved from the package repository");
 			return true;
 		};
 
-		refresh(manager);
-		if (familyName.empty())
-			resolveFromRepository();
+		// The per-user package repository is a registry walk; enumerating every installed package
+		// through the deployment API costs far more, so it only runs when the repository has no entry.
+		if (!resolveFromRepository())
+		{
+			refresh(manager);
+			if (familyName.empty())
+				resolveFromRepository();
+		}
 
 		const bool registered = !familyName.empty();
 		LauncherLog(registered ? L"identity: package already registered" : L"identity: package not registered");
@@ -211,6 +281,7 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 				WCHAR message[256] = {};
 				swprintf_s(message, L"identity: registration failed hresult 0x%08X", static_cast<uint32_t>(deploymentResult.ExtendedErrorCode()));
 				LauncherLog(message);
+				SetRegistrationFailure();
 				return {};
 			}
 			LauncherLog(L"identity: registration completed");
@@ -222,13 +293,20 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 
 			// The deployment stack publishes the registration asynchronously, and activating a
 			// package before it is visible starts the app without a usable activation context
-			// (AppInstance fails with 0x80040154). Poll briefly for the family name; a fresh
-			// PackageManager is used because an existing instance caches its package list.
-			for (int attempt = 0; attempt < 100 && familyName.empty(); ++attempt)
+			// (AppInstance fails with 0x80040154). Poll briefly for the family name; the registry
+			// repository is checked on every attempt and the expensive package enumeration only
+			// now and then.
+			for (int attempt = 0; attempt < 40 && familyName.empty(); ++attempt)
 			{
 				Sleep(50);
-				winrt::Windows::Management::Deployment::PackageManager probe;
-				refresh(probe);
+				if (resolveFromRepository())
+					break;
+
+				if (attempt % 10 == 9)
+				{
+					winrt::Windows::Management::Deployment::PackageManager probe;
+					refresh(probe);
+				}
 			}
 
 			if (familyName.empty())
@@ -238,21 +316,28 @@ std::wstring EnsurePortableIdentity(const std::wstring& root)
 		if (familyName.empty())
 		{
 			LauncherLog(L"identity: family name unavailable after registration");
+			SetRegistrationFailure();
 			return {};
 		}
 
-		return std::wstring(familyName.c_str()) + L"!" + identityApplicationId;
+		std::wstring aumid = std::wstring(familyName.c_str()) + L"!" + identityApplicationId;
+		SetIdentityStateValue(L"Aumid", aumid);
+		ClearRegistrationFailure();
+
+		return aumid;
 	}
 	catch (winrt::hresult_error const& ex)
 	{
 		WCHAR message[512] = {};
 		swprintf_s(message, L"identity: hresult 0x%08X %s", static_cast<uint32_t>(ex.code()), ex.message().c_str());
 		LauncherLog(message);
+		SetRegistrationFailure();
 		return {};
 	}
 	catch (...)
 	{
 		LauncherLog(L"identity: unknown failure");
+		SetRegistrationFailure();
 		return {};
 	}
 }
@@ -350,6 +435,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
 						if (SUCCEEDED(activationResult))
 							return 0;
+
+						// The package may have been removed or re-registered under another family
+						// name; drop the cached AUMID so the next launch resolves it again.
+						LauncherLog(L"identity: activation failed, clearing cached AUMID");
+						SetIdentityStateValue(L"Aumid", L"");
 					}
 				}
 
