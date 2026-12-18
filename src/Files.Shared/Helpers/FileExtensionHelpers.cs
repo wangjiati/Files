@@ -61,7 +61,7 @@ namespace Files.Shared.Helpers
 			// https://github.com/files-community/Files/issues/17094
 			// A bare extension such as ".txt" can never name a folder on disk; skip the probe.
 			var isBareExtension = filePathToCheck.Length == pathExtension.Length && pathExtension[0] == '.';
-			if (!isBareExtension && Directory.Exists(filePathToCheck))
+			if (!isBareExtension && Path.IsPathRooted(filePathToCheck) && Directory.Exists(filePathToCheck))
 				return false;
 			foreach (string ext in extensions)
 				if (pathExtension.Equals(ext, StringComparison.OrdinalIgnoreCase))
