@@ -393,6 +393,7 @@ namespace Files.App.Views.Layouts
 			string editText = ShouldShowExtensionInRename(renamingItem) ? renamingItem.ItemNameRaw! : textBlock.Text;
 			textBox.Text = editText;
 			OldItemName = editText;
+			SetRenameTextBoxSize(textBox);
 			textBlock.Visibility = Visibility.Collapsed;
 			textBox.Visibility = Visibility.Visible;
 

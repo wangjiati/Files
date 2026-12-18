@@ -2019,6 +2019,25 @@ namespace Files.App.Views.Layouts
 		protected static bool ShouldShowExtensionInRename(ListedItem item)
 			=> (!item.IsFolder || item.IsArchive) && !item.IsShortcut && item is not AlternateStreamItem;
 
+		/// <summary>
+		/// Gets whether the rows are shorter than the default rename text box
+		/// </summary>
+		protected virtual bool IsRenameTextBoxCompact => false;
+
+		protected void SetRenameTextBoxSize(TextBox textBox)
+		{
+			if (IsRenameTextBoxCompact)
+			{
+				textBox.MinHeight = 20;
+				textBox.Padding = new Thickness(10, 0, 6, 0);
+			}
+			else
+			{
+				textBox.ClearValue(FrameworkElement.MinHeightProperty);
+				textBox.ClearValue(Control.PaddingProperty);
+			}
+		}
+
 		// Renames the item to the given name, which is what every rename ends in: the lists do it for
 		// their text box, a page that edits in place calls this itself
 		protected async Task CommitRenameCoreAsync(ListedItem item, string newName)
