@@ -30,6 +30,8 @@ namespace Files.App
 		private static FlyoutBase? _LastOpenedFlyout;
 		private static bool _isWindowTeardownCompleted;
 		private static bool _isWindowClosing;
+
+		private static readonly TaskCompletionSource _launchCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 #if !DISTRIBUTION_MSIX
 		internal static event EventHandler<string>? ServerChanged;
 		internal static bool CanRestorePreviousSession => true;
@@ -144,6 +146,9 @@ namespace Files.App
 
 			_ = SafetyExtensions.WrapAsync(ActivateAsync, (_, ex) =>
 			{
+				// A failed launch must not leave a pending activation waiting forever
+				_launchCompleted.TrySetResult();
+
 				// Startup failures used to be swallowed here: the window stayed invisible with no trace.
 				var details = ex?.ToString() ?? "Unknown startup failure.";
 				Debug.WriteLine(details);
@@ -224,6 +229,7 @@ namespace Files.App
 					var serverInitialization = Task.Run(async () => await SafetyExtensions.IgnoreExceptions(appServer.InitializeAsync, Logger));
 					await serverInitialization;
 					await SafetyExtensions.IgnoreExceptions(async () => await appServer.DisposeAsync(), Logger);
+					_launchCompleted.TrySetResult();
 					Exit();
 					return;
 				}
@@ -246,6 +252,9 @@ namespace Files.App
 				MainWindow.Instance.Closed += Window_Closed;
 				MainWindow.Instance.Activated += Window_Activated;
 
+				// The launch builds the first tab; a second activation waits until it exists
+				Task? firstTabTask = null;
+
 				if (showSplashScreen)
 				{
 					MainWindow.Instance.ShowSplashScreen();
@@ -257,14 +266,17 @@ namespace Files.App
 					// The main page is already the window content, so the first tab can be built
 					// before the window is presented: the first frame then shows the folder pane
 					// and the listing starts while the compositor commits that frame.
-					_ = SafetyExtensions.IgnoreExceptions(() => MainWindow.Instance.InitializeApplicationAsync(appActivationArguments.Data), Logger);
+					firstTabTask = SafetyExtensions.IgnoreExceptions(() => MainWindow.Instance.InitializeApplicationAsync(appActivationArguments.Data), Logger);
 				}
 
 				PerformanceTrace.Mark("page-shown");
 				// Warm shell file-type names while the compositor commits the initial frame.
 				_ = Task.Run(Files.App.Utils.Storage.FileTypesHelper.Prewarm);
 				if (!await MainWindow.Instance.ActivateWithBackdropAsync())
+				{
+					_launchCompleted.TrySetResult();
 					return;
+				}
 
 				PerformanceTrace.Mark("first-frame");
 				Logger.LogInformation("Startup: initial content rendered after {Elapsed} ms", startup.ElapsedMilliseconds);
@@ -279,7 +291,12 @@ namespace Files.App
 
 				_ = SafetyExtensions.IgnoreExceptions(() => appServer.SetWindowHandleAsync(MainWindow.Instance.WindowHandle), Logger);
 				if (showSplashScreen)
-					_ = MainWindow.Instance.InitializeApplicationAsync(appActivationArguments.Data);
+					firstTabTask = MainWindow.Instance.InitializeApplicationAsync(appActivationArguments.Data);
+
+				// A second activation waits until the window and the first tab exist (#19333)
+				if (firstTabTask is not null)
+					await firstTabTask;
+				_launchCompleted.TrySetResult();
 
 				await telemetryInitialization;
 				if (!isStartupTask)
@@ -296,6 +313,9 @@ namespace Files.App
 			var activatedEventArgsData = activatedEventArgs.Data;
 
 			Logger.LogInformation($"The app is being activated. Activation type: {activatedEventArgsData?.GetType().Name ?? "Unknown"}");
+
+			// An activation can arrive before the launch created the window (#19333)
+			await _launchCompleted.Task;
 
 			// InitializeApplication accesses UI, needs to be called on UI thread
 			await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(()
