@@ -39,6 +39,10 @@ namespace Files.App.Services
 			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.IsRunning;
 
 		/// <inheritdoc/>
+		public bool IsTranslating(IShellPage page)
+			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.IsTranslating;
+
+		/// <inheritdoc/>
 		public bool QueuesSummaries(IShellPage page)
 			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.QueuesSummaries;
 

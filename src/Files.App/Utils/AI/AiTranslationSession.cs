@@ -66,16 +66,24 @@ namespace Files.App.Utils.AI
 			=> Volatile.Read(ref _translationCts) is not null || Volatile.Read(ref _summaryCts) is not null;
 
 		/// <summary>
+		/// Gets a value that indicates whether a translation run is in progress, as opposed to a run
+		/// that only summarizes files.
+		/// </summary>
+		public bool IsTranslating
+			=> Volatile.Read(ref _translationCts) is not null;
+
+		/// <summary>
 		/// Gets a value that indicates whether the session summarizes folders and files.
 		/// </summary>
 		public bool CanSummarize => _summaryClient is not null;
 
 		/// <summary>
 		/// Gets a value that indicates whether the session takes a summary of files into its queue,
-		/// which it does while the translation chain of a session that follows a source runs.
+		/// which it does while the translation chain of a session that follows a source runs. A chain
+		/// that was stopped takes none in anymore, even while it still leaves its request.
 		/// </summary>
 		public bool QueuesSummaries
-			=> _source is not null && Volatile.Read(ref _translationCts) is not null;
+			=> _source is not null && Volatile.Read(ref _translationCts) is { IsCancellationRequested: false };
 
 		/// <summary>
 		/// Gets the number of items that have a translated name.
@@ -181,7 +189,7 @@ namespace Files.App.Utils.AI
 				return;
 
 			// A session that follows a source keeps its summary chain, so the files wait in the queue of that chain.
-			if (_source is not null && Volatile.Read(ref _translationCts) is not null)
+			if (QueuesSummaries)
 			{
 				if (files.Count == 0)
 					return;
@@ -279,8 +287,23 @@ namespace Files.App.Utils.AI
 		private async Task RunLiveChainsAsync(CancellationToken translationToken, CancellationToken summaryToken)
 		{
 			await Task.WhenAll(
-				RunLiveTranslationChainAsync(translationToken),
-				RunLiveSummaryChainAsync(summaryToken));
+				RunLiveChainAsync(RunLiveTranslationChainAsync, translationToken),
+				RunLiveChainAsync(RunLiveSummaryChainAsync, summaryToken));
+		}
+
+		// A chain that fails stops the session, so that the other chain stops waiting for the source instead
+		// of waiting for a stop that nobody asks for. Once the session is stopped, the chains end by themselves.
+		private async Task RunLiveChainAsync(Func<CancellationToken, Task> chain, CancellationToken cancellationToken)
+		{
+			try
+			{
+				await chain(cancellationToken);
+			}
+			catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+			{
+				App.Logger?.LogWarning(ex, "A chain of the AI translation session ended early, so the session was stopped.");
+				Stop();
+			}
 		}
 
 		private async Task RunLiveTranslationChainAsync(CancellationToken cancellationToken)

@@ -23,6 +23,13 @@ namespace Files.App.Data.Contracts
 		bool IsRunning(IShellPage page);
 
 		/// <summary>
+		/// Gets a value that indicates whether the page has a session that translates its items, as
+		/// opposed to one that only summarizes files.
+		/// </summary>
+		/// <param name="page">The page to check.</param>
+		bool IsTranslating(IShellPage page);
+
+		/// <summary>
 		/// Gets a value that indicates whether the session of the page takes a summary of files into its
 		/// queue, which a session that follows a source does while it translates.
 		/// </summary>

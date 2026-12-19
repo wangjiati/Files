@@ -1189,6 +1189,122 @@ namespace Files.App.UnitTests.AI
 			Assert.IsFalse(session.QueuesSummaries);
 		}
 
+		// A summary of files that starts in the details view keeps a session of a fixed list, which translates nothing
+		[TestMethod]
+		public async Task IsTranslating_WhileASessionOnlySummarizes_IsFalse()
+		{
+			var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var summaryClient = new FakeAiClient();
+			summaryClient.FileHandler = async (_, cancellationToken) =>
+			{
+				await release.Task.WaitAsync(cancellationToken);
+
+				return "摘要";
+			};
+			var session = new AiTranslationSession([], new FakeAiClient(), summaryClient, new FakeAiTranslationCache(), Language, () => true);
+
+			var summary = session.SummarizeFilesAsync(new[] { CreateFile(@"C:\items\notes.txt", "notes.txt") });
+
+			// The summary keeps the session, but the session translates nothing
+			Assert.IsTrue(session.IsRunning);
+			Assert.IsFalse(session.IsTranslating);
+
+			release.TrySetResult();
+			await summary.WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.IsFalse(session.IsRunning);
+		}
+
+		[TestMethod]
+		public async Task IsTranslating_WhileASessionTranslates_IsTrueUntilItStops()
+		{
+			var source = new FakeItemSource();
+			source.Push(AsList(CreateFile(@"C:\items\a.txt", "a.txt")));
+			var session = CreateLiveSession(source, new FakeAiClient(), new FakeAiClient(), new FakeAiTranslationCache(), () => true);
+
+			var run = session.StartAsync();
+
+			Assert.IsTrue(session.IsTranslating);
+
+			session.Stop();
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.IsFalse(session.IsTranslating);
+		}
+
+		// The stop cancels the requests, but a chain leaves its request only once it returns. Until then the session runs on.
+		[TestMethod]
+		public async Task QueuesSummaries_AfterStop_IsFalseWhileAChainIsStillInARequest()
+		{
+			var item = CreateFile(@"C:\items\a.txt", "a.txt");
+			var source = new FakeItemSource();
+			source.Push(AsList(item));
+			var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var summaryClient = new FakeAiClient();
+
+			// The request in flight pays no attention to the cancellation
+			summaryClient.FileHandler = async (_, _) =>
+			{
+				await release.Task;
+
+				return "摘要";
+			};
+			var session = CreateLiveSession(source, new FakeAiClient(), summaryClient, new FakeAiTranslationCache(), () => true);
+
+			var run = session.StartAsync();
+			await WaitUntilAsync(() => item.TranslatedName is not null, "The item the source held at the start was not translated.");
+
+			var summary = session.SummarizeFilesAsync(new[] { CreateFile(@"C:\items\notes.txt", "notes.txt") });
+			await WaitUntilAsync(() => summaryClient.Files.Count == 1, "The summary chain did not take the file in.");
+
+			session.Stop();
+
+			// The summary chain is still in its request, so the session runs on, but it takes in no file anymore
+			Assert.IsTrue(session.IsRunning);
+			Assert.IsFalse(session.QueuesSummaries);
+
+			var late = session.SummarizeFilesAsync(new[] { CreateFile(@"C:\items\late.txt", "late.txt") });
+
+			Assert.IsTrue(late.IsCompletedSuccessfully);
+
+			release.TrySetResult();
+			await summary.WaitAsync(TimeSpan.FromSeconds(10));
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.AreEqual(1, summaryClient.Files.Count);
+		}
+
+		// A chain that throws ends the session, so that the other chain stops waiting for the source
+		[TestMethod]
+		public async Task StartAsync_WithLiveSource_EndsWhenAChainThrows()
+		{
+			var first = CreateFile(@"C:\items\a.txt", "a.txt");
+			var second = CreateFile(@"C:\items\b.txt", "b.txt");
+			var source = new FakeItemSource();
+			source.Push(AsList(first));
+			var session = CreateLiveSession(source, new FakeAiClient(), new FakeAiClient(), new FakeAiTranslationCache(), () => true);
+
+			// Only the translation chain reports the count of the source, and its report fails once a second item is drawn
+			bool fail = false;
+			session.ProgressChanged += (_, _) =>
+			{
+				if (fail)
+					throw new InvalidOperationException("The progress could not be reported.");
+			};
+
+			var run = session.StartAsync();
+			await WaitUntilAsync(() => first.TranslatedName is not null, "The item the source held at the start was not translated.");
+
+			fail = true;
+			source.Push(AsList(first, second));
+
+			// The summary chain waits for the source with nothing to do, so the run ends only because the failed chain stopped the session
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.IsFalse(session.IsRunning);
+			Assert.IsNull(second.TranslatedName);
+		}
+
 		private static bool IsServiceRegistered<TService>()
 		{
 			try
