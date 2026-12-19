@@ -123,32 +123,47 @@ namespace Files.App.Helpers
 				}
 
 				if (node.Handle)
-				{
-					var center = node.HandleX + 11;
-					var handleMiddle = node.HandleY + 11;
+					builder.Append(HandleOf(node, node.HandleX, pointsLeft: false, theme));
 
-					builder.Append("<rect")
-						.Append($" x=\"{Number(node.HandleX + 0.5)}\" y=\"{Number(node.HandleY + 0.5)}\"")
-						.Append(" width=\"21\" height=\"21\" rx=\"11\"")
-						.Append($" fill=\"{theme.Handle}\" stroke=\"{theme.HandleStroke}\" stroke-width=\"1\" />\n");
-
-					if (node.Loading)
-					{
-						builder.Append($"<circle cx=\"{Number(center)}\" cy=\"{Number(handleMiddle)}\" r=\"5\" fill=\"none\" stroke=\"{theme.Text}\" stroke-width=\"1.5\" />\n");
-					}
-					else
-					{
-						// The chevron of the handle, which points down at an expanded folder and right at a folded one
-						var points = node.Expanded
-							? $"M {Number(center - 4)} {Number(handleMiddle - 2)} L {Number(center)} {Number(handleMiddle + 2.5)} L {Number(center + 4)} {Number(handleMiddle - 2)}"
-							: $"M {Number(center - 2)} {Number(handleMiddle - 4)} L {Number(center + 2.5)} {Number(handleMiddle)} L {Number(center - 2)} {Number(handleMiddle + 4)}";
-
-						builder.Append($"<path d=\"{points}\" fill=\"none\" stroke=\"{theme.Text}\" stroke-width=\"1.5\" />\n");
-					}
-				}
+				if (node.HandleLeft)
+					builder.Append(HandleOf(node, node.HandleLeftX, pointsLeft: true, theme));
 			}
 
 			builder.Append("</svg>\n");
+
+			return builder.ToString();
+		}
+
+		// The handle of a node at the x of its box: a round box of 22 with a ring while the folder
+		// loads, and a chevron that points down at an expanded folder. At a folded one it points the
+		// way the children of the node lie: right at the right edge of the card, left at its left edge.
+		private static string HandleOf(MapNode node, double x, bool pointsLeft, MindMapPalette theme)
+		{
+			var center = x + 11;
+			var handleMiddle = node.HandleY + 11;
+
+			var builder = new StringBuilder();
+
+			builder.Append("<rect")
+				.Append($" x=\"{Number(x + 0.5)}\" y=\"{Number(node.HandleY + 0.5)}\"")
+				.Append(" width=\"21\" height=\"21\" rx=\"11\"")
+				.Append($" fill=\"{theme.Handle}\" stroke=\"{theme.HandleStroke}\" stroke-width=\"1\" />\n");
+
+			if (node.Loading)
+			{
+				builder.Append($"<circle cx=\"{Number(center)}\" cy=\"{Number(handleMiddle)}\" r=\"5\" fill=\"none\" stroke=\"{theme.Text}\" stroke-width=\"1.5\" />\n");
+			}
+			else
+			{
+				// The chevron of the handle, which points down at an expanded folder, and at a folded one the way the children lie
+				var points = node.Expanded
+					? $"M {Number(center - 4)} {Number(handleMiddle - 2)} L {Number(center)} {Number(handleMiddle + 2.5)} L {Number(center + 4)} {Number(handleMiddle - 2)}"
+					: pointsLeft
+						? $"M {Number(center + 2)} {Number(handleMiddle - 4)} L {Number(center - 2.5)} {Number(handleMiddle)} L {Number(center + 2)} {Number(handleMiddle + 4)}"
+						: $"M {Number(center - 2)} {Number(handleMiddle - 4)} L {Number(center + 2.5)} {Number(handleMiddle)} L {Number(center - 2)} {Number(handleMiddle + 4)}";
+
+				builder.Append($"<path d=\"{points}\" fill=\"none\" stroke=\"{theme.Text}\" stroke-width=\"1.5\" />\n");
+			}
 
 			return builder.ToString();
 		}

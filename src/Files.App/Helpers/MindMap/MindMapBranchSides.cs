@@ -7,6 +7,7 @@ namespace Files.App.Helpers
 	/// The side of every branch of a mind map that grows both ways. The children of the root are
 	/// split into a right and a left half by the rows they take up, and keep their side until the
 	/// root holds other children: expanding, collapsing, the caps and search never move a branch.
+	/// The one time they are split again is when the levels a session starts with are in.
 	/// </summary>
 	public sealed class MindMapBranchSides
 	{
@@ -17,9 +18,9 @@ namespace Files.App.Helpers
 		/// <summary>
 		/// The side of every child the root shows, in the order of
 		/// <see cref="MindMapTree.GetShownChildren(MindMapNode)"/> for the root: true for the left.
-		/// The sides are split again only when the root does not hold the same children in the same
-		/// order any more. A show-more row takes the side of the real child shown before it, the
-		/// right when there is none.
+		/// The sides are split again when the root does not hold the same children in the same order
+		/// any more, and by <see cref="Rebalance"/>. A show-more row takes the side of the real child
+		/// shown before it, the right when there is none.
 		/// </summary>
 		public IReadOnlyList<bool> Of(MindMapTree tree)
 		{
@@ -56,6 +57,14 @@ namespace Files.App.Helpers
 
 			return false;
 		}
+
+		/// <summary>
+		/// Splits the branches of the root again by the rows they take up now. A session lists the root
+		/// before any level below it is loaded, so every branch weighs one row when the sides are first
+		/// split; the page calls this once, when the levels the session starts with are in.
+		/// </summary>
+		public void Rebalance(MindMapTree tree)
+			=> Split(tree, tree.Root.Children);
 
 		// Whether the children of the root are the nodes the sides were split for, one by one in the same order
 		private bool AreTheSplitBranches(IReadOnlyList<MindMapNode>? children)

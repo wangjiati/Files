@@ -224,5 +224,65 @@ namespace Files.App.UnitTests.MindMap
 			Assert.IsFalse(branchSides.IsLeft(tree.Root));
 			Assert.IsFalse(branchSides.IsLeft(new MindMapNode(File(@"C:\x.txt"), 2, null)));
 		}
+
+		// Root → D1 (folder), D2 (folder), f1…f6 (files); D1 → a1…a8, D2 → b1. The folders are expanded
+		private static MindMapTree TwoFoldersAndSixFiles(bool loaded)
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			var items = new List<ListedItem> { Folder(@"C:\Root\D1"), Folder(@"C:\Root\D2") };
+			items.AddRange(Enumerable.Range(1, 6).Select(i => File($@"C:\Root\f{i}.txt")));
+			tree.SetChildren(tree.Root, items);
+
+			if (loaded)
+			{
+				tree.SetChildren(tree.Root.Children![0], Enumerable.Range(1, 8).Select(i => File($@"C:\Root\D1\a{i}.txt")).ToList(), expand: true);
+				tree.SetChildren(tree.Root.Children[1], new[] { File(@"C:\Root\D2\b1.txt") }, expand: true);
+			}
+
+			return tree;
+		}
+
+		[TestMethod]
+		public void Rebalance_SplitsAgainByTheRowsTheBranchesTakeUpNow()
+		{
+			// A session lists the root before any level below it is loaded: every branch weighs one row
+			var tree = TwoFoldersAndSixFiles(loaded: false);
+			var children = tree.Root.Children!;
+			var branchSides = new MindMapBranchSides();
+			CollectionAssert.AreEqual(Sides(4, 4), branchSides.Of(tree).ToArray());
+
+			// D1 takes eight rows now and everything else one, but the root holds the same children
+			tree.SetChildren(children[0], Enumerable.Range(1, 8).Select(i => File($@"C:\Root\D1\a{i}.txt")).ToList(), expand: true);
+			tree.SetChildren(children[1], new[] { File(@"C:\Root\D2\b1.txt") }, expand: true);
+			CollectionAssert.AreEqual(Sides(4, 4), branchSides.Of(tree).ToArray());
+
+			// D1 alone on the right balances the other seven branches
+			branchSides.Rebalance(tree);
+			CollectionAssert.AreEqual(Sides(1, 7), branchSides.Of(tree).ToArray());
+			Assert.IsFalse(branchSides.IsLeft(children[0]));
+			Assert.IsTrue(branchSides.IsLeft(children[7]));
+
+			// From there on the sides stay where the rebalance put them
+			tree.Toggle(children[0]);
+			CollectionAssert.AreEqual(Sides(1, 7), branchSides.Of(tree).ToArray());
+		}
+
+		[TestMethod]
+		public void Rebalance_BeforeAnySplit_TakesThePlaceOfTheFirstOne()
+		{
+			// The levels are in before the sides are ever asked for
+			var tree = TwoFoldersAndSixFiles(loaded: true);
+			var children = tree.Root.Children!;
+			var branchSides = new MindMapBranchSides();
+
+			branchSides.Rebalance(tree);
+			Assert.IsFalse(branchSides.IsLeft(children[0]));
+			Assert.IsTrue(branchSides.IsLeft(children[1]));
+
+			// Collapsed before the first split made afterwards, D1 would weigh a single row and the
+			// eight branches would be split four against four
+			tree.Toggle(children[0]);
+			CollectionAssert.AreEqual(Sides(1, 7), branchSides.Of(tree).ToArray());
+		}
 	}
 }

@@ -215,5 +215,47 @@ namespace Files.App.UnitTests.MindMap
 			StringAssert.Contains(texts[1], "y=\"33\"");
 			StringAssert.Contains(texts[1], ">摘要<");
 		}
+
+		// A handle on the left edge of a card: the same round box, with a chevron that points left at
+		// a folded folder. Its middle lies at (21, 72), where the chevron starts and ends
+		[TestMethod]
+		public void Export_DrawsALeftHandleWithAChevronThatPointsLeft()
+		{
+			var node = ChildNode() with
+			{
+				Handle = false,
+				HandleLeft = true,
+				HandleLeftX = 10,
+				Expanded = false,
+			};
+
+			var svg = MindMapSvgExporter.Export(Map([node], []), new Dictionary<string, string>(), node => node.Name);
+
+			StringAssert.Contains(svg, "x=\"10.5\" y=\"61.5\" width=\"21\" height=\"21\" rx=\"11\"");
+			StringAssert.Contains(svg, "M 23 68 L 18.5 72 L 23 76");
+
+			// No handle is drawn at the right edge with it
+			Assert.AreEqual(1, svg.Split('\n').Count(line => line.Contains("rx=\"11\"")));
+		}
+
+		// The root of a map that grows both ways has a handle on each edge of its card: both are drawn
+		[TestMethod]
+		public void Export_DrawsBothHandlesOfANode()
+		{
+			var node = ChildNode() with
+			{
+				HandleLeft = true,
+				HandleLeftX = 190,
+			};
+
+			var svg = MindMapSvgExporter.Export(Map([node], []), new Dictionary<string, string>(), node => node.Name);
+
+			StringAssert.Contains(svg, "x=\"190.5\" y=\"61.5\" width=\"21\" height=\"21\" rx=\"11\"");
+			StringAssert.Contains(svg, "x=\"248.5\" y=\"61.5\" width=\"21\" height=\"21\" rx=\"11\"");
+
+			// The left one points left at the folded folder, the right one right
+			StringAssert.Contains(svg, "M 203 68 L 198.5 72 L 203 76");
+			StringAssert.Contains(svg, "M 257 68 L 261.5 72 L 257 76");
+		}
 	}
 }

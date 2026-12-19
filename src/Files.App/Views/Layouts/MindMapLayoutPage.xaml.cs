@@ -38,6 +38,9 @@ namespace Files.App.Views.Layouts
 		private bool isLoadingLevels;
 		private int loadingSession;
 
+		// Whether the load of the levels a session starts with still has to split the branches of the root again by the rows they take up
+		private bool initialLevelsPending;
+
 		// How many folders are listed at the same time, and how often the map is drawn while folders or AI lines arrive
 		private const int MaxFolderLoadsAtOnce = 8;
 		private const double FillInRedrawIntervalMilliseconds = 120;
@@ -50,6 +53,9 @@ namespace Files.App.Views.Layouts
 		// The nodes of the map that was sent last, which the numbers of the messages refer to, and where they were put
 		private IReadOnlyList<MindMapNode> sentNodes = [];
 		private MindMapLayoutResult? sentLayout;
+
+		// The side of every branch of the root of a map that grows both ways, which a branch keeps until the root holds other children
+		private readonly MindMapBranchSides branchSides = new();
 
 		// The items of the nodes that are drawn, which a translation session follows. The session reads the
 		// list on its own thread, so it is replaced as a whole and never changed in place.
@@ -993,7 +999,11 @@ namespace Files.App.Views.Layouts
 			// A listing that already holds what lies below the folder would be listed again at every
 			// level: the levels are loaded by hand then, one folder at a time
 			if (!ListsItemsBelowTheFolder(shellViewModel, items))
+			{
+				// Every branch weighs a single row until the levels are in: they split the sides again once, when they are
+				initialLevelsPending = true;
 				_ = LogFailureAsync(LoadLevelsAsync(LayoutSettingsService.MindMapInitialDepth));
+			}
 		}
 
 		// Whether the listing holds items that do not lie in the folder itself. A recursive filter lists
@@ -1093,6 +1103,10 @@ namespace Files.App.Views.Layouts
 			var session = generation;
 			loadingSession = session;
 			var token = loadCts.Token;
+
+			// Only the load a session starts with splits the branches again; a later one in the same session finds nothing to take
+			var initial = initialLevelsPending;
+			initialLevelsPending = false;
 
 			// A listing that is still in flight when this method returns must still be able to release the gate
 			var gate = new SemaphoreSlim(MaxFolderLoadsAtOnce, MaxFolderLoadsAtOnce);
@@ -1205,6 +1219,10 @@ namespace Files.App.Views.Layouts
 
 				if (token.IsCancellationRequested || session != generation || Tree != tree)
 					return;
+
+				// The levels the session starts with are in: the branches are split by the rows they take up, this once
+				if (initial)
+					branchSides.Rebalance(tree);
 
 				RenderMap();
 			}
@@ -1689,12 +1707,18 @@ namespace Files.App.Views.Layouts
 
 			var metrics = zoomMetrics with { MaxColumnWidth = LayoutSettingsService.MindMapMaxNodeWidth };
 			var structure = LayoutSettingsService.MindMapStructure;
+			var growth = LayoutSettingsService.MindMapDirection;
 
 			// The organization chart writes its names upright, which gives its cards a size of their own
 			var upright = structure is MindMapStructure.OrgChart;
+
+			// A map that grows both ways splits the branches of the root between its two sides, which the layout and the handles go by
+			var leftBranches = growth is MindMapGrowthDirection.Both ? branchSides.Of(tree) : null;
+
 			var layout = MindMapLayout.Arrange(
-				tree, NaturalWidth, metrics, structure, rootAtTop: true, upright ? UprightCardSize : null,
-				nodeHeight: ShowsAiLines ? NodeHeightOf : null);
+				tree, node => NaturalWidth(node, growth), metrics, structure, rootAtTop: true, upright ? UprightCardSize : null,
+				nodeHeight: ShowsAiLines ? NodeHeightOf : null,
+				growth: growth, leftBranches: leftBranches);
 
 			double NodeHeightOf(MindMapNode node)
 				=> MindMapAiLines.NodeHeight(metrics, MindMapAiLines.LineCount(node.Item, node.IsMore));
@@ -1725,7 +1749,7 @@ namespace Files.App.Views.Layouts
 			var nodes = new MapNode[layout.Nodes.Count];
 
 			for (var i = 0; i < layout.Nodes.Count; i++)
-				nodes[i] = BuildNode(layout.Nodes[i], selected, palette, upright);
+				nodes[i] = BuildNode(layout.Nodes[i], selected, palette, upright, growth);
 
 			var edges = new MapEdge[layout.Edges.Count];
 
@@ -1850,8 +1874,9 @@ namespace Files.App.Views.Layouts
 		}
 
 		// The width of a row: the card padding, three column gaps, the icon, the name and the
-		// handle, and two pixels so that a name that just fits is not trimmed by rounding
-		private double NaturalWidth(MindMapNode node)
+		// handle, and two pixels so that a name that just fits is not trimmed by rounding. A handle at
+		// the left edge of the card takes the room of a handle and a gap more
+		private double NaturalWidth(MindMapNode node, MindMapGrowthDirection growth)
 		{
 			var name = NameWidth(node);
 
@@ -1867,9 +1892,19 @@ namespace Files.App.Views.Layouts
 			}
 
 			var handle = node.IsExpandable ? 22 : 0;
+			var leftHandle = HasLeftHandle(node, growth) ? 22 + 14 : 0;
 
-			return 20 + 21 + zoomMetrics.IconSize + name + handle + 2;
+			return 20 + 21 + zoomMetrics.IconSize + name + handle + leftHandle + 2;
 		}
+
+		// Whether the node has a handle at the left edge of its card, where the children of a mind map
+		// that grows to the left lie, and those of a branch on the left of one that grows both ways;
+		// the root of the latter has a handle on each edge
+		private bool HasLeftHandle(MindMapNode node, MindMapGrowthDirection growth)
+			=> LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap
+				&& node.IsExpandable
+				&& (growth is MindMapGrowthDirection.Left
+					|| growth is MindMapGrowthDirection.Both && (node == Tree?.Root || branchSides.IsLeft(node)));
 
 		private double NameWidth(MindMapNode node)
 			=> MeasureName(DisplayName(node), FontWeightOf(node.Level, node.IsFolder), zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0));
@@ -1924,18 +1959,22 @@ namespace Files.App.Views.Layouts
 			return (UprightWidth, height);
 		}
 
-		private MapNode BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected, MindMapPalette palette, bool upright)
+		private MapNode BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected, MindMapPalette palette, bool upright, MindMapGrowthDirection growth)
 		{
 			var node = place.Node;
 			var tree = Tree!;
 			var isRoot = node == tree.Root;
-			var hasHandle = node.IsExpandable;
+			var hasLeftHandle = HasLeftHandle(node, growth);
+
+			// A handle lies on the side the children of the node grow to; the root of a map that grows both ways has one on each edge
+			var hasHandle = node.IsExpandable && (!hasLeftHandle || (isRoot && growth is MindMapGrowthDirection.Both));
 			var handleWidth = hasHandle ? 22 : 0;
+			var leftHandleWidth = hasLeftHandle ? 22 + 14 : 0;
 			var branchColors = LayoutSettingsService.MindMapBranchColors;
 
 			// Where the parts of the card lie: beside each other, or one below the other for a name
 			// that is written upright
-			double iconX, iconY, nameX, nameY, nameW, nameH, handleX, handleY;
+			double iconX, iconY, nameX, nameY, nameW, nameH, handleX, handleY, handleLeftX;
 
 			if (upright)
 			{
@@ -1947,17 +1986,19 @@ namespace Files.App.Views.Layouts
 				nameH = UprightCharacters(node) * UprightLineHeight;
 				handleY = hasHandle ? place.Y + place.Height - UprightPadding - UprightHandleSize : 0;
 				handleX = place.X + (place.Width - UprightHandleSize) / 2;
+				handleLeftX = 0;
 			}
 			else
 			{
-				iconX = place.X + 10;
+				iconX = place.X + 10 + leftHandleWidth;
 				iconY = place.Y + zoomMetrics.NodeHeight / 2 - zoomMetrics.IconSize / 2;
-				nameX = place.X + 10 + zoomMetrics.IconSize + 7;
-				nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - handleWidth);
+				nameX = iconX + zoomMetrics.IconSize + 7;
+				nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - handleWidth - leftHandleWidth);
 				nameY = place.Y;
 				nameH = place.Height;
 				handleX = place.X + place.Width - 10 - handleWidth;
 				handleY = place.Y + place.Height / 2 - 11;
+				handleLeftX = hasLeftHandle ? place.X + 10 : 0;
 			}
 
 			var mapNode = new MapNode(
@@ -1994,7 +2035,9 @@ namespace Files.App.Views.Layouts
 				nameW,
 				nameH,
 				handleX,
-				handleY);
+				handleY,
+				HandleLeft: hasLeftHandle,
+				HandleLeftX: handleLeftX);
 
 			if (!ShowsAiLines || node.IsMore)
 				return mapNode;

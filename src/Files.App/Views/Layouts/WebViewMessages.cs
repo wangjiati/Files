@@ -81,7 +81,10 @@ namespace Files.App.Views.Layouts
 		string? TranslationError = null,
 		string? SummaryError = null,
 		double TranslationY = 0,
-		double SummaryY = 0);
+		double SummaryY = 0,
+		bool HandleLeft = false,
+		double HandleLeftX = 0,
+		bool Focused = false);
 
 	/// <summary>
 	/// The items that are selected, by the numbers of the map they were sent with.

@@ -131,6 +131,7 @@
         else if (mapY < node.nameY) part = 'icon';
       } else {
         if (node.handle && mapX >= node.handleX) part = 'handle';
+        else if (node.handleLeft && mapX <= node.handleLeftX + 22) part = 'handle';
         else if (mapX >= node.nameX && mapX < node.nameX + node.nameW) part = 'name';
         else if (mapX < node.nameX) part = 'icon';
       }
@@ -260,6 +261,44 @@
       path.lineTo(points[i], points[i + 1]);
   }
 
+  // The handle of a card: a round box of 22 at x, with a ring while the folder loads and a chevron
+  // that points down at an expanded folder. At a folded one it points toward the children of the
+  // node: right at the right edge of the card, left at its left edge.
+  function drawHandle(target, node, x, pointsLeft, hair) {
+    const theme = state.theme;
+    const size = 22;
+    const top = node.handleY;
+
+    roundRect(target, x + 0.5, top + 0.5, size - 1, size - 1, 11);
+    target.fillStyle = theme.handle;
+    target.fill();
+    target.strokeStyle = theme.handleStroke;
+    target.lineWidth = hair;
+    target.stroke();
+
+    target.strokeStyle = theme.text;
+    target.lineWidth = 1.5 * hair;
+    target.beginPath();
+    const cx = x + size / 2, cy = top + size / 2;
+    if (node.loading) {
+      // A ring that does not move: the host shows the progress of the folder
+      target.arc(cx, cy, 5, 0, Math.PI * 2);
+    } else if (node.expanded) {
+      target.moveTo(cx - 4, cy - 2);
+      target.lineTo(cx, cy + 2.5);
+      target.lineTo(cx + 4, cy - 2);
+    } else if (pointsLeft) {
+      target.moveTo(cx + 2, cy - 4);
+      target.lineTo(cx - 2.5, cy);
+      target.lineTo(cx + 2, cy + 4);
+    } else {
+      target.moveTo(cx - 2, cy - 4);
+      target.lineTo(cx + 2.5, cy);
+      target.lineTo(cx - 2, cy + 4);
+    }
+    target.stroke();
+  }
+
   function drawCard(target, node, detail, hair) {
     const theme = state.theme;
     const m = state.metrics;
@@ -282,7 +321,8 @@
       }
     }
 
-    if (node.selected) {
+    // A node that is selected, or that holds the focus of the keyboard, gets the stroke of the selection
+    if (node.selected || node.focused) {
       roundRect(target, node.x - hair, node.y - hair, node.w + 2 * hair, node.h + 2 * hair, style.cornerRadius + 1);
       target.strokeStyle = theme.selection;
       target.lineWidth = 2 * hair;
@@ -356,35 +396,14 @@
       target.globalAlpha = alpha;
     }
 
-    // A card that is renamed keeps its handle only when it has lines below the name
-    if (node.handle && (!node.renaming || node.translation || node.summary)) {
-      const size = 22;
-      const top = node.handleY;
-      roundRect(target, node.handleX + 0.5, top + 0.5, size - 1, size - 1, 11);
-      target.fillStyle = theme.handle;
-      target.fill();
-      target.strokeStyle = theme.handleStroke;
-      target.lineWidth = hair;
-      target.stroke();
+    // A card that is renamed keeps its handles only when it has lines below the name
+    const keepsHandle = !node.renaming || node.translation || node.summary;
 
-      target.strokeStyle = theme.text;
-      target.lineWidth = 1.5 * hair;
-      target.beginPath();
-      const cx = node.handleX + size / 2, cy = top + size / 2;
-      if (node.loading) {
-        // A ring that does not move: the host shows the progress of the folder
-        target.arc(cx, cy, 5, 0, Math.PI * 2);
-      } else if (node.expanded) {
-        target.moveTo(cx - 4, cy - 2);
-        target.lineTo(cx, cy + 2.5);
-        target.lineTo(cx + 4, cy - 2);
-      } else {
-        target.moveTo(cx - 2, cy - 4);
-        target.lineTo(cx + 2.5, cy);
-        target.lineTo(cx - 2, cy + 4);
-      }
-      target.stroke();
-    }
+    if (node.handle && keepsHandle)
+      drawHandle(target, node, node.handleX, false, hair);
+
+    if (node.handleLeft && keepsHandle)
+      drawHandle(target, node, node.handleLeftX, true, hair);
 
     target.globalAlpha = 1;
   }
@@ -553,8 +572,9 @@
         name.textContent = node.name;
         name.setAttribute('aria-label', node.name);
         name.style.display = node.renaming ? 'none' : '';
-        handle.textContent = node.handle ? (node.expanded ? '▾' : '▸') : '';
-        handle.style.display = node.handle ? '' : 'none';
+        const showsHandle = node.handle || node.handleLeft;
+        handle.textContent = !showsHandle ? '' : node.expanded ? '▾' : node.handle ? '▸' : '◂';
+        handle.style.display = showsHandle ? '' : 'none';
       });
     }
 
