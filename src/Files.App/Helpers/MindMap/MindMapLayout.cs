@@ -50,8 +50,7 @@ namespace Files.App.Helpers
 		IReadOnlyList<MindMapNodeLayout> Nodes, IReadOnlyList<MindMapEdge> Edges, double Width, double Height, int LeafCount);
 
 	/// <summary>
-	/// Places the visible nodes of a tree in the shape of a structure. Every structure gives a node a
-	/// card of the same size and only differs in where the cards lie and how they are joined.
+	/// Places the visible nodes of a tree in the shape of a structure and joins the cards by its rule.
 	/// </summary>
 	public static class MindMapLayout
 	{
@@ -98,21 +97,44 @@ namespace Files.App.Helpers
 		public static MindMapLayoutResult Arrange(
 			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom, MindMapStructure structure, bool rootAtTop,
 			Func<MindMapNode, (double Width, double Height)>? uprightCardSize)
+			=> Arrange(tree, naturalWidth, zoom, structure, rootAtTop, uprightCardSize, null);
+
+		/// <summary>
+		/// Lays the tree out in the given structure, using <paramref name="nodeHeight"/> for the cards
+		/// of the structures that lay out rows. The organization chart and fishbone keep their own sizes.
+		/// </summary>
+		public static MindMapLayoutResult Arrange(
+			MindMapTree tree,
+			Func<MindMapNode, double> naturalWidth,
+			MindMapZoomMetrics zoom,
+			MindMapStructure structure,
+			bool rootAtTop,
+			Func<MindMapNode, (double Width, double Height)>? uprightCardSize,
+			Func<MindMapNode, double>? nodeHeight = null)
 			=> structure switch
 			{
 				MindMapStructure.OrgChart => ArrangeOrgChart(tree, naturalWidth, zoom, uprightCardSize),
-				MindMapStructure.Tree => ArrangeTree(tree, naturalWidth, zoom),
+				MindMapStructure.Tree => ArrangeTree(tree, naturalWidth, zoom, nodeHeight),
 				MindMapStructure.Fishbone => ArrangeFishbone(tree, naturalWidth, zoom),
-				MindMapStructure.Bracket => ArrangeBracket(tree, naturalWidth, zoom),
-				_ => ArrangeMindMap(tree, naturalWidth, zoom, rootAtTop),
+				MindMapStructure.Bracket => ArrangeBracket(tree, naturalWidth, zoom, nodeHeight),
+				_ => ArrangeMindMap(tree, naturalWidth, zoom, rootAtTop, nodeHeight),
 			};
 
 		// The width of every visible node and the children it shows
 		private static (double[] Widths, IReadOnlyList<MindMapNode>[] Children, int LeafCount) Measure(
 			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom)
 		{
+			var measured = Measure(tree, naturalWidth, zoom, null);
+			return (measured.Widths, measured.Children, measured.LeafCount);
+		}
+
+		// The size of every visible node and the children it shows
+		private static (double[] Widths, double[] Heights, IReadOnlyList<MindMapNode>[] Children, int LeafCount) Measure(
+			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom, Func<MindMapNode, double>? nodeHeight)
+		{
 			var visible = tree.Visible;
 			var widths = new double[visible.Count];
+			var heights = new double[visible.Count];
 			var children = new IReadOnlyList<MindMapNode>[visible.Count];
 			var leafCount = 0;
 
@@ -121,13 +143,14 @@ namespace Files.App.Helpers
 				// Half rounds up, not to even
 				var rounded = Math.Round(naturalWidth(visible[i]), MidpointRounding.AwayFromZero);
 				widths[i] = Math.Clamp(Math.Max(MinNodeWidth, rounded), zoom.MinColumnWidth, zoom.MaxColumnWidth);
+				heights[i] = nodeHeight?.Invoke(visible[i]) ?? zoom.NodeHeight;
 				children[i] = tree.GetShownChildren(visible[i]);
 
 				if (children[i].Count == 0)
 					leafCount++;
 			}
 
-			return (widths, children, leafCount);
+			return (widths, heights, children, leafCount);
 		}
 
 		// The x of the first column of a structure that gives every level a column of its own
@@ -149,7 +172,7 @@ namespace Files.App.Helpers
 
 		// The middle of every node of a structure that gives every leaf a row of its own: pre-order
 		// takes the rows, and a parent takes the middle between its first and last shown child
-		private static double[] Rows(IReadOnlyList<MindMapNode> visible, IReadOnlyList<MindMapNode>[] children, MindMapZoomMetrics zoom)
+		private static double[] Rows(IReadOnlyList<MindMapNode> visible, IReadOnlyList<MindMapNode>[] children, MindMapZoomMetrics zoom, double rowHeight)
 		{
 			var centerY = new double[visible.Count];
 			var leafCount = 0;
@@ -157,7 +180,7 @@ namespace Files.App.Helpers
 			for (var i = 0; i < visible.Count; i++)
 			{
 				if (children[i].Count == 0)
-					centerY[i] = zoom.Padding + leafCount++ * zoom.RowHeight + zoom.RowHeight / 2;
+					centerY[i] = zoom.Padding + leafCount++ * rowHeight + rowHeight / 2;
 			}
 
 			// Reverse pre-order, so children are placed before their parents
@@ -172,20 +195,25 @@ namespace Files.App.Helpers
 		}
 
 		private static MindMapNodeLayout Place(MindMapNode node, double x, double centerY, double width, MindMapZoomMetrics zoom)
+			=> Place(node, x, centerY, width, zoom.NodeHeight);
+
+		private static MindMapNodeLayout Place(MindMapNode node, double x, double centerY, double width, double height)
 		{
 			x = Math.Round(x, MidpointRounding.AwayFromZero);
-			var y = Math.Round(centerY - zoom.NodeHeight / 2, MidpointRounding.AwayFromZero);
+			var y = Math.Round(centerY - height / 2, MidpointRounding.AwayFromZero);
 
-			return new MindMapNodeLayout(node, node.Parent, x, y, centerY, width, zoom.NodeHeight, x + width / 2);
+			return new MindMapNodeLayout(node, node.Parent, x, y, centerY, width, height, x + width / 2);
 		}
 
 		private static MindMapLayoutResult ArrangeMindMap(
-			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom, bool rootAtTop)
+			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom, bool rootAtTop,
+			Func<MindMapNode, double>? nodeHeight)
 		{
 			var visible = tree.Visible;
-			var (widths, children, leafCount) = Measure(tree, naturalWidth, zoom);
+			var (widths, heights, children, leafCount) = Measure(tree, naturalWidth, zoom, nodeHeight);
+			var rowHeight = heights.Max() + zoom.RowHeight - zoom.NodeHeight;
 			var columnX = Columns(visible, widths, zoom);
-			var centerY = Rows(visible, children, zoom);
+			var centerY = Rows(visible, children, zoom, rowHeight);
 
 			if (rootAtTop && children[0].Count > 0)
 				centerY[0] = centerY[children[0][0].Index];
@@ -198,7 +226,7 @@ namespace Files.App.Helpers
 			{
 				var node = visible[i];
 				var x = columnX[node.Level];
-				nodes[i] = Place(node, x, centerY[i], widths[i], zoom);
+				nodes[i] = Place(node, x, centerY[i], widths[i], heights[i]);
 				right = Math.Max(right, nodes[i].X + widths[i]);
 
 				// Only a node whose parent is drawn gets an edge; the root has none
@@ -210,19 +238,20 @@ namespace Files.App.Helpers
 			}
 
 			var width = right + zoom.Padding;
-			var height = zoom.Padding * 2 + Math.Max(1, leafCount) * zoom.RowHeight;
+			var height = zoom.Padding * 2 + Math.Max(1, leafCount) * rowHeight;
 
 			return new MindMapLayoutResult(nodes, edges, width, height, leafCount);
 		}
 
 		// The cards lie as they do in a mind map; a group of children stands behind a brace of its parent
 		private static MindMapLayoutResult ArrangeBracket(
-			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom)
+			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom, Func<MindMapNode, double>? nodeHeight)
 		{
 			var visible = tree.Visible;
-			var (widths, children, leafCount) = Measure(tree, naturalWidth, zoom);
+			var (widths, heights, children, leafCount) = Measure(tree, naturalWidth, zoom, nodeHeight);
+			var rowHeight = heights.Max() + zoom.RowHeight - zoom.NodeHeight;
 			var columnX = Columns(visible, widths, zoom);
-			var centerY = Rows(visible, children, zoom);
+			var centerY = Rows(visible, children, zoom, rowHeight);
 
 			var nodes = new MindMapNodeLayout[visible.Count];
 			var edges = new List<MindMapEdge>(visible.Count);
@@ -230,7 +259,7 @@ namespace Files.App.Helpers
 
 			for (var i = 0; i < visible.Count; i++)
 			{
-				nodes[i] = Place(visible[i], columnX[visible[i].Level], centerY[i], widths[i], zoom);
+				nodes[i] = Place(visible[i], columnX[visible[i].Level], centerY[i], widths[i], heights[i]);
 				right = Math.Max(right, nodes[i].X + widths[i]);
 			}
 
@@ -261,7 +290,7 @@ namespace Files.App.Helpers
 			}
 
 			var width = right + zoom.Padding;
-			var height = zoom.Padding * 2 + Math.Max(1, leafCount) * zoom.RowHeight;
+			var height = zoom.Padding * 2 + Math.Max(1, leafCount) * rowHeight;
 
 			return new MindMapLayoutResult(nodes, edges, width, height, leafCount);
 
@@ -425,10 +454,11 @@ namespace Files.App.Helpers
 
 		// One node per row, every level indented: the guide of a parent runs down its children
 		private static MindMapLayoutResult ArrangeTree(
-			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom)
+			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom, Func<MindMapNode, double>? nodeHeight)
 		{
 			var visible = tree.Visible;
-			var (widths, children, leafCount) = Measure(tree, naturalWidth, zoom);
+			var (widths, heights, children, leafCount) = Measure(tree, naturalWidth, zoom, nodeHeight);
+			var rowHeight = heights.Max() + zoom.RowHeight - zoom.NodeHeight;
 
 			var nodes = new MindMapNodeLayout[visible.Count];
 			var edges = new List<MindMapEdge>(visible.Count);
@@ -438,8 +468,8 @@ namespace Files.App.Helpers
 			for (var i = 0; i < visible.Count; i++)
 			{
 				var node = visible[i];
-				var centerY = zoom.Padding + i * zoom.RowHeight + zoom.RowHeight / 2;
-				nodes[i] = Place(node, zoom.Padding + (node.Level - 1) * TreeIndent, centerY, widths[i], zoom);
+				var centerY = zoom.Padding + i * rowHeight + rowHeight / 2;
+				nodes[i] = Place(node, zoom.Padding + (node.Level - 1) * TreeIndent, centerY, widths[i], heights[i]);
 				right = Math.Max(right, nodes[i].X + widths[i]);
 			}
 
@@ -468,7 +498,7 @@ namespace Files.App.Helpers
 			}
 
 			var width = right + zoom.Padding;
-			var height = zoom.Padding * 2 + visible.Count * zoom.RowHeight;
+			var height = zoom.Padding * 2 + visible.Count * rowHeight;
 
 			return new MindMapLayoutResult(nodes, edges, width, height, leafCount);
 		}
