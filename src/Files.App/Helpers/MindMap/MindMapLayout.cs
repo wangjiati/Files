@@ -30,6 +30,11 @@ namespace Files.App.Helpers
 		/// brace, the y of its top and of its bottom, and the x of its tip.
 		/// </summary>
 		Brace,
+
+		/// <summary>
+		/// The axis of a timeline: a straight line through the two points of <see cref="MindMapEdge.Points"/>.
+		/// </summary>
+		Axis,
 	}
 
 	/// <summary>
@@ -44,10 +49,18 @@ namespace Files.App.Helpers
 
 	/// <summary>
 	/// The result of <see cref="MindMapLayout.Arrange"/>. <see cref="Nodes"/> has one entry per
-	/// visible node, in the order of <see cref="MindMapTree.Visible"/>.
+	/// visible node, in the order of <see cref="MindMapTree.Visible"/>. Only a timeline has
+	/// <see cref="Labels"/>, and only while an item on its axis has a time to show.
 	/// </summary>
 	public sealed record MindMapLayoutResult(
-		IReadOnlyList<MindMapNodeLayout> Nodes, IReadOnlyList<MindMapEdge> Edges, double Width, double Height, int LeafCount);
+		IReadOnlyList<MindMapNodeLayout> Nodes, IReadOnlyList<MindMapEdge> Edges, double Width, double Height, int LeafCount,
+		IReadOnlyList<MindMapLabel>? Labels = null);
+
+	/// <summary>
+	/// The time of an item on the axis of a timeline and the box it is written in. The text is aligned
+	/// to the right of the box where <see cref="AlignEnd"/> is set.
+	/// </summary>
+	public sealed record MindMapLabel(MindMapNode Node, double X, double Y, double Width, double Height, bool AlignEnd);
 
 	/// <summary>
 	/// Places the visible nodes of a tree in the shape of a structure and joins the cards by its rule.
@@ -65,6 +78,14 @@ namespace Files.App.Helpers
 		private const double BoneGap = 32;
 		private const double RibGap = 24;
 		private const double RibIndent = 20;
+
+		// The timeline: the room between the axis and the nearest edge of what an item on it takes up,
+		// how far the axis runs past its last tick, the least room between two ticks, and the room a
+		// time label keeps from the axis, the lines and the cards
+		private const double Stem = 24;
+		private const double AxisTail = 16;
+		private const double MinTickSpacing = 28;
+		private const double LabelGap = 4;
 
 		// A bone leaves the spine at 60 degrees: it runs half as far as it rises
 		private static readonly double BoneRun = 1 / Math.Tan(Math.PI / 3);
@@ -100,11 +121,30 @@ namespace Files.App.Helpers
 			=> Arrange(tree, naturalWidth, zoom, structure, rootAtTop, uprightCardSize, null);
 
 		/// <summary>
+		/// Lays the tree out as a timeline. The root stands at the head of an axis, and the children the
+		/// root shows along it in the order of the tree, which is their time: the axis runs the way
+		/// <paramref name="orientation"/> and <paramref name="flow"/> say, and the items stand on the
+		/// sides <paramref name="placement"/> picks. Each real item gets a time label as wide as
+		/// <paramref name="labelWidth"/> measures it, or none where that is 0. Whatever an item shows
+		/// hangs beside it the way a mind map does. The tree must not change while the call runs.
+		/// </summary>
+		public static MindMapLayoutResult Arrange(
+			MindMapTree tree,
+			Func<MindMapNode, double> naturalWidth,
+			MindMapZoomMetrics zoom,
+			MindMapTimelineOrientation orientation,
+			MindMapTimelinePlacement placement,
+			MindMapTimelineFlow flow,
+			Func<MindMapNode, double> labelWidth)
+			=> ArrangeTimeline(tree, naturalWidth, zoom, orientation, placement, flow, labelWidth);
+
+		/// <summary>
 		/// Lays the tree out in the given structure, using <paramref name="nodeHeight"/> for the cards
 		/// of the structures that lay out rows. The organization chart and fishbone keep their own sizes.
 	/// Only the mind map reads <paramref name="growth"/> and <paramref name="leftBranches"/>: it grows
 	/// to the right, to the left, or both ways, and it takes <paramref name="leftBranches"/> as the
-	/// sides of the branches of the root when it grows both ways.
+	/// sides of the branches of the root when it grows both ways. The timeline reads neither: it is
+	/// laid out as an axis from the left to the right with its items on both sides.
 		/// </summary>
 		public static MindMapLayoutResult Arrange(
 			MindMapTree tree,
@@ -122,8 +162,83 @@ namespace Files.App.Helpers
 				MindMapStructure.Tree => ArrangeTree(tree, naturalWidth, zoom, nodeHeight),
 				MindMapStructure.Fishbone => ArrangeFishbone(tree, naturalWidth, zoom),
 				MindMapStructure.Bracket => ArrangeBracket(tree, naturalWidth, zoom, nodeHeight),
+				MindMapStructure.Timeline => ArrangeTimeline(
+					tree, naturalWidth, zoom, MindMapTimelineOrientation.Horizontal, MindMapTimelinePlacement.Both, MindMapTimelineFlow.Forward, _ => 0),
 				_ => ArrangeMindMap(tree, naturalWidth, zoom, rootAtTop, nodeHeight, growth, leftBranches),
-			};
+		};
+
+		/// <summary>
+		/// The side of every child the root shows in a timeline, in the order of
+		/// <see cref="MindMapTree.GetShownChildren(MindMapNode)"/> for the root: false for the first side,
+		/// the top of an axis that runs from side to side and the right of an upright one, and true for
+		/// the second. Every real item takes the side <paramref name="placement"/> picks, taking turns
+		/// from the first one where that is both, and a show-more row goes with the real child shown
+		/// before it. An axis that runs from the right to the left counts every child as on the second
+		/// side, and one that runs from the bottom to the top changes nothing.
+		/// </summary>
+		public static IReadOnlyList<bool> TimelineSides(MindMapTree tree, MindMapTimelineOrientation orientation, MindMapTimelinePlacement placement, MindMapTimelineFlow flow)
+		{
+			var sides = SidesAlong(tree, placement);
+
+			if (orientation == MindMapTimelineOrientation.Horizontal && flow == MindMapTimelineFlow.Backward)
+				Array.Fill(sides, true);
+
+			return sides;
+		}
+
+		/// <summary>
+		/// Whether the children of the node lie to the left of it in a timeline, which is where the Left
+		/// key enters and where the node has its handle. On an axis that runs from side to side every
+		/// block grows the way the axis runs: to the left where it runs from the right to the left. On an
+		/// upright one the blocks on the second side, the left, are mirrors of those on the right. The
+		/// root counts as left where its children all lie to the left, which an axis from the right to
+		/// the left and the bottom side of an upright one make; a node below none of the children the
+		/// root shows is on the right.
+		/// </summary>
+		public static bool IsLeftBranch(MindMapTree tree, MindMapNode node, MindMapTimelineOrientation orientation, MindMapTimelinePlacement placement, MindMapTimelineFlow flow)
+		{
+			if (node == tree.Root)
+				return orientation == MindMapTimelineOrientation.Horizontal
+					? flow == MindMapTimelineFlow.Backward
+					: placement == MindMapTimelinePlacement.Bottom;
+
+			// The item on the axis the node hangs below, which a show-more row is itself
+			var branch = node;
+			while (branch.Parent is { } parent && parent != tree.Root)
+				branch = parent;
+
+			var shown = tree.GetShownChildren(tree.Root);
+			var sides = SidesAlong(tree, placement);
+
+			for (var i = 0; i < shown.Count; i++)
+			{
+				if (ReferenceEquals(shown[i], branch))
+					return orientation == MindMapTimelineOrientation.Horizontal ? flow == MindMapTimelineFlow.Backward : sides[i];
+			}
+
+			return false;
+		}
+
+		// The side of every child the root shows of a timeline laid out with time running from the left
+		// and from the top: false for the first side and true for the second. Only a real child takes a
+		// turn between the sides; a show-more row stays where the real child shown before it is.
+		private static bool[] SidesAlong(MindMapTree tree, MindMapTimelinePlacement placement)
+		{
+			var shown = tree.GetShownChildren(tree.Root);
+			var sides = new bool[shown.Count];
+			var real = 0;
+			var second = false;
+
+			for (var i = 0; i < shown.Count; i++)
+			{
+				if (!shown[i].IsMore)
+					second = placement == MindMapTimelinePlacement.Bottom || (placement == MindMapTimelinePlacement.Both && ++real % 2 == 0);
+
+				sides[i] = second;
+			}
+
+			return sides;
+		}
 
 		// The width of every visible node and the children it shows
 		private static (double[] Widths, IReadOnlyList<MindMapNode>[] Children, int LeafCount) Measure(
@@ -759,6 +874,325 @@ namespace Files.App.Helpers
 				into.Add(child);
 				CollectRibs(child.Index, children, into);
 			}
+		}
+
+		// What an item on the axis of a timeline takes up with the children it shows: its card alone, or
+		// a block with a column per level and a row per leaf, laid out from its top-left corner as a mind
+		// map is. The row of a node is read by the index of the node, the column by its level.
+		private readonly record struct TimelineBlock(IReadOnlyList<MindMapNode> Nodes, double[] ColumnX, double[] CenterY, double Width, double Height);
+
+		// A timeline: the root at the head of an axis, and the children it shows along it in the order of
+		// the tree, each standing a stem away from the axis on its side with a connector from its tick
+		// and its time beside the tick. The layout is made with time running from the left and from the
+		// top, and flipped whole where it runs the other way.
+		private static MindMapLayoutResult ArrangeTimeline(
+			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom,
+			MindMapTimelineOrientation orientation, MindMapTimelinePlacement placement, MindMapTimelineFlow flow,
+			Func<MindMapNode, double> labelWidth)
+		{
+			var visible = tree.Visible;
+			var (widths, heights, children, leafCount) = Measure(tree, naturalWidth, zoom, nodeHeight: null);
+			var shown = children[0];
+			var sides = SidesAlong(tree, placement);
+			var vertical = orientation == MindMapTimelineOrientation.Vertical;
+			var labelHeight = zoom.FontSize + 2;
+
+			TimelineBlock BlockOf(MindMapNode item)
+			{
+				var cardWidth = widths[item.Index];
+				var cardHeight = heights[item.Index];
+
+				// The visible nodes are in pre-order, so the item is followed by everything below it
+				var end = item.Index + 1;
+				while (end < visible.Count && visible[end].Level > item.Level)
+					end++;
+
+				var blockNodes = visible.Skip(item.Index).Take(end - item.Index).ToArray();
+				var deepest = blockNodes.Max(node => node.Level);
+
+				// The widest node of a level sets the width of its column, which starts a gap behind the one before
+				var columnMax = new double[deepest + 1];
+				foreach (var node in blockNodes)
+					columnMax[node.Level] = Math.Max(columnMax[node.Level], widths[node.Index]);
+
+				var columnX = new double[deepest + 1];
+				for (var level = item.Level + 1; level <= deepest; level++)
+					columnX[level] = columnX[level - 1] + columnMax[level - 1] + zoom.ColumnGap;
+
+				// A row is as tall as the tallest card of the block. The leaves take the rows in pre-order,
+				// and a parent takes the middle between its first and its last shown child.
+				var rowHeight = blockNodes.Max(node => heights[node.Index]) + zoom.RowHeight - zoom.NodeHeight;
+				var centerY = new double[end];
+				var leaves = 0;
+
+				// An item that shows nothing is a block of its card alone, which takes a row as tall as itself
+				if (blockNodes.Length == 1)
+				{
+					centerY[item.Index] = cardHeight / 2;
+
+					return new TimelineBlock(blockNodes, columnX, centerY, cardWidth, cardHeight);
+				}
+
+				foreach (var node in blockNodes)
+				{
+					if (children[node.Index].Count == 0)
+						centerY[node.Index] = leaves++ * rowHeight + rowHeight / 2;
+				}
+
+				for (var i = blockNodes.Length - 1; i >= 0; i--)
+				{
+					var group = children[blockNodes[i].Index];
+					if (group.Count > 0)
+						centerY[blockNodes[i].Index] = (centerY[group[0].Index] + centerY[group[^1].Index]) / 2;
+				}
+
+				return new TimelineBlock(blockNodes, columnX, centerY, columnX[deepest] + columnMax[deepest], leaves * rowHeight);
+			}
+
+			// Every real child of the root is an item on the axis, on the side it takes
+			var items = new List<(MindMapNode Node, bool Second, TimelineBlock Block, double Label)>(shown.Count);
+
+			for (var i = 0; i < shown.Count; i++)
+			{
+				if (!shown[i].IsMore)
+					items.Add((shown[i], sides[i], BlockOf(shown[i]), labelWidth(shown[i])));
+			}
+
+			var rootWidth = widths[0];
+			var rootHeight = heights[0];
+
+			// How far each side reaches from the axis, which half the root's card sets at least. Beside an
+			// upright axis a label takes room of its own, next to the block.
+			var half = vertical ? rootWidth / 2 : rootHeight / 2;
+			var reach = new[] { half, half };
+
+			foreach (var item in items)
+			{
+				var side = item.Second ? 1 : 0;
+				reach[side] = vertical
+					? Math.Max(reach[side], Math.Max(Stem + item.Block.Width, LabelGap + item.Label))
+					: Math.Max(reach[side], Stem + item.Block.Height);
+			}
+
+			// The axis lies beyond the first side of a timeline that runs from side to side, which is the
+			// top, and beyond the second side of an upright one, which is the left
+			var axis = zoom.Padding + reach[vertical ? 1 : 0];
+			var nodes = new MindMapNodeLayout[visible.Count];
+			var edges = new List<MindMapEdge>(visible.Count);
+			var labels = new List<MindMapLabel>(items.Count);
+			var ticks = new double[items.Count];
+
+			// Puts the nodes of a block where its top-left corner is, growing to the right. On the left
+			// side of an upright axis the block is mirrored: it grows to the left from its right edge.
+			void PlaceBlock(TimelineBlock block, double left, double top, bool mirrored)
+			{
+				var blockRight = left + block.Width;
+
+				foreach (var node in block.Nodes)
+				{
+					var row = top + block.CenterY[node.Index];
+					var column = block.ColumnX[node.Level];
+					var width = widths[node.Index];
+
+					// A mirrored block reads its columns from its right edge, each node standing as far from it as from the left
+					nodes[node.Index] = Place(
+						node,
+						mirrored ? blockRight - column - width : left + column,
+						row,
+						width,
+						heights[node.Index]);
+				}
+
+				// A curve joins every node of the block to its parent, from the edge the parent shows its children at
+				for (var i = 1; i < block.Nodes.Count; i++)
+				{
+					var node = block.Nodes[i];
+					if (node.Parent is not { } parent)
+						continue;
+
+					var from = nodes[parent.Index];
+					var to = nodes[node.Index];
+
+					edges.Add(mirrored
+						? new MindMapEdge(node, from.X, from.CenterY, to.X + to.Width, to.CenterY)
+						: new MindMapEdge(node, from.X + from.Width, from.CenterY, to.X, to.CenterY));
+				}
+			}
+
+			// The layout as time runs: flipped whole where it runs backwards
+			MindMapLayoutResult AsTimeRuns(MindMapLayoutResult layout)
+				=> flow == MindMapTimelineFlow.Backward ? FlipTimeline(layout, vertical) : layout;
+
+			if (vertical)
+			{
+				nodes[0] = Place(visible[0], axis - rootWidth / 2, zoom.Padding + rootHeight / 2, rootWidth, rootHeight);
+
+				// The first card starts below the root and the room of a label; every card after it clears
+				// its side and stays a stagger below the tick before
+				var start = zoom.Padding + rootHeight + labelHeight + 2 * LabelGap;
+				var cursor = new[] { start, start };
+				var bottom = zoom.Padding + rootHeight;
+
+				for (var i = 0; i < items.Count; i++)
+				{
+					var (item, second, block, label) = items[i];
+					var side = second ? 1 : 0;
+					var cardHeight = heights[item.Index];
+
+					ticks[i] = i == 0
+						? start + cardHeight / 2
+						: Math.Max(cursor[side] + cardHeight / 2, ticks[i - 1] + Math.Max(MinTickSpacing, (heights[items[i - 1].Node.Index] + cardHeight) / 4 + SiblingGap / 2));
+
+					// The card of the item is the first column and row of its block, which stands a stem from the axis
+					var stem = second ? axis - Stem : axis + Stem;
+					PlaceBlock(block, second ? stem - block.Width : stem, ticks[i] - block.CenterY[item.Index], mirrored: second);
+
+					var cardTop = ticks[i] - cardHeight / 2;
+
+					// The label lies outside the corner of the card that faces the axis, above the connector
+					if (label > 0)
+						labels.Add(new MindMapLabel(item, second ? axis - LabelGap - label : axis + LabelGap, cardTop - LabelGap - labelHeight, label, labelHeight, second));
+
+					edges.Add(new MindMapEdge(item, axis, ticks[i], stem, ticks[i], MindMapEdgeKind.Polyline, [axis, ticks[i], stem, ticks[i]]));
+
+					cursor[side] = cardTop + block.Height + Math.Max(SiblingGap, labelHeight + 2 * LabelGap);
+					bottom = Math.Max(bottom, Math.Max(cardTop + block.Height, ticks[i]));
+				}
+
+				if (items.Count > 0)
+				{
+					// The axis runs from below the root past the last tick, and the show-more rows go on
+					// from its end, centered on it
+					var end = ticks[^1] + AxisTail;
+					edges.Add(new MindMapEdge(visible[0], axis, zoom.Padding + rootHeight, axis, end, MindMapEdgeKind.Axis, [axis, zoom.Padding + rootHeight, axis, end]));
+					bottom = Math.Max(bottom, end);
+
+					var along = end;
+					foreach (var more in shown.Where(node => node.IsMore))
+					{
+						nodes[more.Index] = Place(more, axis - widths[more.Index] / 2, along + SiblingGap + heights[more.Index] / 2, widths[more.Index], heights[more.Index]);
+						along = nodes[more.Index].Y + heights[more.Index];
+					}
+
+					bottom = Math.Max(bottom, along);
+				}
+
+				return AsTimeRuns(new MindMapLayoutResult(nodes, edges, zoom.Padding + reach[0] + reach[1] + zoom.Padding, bottom + zoom.Padding, leafCount, labels));
+			}
+			else
+			{
+				nodes[0] = Place(visible[0], zoom.Padding, axis, rootWidth, rootHeight);
+
+				// The first card starts behind the root; every card after it clears its side and stays a
+				// stagger from the tick before
+				var head = zoom.Padding + rootWidth;
+				var cursor = new[] { head + SiblingGap, head + SiblingGap };
+				var right = head;
+
+				for (var i = 0; i < items.Count; i++)
+				{
+					var (item, second, block, label) = items[i];
+					var side = second ? 1 : 0;
+					var cardWidth = widths[item.Index];
+
+					ticks[i] = i == 0
+						? cursor[side] + cardWidth / 2
+						: Math.Max(cursor[side] + cardWidth / 2, ticks[i - 1] + Math.Max(MinTickSpacing, (widths[items[i - 1].Node.Index] + cardWidth) / 4 + SiblingGap / 2));
+
+					var cardLeft = ticks[i] - cardWidth / 2;
+
+					// The block of the item starts where its card does and stands a stem from the axis on its side
+					PlaceBlock(block, cardLeft, second ? axis + Stem : axis - Stem - block.Height, mirrored: false);
+
+					// The label lies in the room between the axis and the block, to the right of the connector
+					if (label > 0)
+						labels.Add(new MindMapLabel(item, ticks[i] + LabelGap, second ? axis + LabelGap : axis - LabelGap - labelHeight, label, labelHeight, AlignEnd: false));
+
+					var stem = second ? axis + Stem : axis - Stem;
+					edges.Add(new MindMapEdge(item, ticks[i], axis, ticks[i], stem, MindMapEdgeKind.Polyline, [ticks[i], axis, ticks[i], stem]));
+
+					cursor[side] = Math.Max(cardLeft + block.Width + SiblingGap, ticks[i] + LabelGap + label + LabelGap);
+					right = Math.Max(right, Math.Max(cardLeft + block.Width, ticks[i] + LabelGap + label));
+				}
+
+				if (items.Count > 0)
+				{
+					// The axis runs from behind the root past the last tick and its label, and the show-more
+					// rows go on from its end, centered on it
+					var end = ticks[^1] + Math.Max(AxisTail, LabelGap + items[^1].Label + LabelGap);
+					edges.Add(new MindMapEdge(visible[0], head, axis, end, axis, MindMapEdgeKind.Axis, [head, axis, end, axis]));
+					right = Math.Max(right, end);
+
+					var along = end;
+					foreach (var more in shown.Where(node => node.IsMore))
+					{
+						nodes[more.Index] = Place(more, along + SiblingGap, axis, widths[more.Index], heights[more.Index]);
+						along = nodes[more.Index].X + widths[more.Index];
+					}
+
+					right = Math.Max(right, along);
+				}
+
+				return AsTimeRuns(new MindMapLayoutResult(nodes, edges, right + zoom.Padding, zoom.Padding + reach[0] + reach[1] + zoom.Padding, leafCount, labels));
+			}
+		}
+
+		// The whole timeline flipped along its axis, for time that runs the other way: every x of an axis
+		// that runs from side to side, or every y of an upright one, is measured from the far end
+		// instead. A label beside the axis is aligned the other way. The size stays.
+		private static MindMapLayoutResult FlipTimeline(MindMapLayoutResult layout, bool vertical)
+		{
+			var total = vertical ? layout.Height : layout.Width;
+
+			double Flip(double value) => total - value;
+
+			var nodes = new MindMapNodeLayout[layout.Nodes.Count];
+
+			for (var i = 0; i < nodes.Length; i++)
+			{
+				var node = layout.Nodes[i];
+				nodes[i] = vertical
+					? node with { Y = Flip(node.Y) - node.Height, CenterY = Flip(node.CenterY) }
+					: node with { X = Flip(node.X) - node.Width, CenterX = Flip(node.CenterX) };
+			}
+
+			var edges = new MindMapEdge[layout.Edges.Count];
+
+			for (var i = 0; i < edges.Length; i++)
+			{
+				var edge = layout.Edges[i];
+				var points = edge.Points;
+
+				if (points is not null)
+				{
+					points = (double[])points.Clone();
+					for (var p = vertical ? 1 : 0; p < points.Length; p += 2)
+						points[p] = Flip(points[p]);
+				}
+
+				edges[i] = vertical
+					? edge with { Y1 = Flip(edge.Y1), Y2 = Flip(edge.Y2), Points = points }
+					: edge with { X1 = Flip(edge.X1), X2 = Flip(edge.X2), Points = points };
+			}
+
+			var labels = layout.Labels;
+
+			if (labels is not null)
+			{
+				var flipped = new MindMapLabel[labels.Count];
+
+				for (var i = 0; i < flipped.Length; i++)
+				{
+					var label = labels[i];
+					flipped[i] = vertical
+						? label with { Y = Flip(label.Y) - label.Height }
+						: label with { X = Flip(label.X) - label.Width, AlignEnd = !label.AlignEnd };
+				}
+
+				labels = flipped;
+			}
+
+			return new MindMapLayoutResult(nodes, edges, layout.Width, layout.Height, layout.LeafCount, labels);
 		}
 	}
 }
