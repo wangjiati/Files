@@ -221,8 +221,8 @@ namespace Files.App.Helpers
 			var (widths, heights, children, leafCount) = Measure(tree, naturalWidth, zoom, nodeHeight);
 			var rowHeight = heights.Max() + zoom.RowHeight - zoom.NodeHeight;
 
-			// A map that grows both ways lays its branches out around the root as long as one of them is on
-			// the left; that layout has no use for rootAtTop
+			// A map that grows both ways lays its branches out around the root, with an empty left side when
+			// every branch is on the right; that layout has no use for rootAtTop
 			if (growth == MindMapGrowthDirection.Both && SidesOf(visible, children, leftBranches) is { } onLeft)
 				return ArrangeMindMapOnBothSides(visible, widths, heights, children, zoom, rowHeight, onLeft);
 
@@ -272,34 +272,23 @@ namespace Files.App.Helpers
 				nodes[i] = node with { X = width - node.X - node.Width, CenterX = width - node.CenterX };
 			}
 
+			// The lines of the mind map are curves, which have no points of their own to flip
 			for (var i = 0; i < edges.Length; i++)
 			{
 				var edge = layout.Edges[i];
-
-				// A polyline holds x and y in turn; a brace the x of its line, the y of its top and
-				// bottom, and the x of its tip
-				double[]? points = null;
-				if (edge.Points is { } source)
-				{
-					points = (double[])source.Clone();
-					var step = edge.Kind == MindMapEdgeKind.Brace ? 3 : 2;
-					for (var p = 0; p < points.Length; p += step)
-						points[p] = width - points[p];
-				}
-
-				edges[i] = edge with { X1 = width - edge.X1, X2 = width - edge.X2, Points = points };
+				edges[i] = edge with { X1 = width - edge.X1, X2 = width - edge.X2 };
 			}
 
 			return new MindMapLayoutResult(nodes, edges, width, layout.Height, layout.LeafCount);
 		}
 
 		// The side of every visible node of a mind map that grows both ways, the root aside: true for the
-		// left. Null without sides that fit the branches of the root one to one and put one of them on
-		// the left; the map is laid out the way one that grows to the right is then.
+		// left. Null without sides that fit the branches of the root one to one; the map is laid out the
+		// way one that grows to the right is then.
 		private static bool[]? SidesOf(
 			IReadOnlyList<MindMapNode> visible, IReadOnlyList<MindMapNode>[] children, IReadOnlyList<bool>? leftBranches)
 		{
-			if (leftBranches is null || leftBranches.Count != children[0].Count || !leftBranches.Any(left => left))
+			if (leftBranches is null || leftBranches.Count != children[0].Count)
 				return null;
 
 			var onLeft = new bool[visible.Count];

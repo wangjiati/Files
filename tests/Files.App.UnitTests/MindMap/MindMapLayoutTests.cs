@@ -255,7 +255,7 @@ namespace Files.App.UnitTests.MindMap
 		{
 			var result = MindMapLayout.Arrange(
 				ThreeLevelTree(), _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
-				growth: MindMapGrowthDirection.Both, leftBranches: [false, true]);
+				growth: MindMapGrowthDirection.Both, leftBranches: new[] { false, true });
 			var nodes = result.Nodes.ToDictionary(n => n.Node.Name);
 
 			Assert.AreEqual(180, nodes["Root"].X);   // 24 + 156: the padding and the width of the left side
@@ -276,7 +276,7 @@ namespace Files.App.UnitTests.MindMap
 		{
 			var result = MindMapLayout.Arrange(
 				ThreeLevelTree(), _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
-				growth: MindMapGrowthDirection.Both, leftBranches: [false, true]);
+				growth: MindMapGrowthDirection.Both, leftBranches: new[] { false, true });
 
 			void AssertEdge(string child, double x1, double y1, double x2, double y2)
 			{
@@ -300,10 +300,10 @@ namespace Files.App.UnitTests.MindMap
 			var tree = ThreeLevelTree();
 			var rootAtTop = MindMapLayout.Arrange(
 				tree, _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: true, null,
-				growth: MindMapGrowthDirection.Both, leftBranches: [false, true]);
+				growth: MindMapGrowthDirection.Both, leftBranches: new[] { false, true });
 			var rootInTheMiddle = MindMapLayout.Arrange(
 				tree, _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
-				growth: MindMapGrowthDirection.Both, leftBranches: [false, true]);
+				growth: MindMapGrowthDirection.Both, leftBranches: new[] { false, true });
 
 			Assert.IsTrue(rootAtTop.Nodes.SequenceEqual(rootInTheMiddle.Nodes));
 			Assert.IsTrue(rootAtTop.Edges.SequenceEqual(rootInTheMiddle.Edges));
@@ -314,8 +314,9 @@ namespace Files.App.UnitTests.MindMap
 		[TestMethod]
 		public void Arrange_Both_WithoutLeftBranches_KeepsEverythingOnTheRight()
 		{
-			// No list at all, an empty one, and one that does not fit the two branches of the root
-			IReadOnlyList<bool>?[] withoutALeftBranch = [null, [], [true]];
+			// No list at all, an empty one, and one that does not fit the two branches of the root: the map grows
+			// to the right. A list that fits lays the map out both ways, with or without a branch on the left
+			IReadOnlyList<bool>?[] withoutALeftBranch = new IReadOnlyList<bool>?[] { null, (bool[])[], new[] { true } };
 			var tree = ThreeLevelTree();
 
 			foreach (var rootAtTop in new[] { false, true })
@@ -334,6 +335,75 @@ namespace Files.App.UnitTests.MindMap
 					Assert.AreEqual(right.Height, result.Height);
 					Assert.AreEqual(right.LeafCount, result.LeafCount);
 				}
+			}
+		}
+
+		// Every branch on the right, as in a folder of files under the caps: the map still grows both ways,
+		// which puts the root at the padding and in the middle between the rows, and has no use for rootAtTop
+		[TestMethod]
+		public void Arrange_Both_WithEveryBranchOnTheRight_CentersTheRootBetweenTheRows()
+		{
+			var tree = ThreeLevelTree();
+			bool[] everyBranchOnTheRight = [false, false];
+
+			var rootAtTop = MindMapLayout.Arrange(
+				tree, _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: true, null,
+				growth: MindMapGrowthDirection.Both, leftBranches: everyBranchOnTheRight);
+			var result = MindMapLayout.Arrange(
+				tree, _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
+				growth: MindMapGrowthDirection.Both, leftBranches: everyBranchOnTheRight);
+			var root = result.Nodes[0];
+
+			// The left side is empty, so the root lies at the padding, in the middle between the three rows
+			// rather than on the row of the first child
+			Assert.AreEqual(24, root.X);
+			Assert.AreEqual(72, root.CenterY);
+			Assert.AreEqual(460, result.Width);     // 24 + 0 + 100 + 312 + 24
+			Assert.AreEqual(144, result.Height);    // 24 × 2 + 3 × 32
+			Assert.AreEqual(3, result.LeafCount);
+
+			// The branches lie where they do in a map that grows to the right, joined from the right edge of the root
+			var right = MindMapLayout.Arrange(tree, _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null);
+			Assert.IsTrue(result.Nodes.Skip(1).SequenceEqual(right.Nodes.Skip(1)));
+
+			// The root joins A from its right edge, in the middle between the rows
+			var rootEdge = result.Edges.Single(e => e.Child.Name == "A");
+			Assert.AreEqual(124, rootEdge.X1);
+			Assert.AreEqual(72, rootEdge.Y1);
+			Assert.AreEqual(180, rootEdge.X2);
+			Assert.AreEqual(56, rootEdge.Y2);
+
+			Assert.IsTrue(rootAtTop.Nodes.SequenceEqual(result.Nodes));
+			Assert.IsTrue(rootAtTop.Edges.SequenceEqual(result.Edges));
+			Assert.AreEqual(result.Width, rootAtTop.Width);
+			Assert.AreEqual(result.Height, rootAtTop.Height);
+		}
+
+		// Only the mind map reads the direction and the sides of the branches
+		[TestMethod]
+		public void Arrange_OtherStructures_IgnoreTheDirectionAndTheSides()
+		{
+			var tree = ThreeLevelTree();
+			bool[] oneBranchOnTheLeft = [true];
+
+			// The points of a line are an array, which a record compares by reference
+			static bool SameEdge(MindMapEdge first, MindMapEdge second)
+				=> first with { Points = null } == second with { Points = null }
+					&& (first.Points is null ? second.Points is null : second.Points is { } points && first.Points.SequenceEqual(points));
+
+			foreach (var structure in new[] { MindMapStructure.OrgChart, MindMapStructure.Tree, MindMapStructure.Fishbone, MindMapStructure.Bracket })
+			{
+				var plain = MindMapLayout.Arrange(tree, _ => 100, Zoom100, structure, rootAtTop: true, null);
+				var toTheLeft = MindMapLayout.Arrange(
+					tree, _ => 100, Zoom100, structure, rootAtTop: true, null,
+					growth: MindMapGrowthDirection.Left, leftBranches: oneBranchOnTheLeft);
+
+				Assert.IsTrue(plain.Nodes.SequenceEqual(toTheLeft.Nodes), $"{structure}: the nodes differ");
+				Assert.AreEqual(plain.Edges.Count, toTheLeft.Edges.Count, $"{structure}: the number of lines differs");
+				Assert.IsTrue(plain.Edges.Zip(toTheLeft.Edges).All(pair => SameEdge(pair.First, pair.Second)), $"{structure}: the lines differ");
+				Assert.AreEqual(plain.Width, toTheLeft.Width, $"{structure}: the width differs");
+				Assert.AreEqual(plain.Height, toTheLeft.Height, $"{structure}: the height differs");
+				Assert.AreEqual(plain.LeafCount, toTheLeft.LeafCount, $"{structure}: the leaf count differs");
 			}
 		}
 
