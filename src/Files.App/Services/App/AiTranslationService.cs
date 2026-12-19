@@ -123,6 +123,9 @@ namespace Files.App.Services
 			string folderPath = page.ShellViewModel?.CurrentFolder?.ItemPath ?? string.Empty;
 			var source = page.SlimContentPage as IAiItemSource;
 
+			// The source is part of the page, so the session must not keep the page alive through it.
+			WeakReference<IAiItemSource>? weakSource = source is null ? null : new(source);
+
 			var session = new AiTranslationSession(
 				source?.GetItems() ?? page.ShellViewModel?.GetFullItemListSnapshot() ?? [],
 				_clientFactory(AiServiceSlot.Translation),
@@ -132,7 +135,7 @@ namespace Files.App.Services
 				// A page that cannot be reached anymore is no longer the target of the session.
 				() => weakPage.TryGetTarget(out var target)
 					&& target.ShellViewModel?.CurrentFolder?.ItemPath == folderPath
-					&& (source is null || target.SlimContentPage is IAiItemSource));
+					&& (weakSource is null || (weakSource.TryGetTarget(out var current) && ReferenceEquals(target.SlimContentPage, current))));
 
 			return new PageSession(this, page, weakPage, session);
 		}

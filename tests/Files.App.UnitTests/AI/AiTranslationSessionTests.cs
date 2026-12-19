@@ -925,14 +925,14 @@ namespace Files.App.UnitTests.AI
 			var first = CreateFile(@"C:\items\a.txt", "a.txt");
 			var second = CreateFile(@"C:\items\b.txt", "b.txt");
 			var source = new FakeItemSource();
-			source.Push(first);
+			source.Push(AsList(first));
 			var client = new FakeAiClient();
 			var session = CreateLiveSession(source, client, null, new FakeAiTranslationCache(), () => true);
 
 			var run = session.StartAsync();
 			await WaitUntilAsync(() => first.TranslatedName is not null, "The item the source held at the start was not translated.");
 
-			source.Push(first, second);
+			source.Push(AsList(first, second));
 			await WaitUntilAsync(() => second.TranslatedName is not null, "The item the source drew later was not translated.");
 
 			Assert.AreEqual("t0", second.TranslatedName);
@@ -951,14 +951,16 @@ namespace Files.App.UnitTests.AI
 			var cache = new FakeAiTranslationCache();
 			cache.Set(AiTranslationCache.TranslationKey(second.ItemPath!, "b.txt", Language), "乙");
 			var source = new FakeItemSource();
-			source.Push(first);
+			source.Push(AsList(first));
 			var client = new FakeAiClient();
 			var session = CreateLiveSession(source, client, null, cache, () => true);
+			var progress = new List<(int Done, int Total)>();
+			session.ProgressChanged += (_, _) => progress.Add((session.Done, session.Total));
 
 			var run = session.StartAsync();
 			await WaitUntilAsync(() => first.TranslatedName is not null, "The item the source held at the start was not translated.");
 
-			source.Push(first, second);
+			source.Push(AsList(first, second));
 			await WaitUntilAsync(() => second.TranslatedName is not null, "The item the source drew later was not filled from the cache.");
 
 			Assert.AreEqual("乙", second.TranslatedName);
@@ -967,6 +969,36 @@ namespace Files.App.UnitTests.AI
 
 			session.Stop();
 			await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+			// No request reports the cached item, so the last event has to carry it already.
+			Assert.AreEqual((2, 2), progress[^1]);
+		}
+
+		[TestMethod]
+		public async Task StartAsync_WithLiveSource_ReportsItemsTheCacheFilledWithoutARequest()
+		{
+			var first = CreateFile(@"C:\items\a.txt", "a.txt");
+			var second = CreateFile(@"C:\items\b.txt", "b.txt");
+			var cache = new FakeAiTranslationCache();
+			cache.Set(AiTranslationCache.TranslationKey(first.ItemPath!, "a.txt", Language), "甲");
+			cache.Set(AiTranslationCache.TranslationKey(second.ItemPath!, "b.txt", Language), "乙");
+			var source = new FakeItemSource();
+			source.Push(AsList(first, second));
+			var client = new FakeAiClient();
+			var session = CreateLiveSession(source, client, null, cache, () => true);
+			var progress = new List<(int Done, int Total)>();
+			session.ProgressChanged += (_, _) => progress.Add((session.Done, session.Total));
+
+			var run = session.StartAsync();
+			await WaitUntilAsync(() => cache.SaveCount >= 1, "The session did not save the cache after it took in the items.");
+
+			session.Stop();
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+			// The cache filled every item, so no request reports them; the round itself has to.
+			Assert.AreEqual(0, client.Batches.Count);
+			Assert.IsTrue(progress.Count > 0, "The session reported no progress for the items the cache filled.");
+			Assert.AreEqual((2, 2), progress[^1]);
 		}
 
 		[TestMethod]
@@ -974,7 +1006,7 @@ namespace Files.App.UnitTests.AI
 		{
 			var item = CreateFile(@"C:\items\a.txt", "a.txt");
 			var source = new FakeItemSource();
-			source.Push(item);
+			source.Push(AsList(item));
 			var cache = new FakeAiTranslationCache();
 			var session = CreateLiveSession(source, new FakeAiClient(), null, cache, () => true);
 
@@ -995,7 +1027,7 @@ namespace Files.App.UnitTests.AI
 			var first = CreateFile(@"C:\items\a.txt", "a.txt");
 			var second = CreateFile(@"C:\items\b.txt", "b.txt");
 			var source = new FakeItemSource();
-			source.Push(first);
+			source.Push(AsList(first));
 			var client = new FakeAiClient();
 			var isCurrent = true;
 			var session = CreateLiveSession(source, client, null, new FakeAiTranslationCache(), () => isCurrent);
@@ -1004,7 +1036,7 @@ namespace Files.App.UnitTests.AI
 			await WaitUntilAsync(() => first.TranslatedName is not null, "The item the source held at the start was not translated.");
 
 			isCurrent = false;
-			source.Push(first, second);
+			source.Push(AsList(first, second));
 
 			await run.WaitAsync(TimeSpan.FromSeconds(10));
 
@@ -1018,7 +1050,7 @@ namespace Files.App.UnitTests.AI
 		{
 			var item = CreateFile(@"C:\items\a.txt", "a.txt");
 			var source = new FakeItemSource();
-			source.Push(item);
+			source.Push(AsList(item));
 			var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			var summaryClient = new FakeAiClient();
 			summaryClient.FileHandler = async (_, cancellationToken) =>
@@ -1054,7 +1086,7 @@ namespace Files.App.UnitTests.AI
 		{
 			var item = CreateFile(@"C:\items\a.txt", "a.txt");
 			var source = new FakeItemSource();
-			source.Push(item);
+			source.Push(AsList(item));
 			var summaryClient = new FakeAiClient();
 			var session = CreateLiveSession(source, new FakeAiClient(), summaryClient, new FakeAiTranslationCache(), () => true);
 
@@ -1103,6 +1135,10 @@ namespace Files.App.UnitTests.AI
 			return session;
 		}
 
+		// The fake takes its items in the type of its interface, so the array becomes that list here, where CsWinRT does not report it.
+		private static IReadOnlyList<ListedItem> AsList(params ListedItem[] items)
+			=> items;
+
 		private static ListedItem CreateFile(string path, string name)
 			=> CreateItem(path, name, StorageItemTypes.File);
 
@@ -1150,7 +1186,7 @@ namespace Files.App.UnitTests.AI
 
 			public IReadOnlyList<ListedItem> GetItems() => Items;
 
-			public void Push(params ListedItem[] items)
+			public void Push(IReadOnlyList<ListedItem> items)
 			{
 				Items = items;
 				ItemsChanged?.Invoke(this, EventArgs.Empty);

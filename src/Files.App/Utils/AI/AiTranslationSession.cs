@@ -24,7 +24,9 @@ namespace Files.App.Utils.AI
 		private readonly IAiTranslationCache _cache;
 		private readonly string _language;
 		private readonly Func<bool> _isCurrent;
-		private readonly IAiItemSource? _source;
+
+		// Dropped once the run ended, so that the session does not keep the page it followed alive.
+		private IAiItemSource? _source;
 
 		// Both chains take in the items the source drew since the last round, so they meet here.
 		private readonly object _drawnLock = new();
@@ -132,7 +134,11 @@ namespace Files.App.Utils.AI
 
 				// A call that waits in the queue of a session that ended has nobody left to answer it.
 				if (_source is not null)
+				{
 					CompleteQueuedFiles();
+
+					_source = null;
+				}
 			}
 		}
 
@@ -274,6 +280,9 @@ namespace Files.App.Utils.AI
 		{
 			var progress = new ProgressThrottle(ProgressInterval, RaiseProgress);
 
+			// The count of the last round of this chain, because the summary chain may take in a new count first; -1 makes the first round report.
+			int lastCount = -1;
+
 			try
 			{
 				while (!cancellationToken.IsCancellationRequested)
@@ -282,8 +291,15 @@ namespace Files.App.Utils.AI
 					var items = _source!.GetItems();
 
 					bool isNew = ObserveItems(items);
-					CountDone(items);
+					bool isDoneChanged = CountDone(items);
 					bool requested = false;
+
+					// An item the cache filled has no request to report it, so the round reports once it counted.
+					if (Total != lastCount || isDoneChanged)
+					{
+						lastCount = Total;
+						RaiseProgress();
+					}
 
 					foreach (var batch in items.Where(NeedsTranslation).Chunk(GetBatchSize(_translationClient)))
 					{
@@ -371,7 +387,6 @@ namespace Files.App.Utils.AI
 		private bool ObserveItems(IReadOnlyList<ListedItem> items)
 		{
 			bool isNew;
-			bool isCountChanged;
 
 			lock (_drawnLock)
 			{
@@ -384,19 +399,23 @@ namespace Files.App.Utils.AI
 						isNew = true;
 					}
 
-				isCountChanged = items.Count != Total;
 				Total = items.Count;
 			}
-
-			if (isCountChanged)
-				RaiseProgress();
 
 			return isNew;
 		}
 
 		// Only the translation chain counts, because it is the one that counts as it writes.
-		private void CountDone(IReadOnlyList<ListedItem> items)
-			=> Done = items.Count(item => !string.IsNullOrEmpty(item.TranslatedName));
+		private bool CountDone(IReadOnlyList<ListedItem> items)
+		{
+			int done = items.Count(item => !string.IsNullOrEmpty(item.TranslatedName));
+
+			bool isChanged = done != Done;
+
+			Done = done;
+
+			return isChanged;
+		}
 
 		// Returns false when the session was stopped while the chain waited for the source.
 		private static async Task<bool> WaitForSourceAsync(Task wake, CancellationToken cancellationToken)
