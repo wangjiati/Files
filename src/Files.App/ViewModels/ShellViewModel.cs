@@ -223,8 +223,8 @@ namespace Files.App.ViewModels
 		// Per-folder enumeration budget; a larger folder is skipped instead of stalling the projection.
 		private static readonly TimeSpan RecursiveFolderEnumerationTimeout = TimeSpan.FromSeconds(30);
 
-		// Every storage-folder enumeration is a chain of device round trips on MTP, so a small gate keeps a
-		// burst of parallel requests from stalling the device; a conservative default, tunable on review.
+		// Every storage-folder enumeration is a chain of device round trips on MTP, so the gate stays at three:
+		// eight concurrent enumerations could slow the device down.
 		private const int MaxStorageFolderEnumerationsAtOnce = 3;
 		private static readonly SemaphoreSlim storageFolderEnumerationGate = new(MaxStorageFolderEnumerationsAtOnce, MaxStorageFolderEnumerationsAtOnce);
 
@@ -1704,6 +1704,10 @@ namespace Files.App.ViewModels
 		internal async Task<List<ListedItem>> ListFolderItemsAsync(string path, CancellationToken token)
 			=> await ListFolderItemsFromWin32Async(path, token) ?? [];
 
+		/// <summary>
+		/// Lists a folder through the Win32 enumerator, falling back to a storage folder only when Win32
+		/// cannot open the path at all; a timed-out open or enumeration returns an empty list instead.
+		/// </summary>
 		internal async Task<List<ListedItem>> ListFolderItemsWithStorageFallbackAsync(string path, CancellationToken token)
 		{
 			var items = await ListFolderItemsFromWin32Async(path, token);
@@ -1719,13 +1723,26 @@ namespace Files.App.ViewModels
 
 				try
 				{
-					// Chained resolution like navigation uses; resolving an MTP path directly fails.
-					var folder = await StorageFileExtensions.DangerousGetFolderWithPathFromPathAsync(path, workingRoot, currentStorageFolder);
+					// Same off-UI-thread shape as the main list: every entry costs a device round trip on MTP.
+					return await Task.Run<List<ListedItem>>(async () =>
+					{
+						// Chained resolution like navigation uses; resolving an MTP path directly fails.
+						var folder = await StorageFileExtensions.DangerousGetFolderWithPathFromPathAsync(path, workingRoot, currentStorageFolder);
 
-					if (folder.Item is null)
-						return [];
+						if (folder.Item is null)
+						{
+							App.Logger.LogWarning("Could not resolve a storage folder for: {Path}", LogPathHelper.RedactPath(path));
 
-					return await UniversalStorageEnumerator.ListEntries(folder.Item, folder, token, -1, GetPreloadIconSize(), intermediateAction: null!);
+							return [];
+						}
+
+						var items = await UniversalStorageEnumerator.ListEntries(folder.Item, folder, token, -1, GetPreloadIconSize(), intermediateAction: null!);
+
+						// ListEntries stops on cancellation and returns what it collected; turn that into a throw.
+						token.ThrowIfCancellationRequested();
+
+						return items;
+					}, token);
 				}
 				finally
 				{
