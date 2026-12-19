@@ -21,7 +21,8 @@ namespace Files.App.Views.Layouts
 		string Font,
 		MindMapPalette Theme,
 		MapNode[] Nodes,
-		MapEdge[] Edges);
+		MapEdge[] Edges,
+		string TranslationFont = "");
 
 	/// <summary>
 	/// The sizes of the zoom step the map is drawn at.
@@ -74,7 +75,13 @@ namespace Files.App.Views.Layouts
 		double NameW,
 		double NameH,
 		double HandleX,
-		double HandleY);
+		double HandleY,
+		string? Translation = null,
+		string? Summary = null,
+		string? TranslationError = null,
+		string? SummaryError = null,
+		double TranslationY = 0,
+		double SummaryY = 0);
 
 	/// <summary>
 	/// The items that are selected, by the numbers of the map they were sent with.

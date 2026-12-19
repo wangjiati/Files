@@ -68,8 +68,8 @@ namespace Files.App.Views.Layouts
 		// The sizes the map is laid out at: the zoom scales what the page draws, not the layout
 		private static readonly MindMapZoomMetrics zoomMetrics = MindMapZoomMetrics.Natural;
 
-		// The width of a name at a size, which every layout asks for again
-		private readonly Dictionary<(string Text, int Weight, double Size), double> nameWidths = [];
+		// The width of a line at a size and in a font, which every layout asks for again
+		private readonly Dictionary<(string Text, int Weight, double Size, string Family), double> nameWidths = [];
 
 		// The icons the page has: what was asked for, and the address the page draws it from
 		private readonly HashSet<string> requestedIcons = [];
@@ -120,6 +120,8 @@ namespace Files.App.Views.Layouts
 		/// The text the map is searched for, or an empty string while it is not.
 		/// </summary>
 		internal string SearchQuery => searchQuery;
+
+		internal bool ShowsAiLines => LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap or MindMapStructure.Tree or MindMapStructure.Bracket;
 
 		// Overridden members of the base class
 
@@ -1586,7 +1588,12 @@ namespace Files.App.Views.Layouts
 
 			// The organization chart writes its names upright, which gives its cards a size of their own
 			var upright = structure is MindMapStructure.OrgChart;
-			var layout = MindMapLayout.Arrange(tree, NaturalWidth, metrics, structure, rootAtTop: true, upright ? UprightCardSize : null);
+			var layout = MindMapLayout.Arrange(
+				tree, NaturalWidth, metrics, structure, rootAtTop: true, upright ? UprightCardSize : null,
+				nodeHeight: ShowsAiLines ? NodeHeightOf : null);
+
+			double NodeHeightOf(MindMapNode node)
+				=> MindMapAiLines.NodeHeight(metrics, MindMapAiLines.LineCount(node.Item, node.IsMore));
 			sentNodes = tree.Visible;
 			sentLayout = layout;
 
@@ -1626,7 +1633,8 @@ namespace Files.App.Views.Layouts
 				FontFamily,
 				palette,
 				nodes,
-				edges);
+				edges,
+				TranslationFont: $"{MindMapStyle.TranslationFontFamily}, {FontFamily}");
 
 			sentMessage = message;
 			Send(message, WebViewMessageContext.Default.MapMessage);
@@ -1643,6 +1651,18 @@ namespace Files.App.Views.Layouts
 		private double NaturalWidth(MindMapNode node)
 		{
 			var name = NameWidth(node);
+
+			if (ShowsAiLines)
+			{
+				var item = node.Item;
+
+				if (MindMapAiLines.ShowsTranslation(item, node.IsMore))
+					name = Math.Max(name, MeasureName(item.TranslatedName!, FontWeights.Normal, zoomMetrics.FontSize, MindMapStyle.TranslationFontFamily));
+
+				if (MindMapAiLines.ShowsSummary(item, node.IsMore))
+					name = Math.Max(name, MeasureName(item.AiSummary!, FontWeights.Normal, zoomMetrics.FontSize - 2));
+			}
+
 			var handle = node.IsExpandable ? 22 : 0;
 
 			return 20 + 21 + zoomMetrics.IconSize + name + handle + 2;
@@ -1661,13 +1681,15 @@ namespace Files.App.Views.Layouts
 		private static Windows.UI.Text.FontWeight FontWeightOf(int level, bool isFolder)
 			=> level == 1 ? FontWeights.Bold : isFolder ? FontWeights.SemiBold : FontWeights.Normal;
 
-		private double MeasureName(string text, Windows.UI.Text.FontWeight weight, double size)
+		private double MeasureName(string text, Windows.UI.Text.FontWeight weight, double size, string? family = null)
 		{
-			var key = (text, weight.Weight, size);
+			var key = (text, weight.Weight, size, family ?? string.Empty);
 
 			if (!nameWidths.TryGetValue(key, out var width))
 			{
-				width = UIHelpers.MeasureTextWidth(text, weight, size);
+				width = family is null
+					? UIHelpers.MeasureTextWidth(text, weight, size)
+					: UIHelpers.MeasureTextWidth(text, weight, size, new FontFamily($"{family}, {FontFamily}"));
 				nameWidths[key] = width;
 			}
 
@@ -1726,7 +1748,7 @@ namespace Files.App.Views.Layouts
 			else
 			{
 				iconX = place.X + 10;
-				iconY = place.Y + place.Height / 2 - zoomMetrics.IconSize / 2;
+				iconY = place.Y + zoomMetrics.NodeHeight / 2 - zoomMetrics.IconSize / 2;
 				nameX = place.X + 10 + zoomMetrics.IconSize + 7;
 				nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - handleWidth);
 				nameY = place.Y;
@@ -1735,7 +1757,7 @@ namespace Files.App.Views.Layouts
 				handleY = place.Y + place.Height / 2 - 11;
 			}
 
-			return new MapNode(
+			var mapNode = new MapNode(
 				node.Index,
 				node.Parent is { Index: >= 0 } parent ? parent.Index : -1,
 				place.X,
@@ -1770,6 +1792,22 @@ namespace Files.App.Views.Layouts
 				nameH,
 				handleX,
 				handleY);
+
+			if (!ShowsAiLines || node.IsMore)
+				return mapNode;
+
+			var item = node.Item;
+			var firstLineCenter = place.Y + zoomMetrics.NodeHeight / 2;
+
+			return mapNode with
+			{
+				Translation = MindMapAiLines.ShowsTranslation(item, node.IsMore) ? item.TranslatedName : null,
+				Summary = MindMapAiLines.ShowsSummary(item, node.IsMore) ? item.AiSummary : null,
+				TranslationError = string.IsNullOrEmpty(item.TranslatedNameError) ? null : item.TranslatedNameError,
+				SummaryError = string.IsNullOrEmpty(item.AiSummaryError) ? null : item.AiSummaryError,
+				TranslationY = firstLineCenter + zoomMetrics.FontSize + 4,
+				SummaryY = firstLineCenter + 2 * (zoomMetrics.FontSize + 4),
+			};
 		}
 
 		// The color of the lines that belong to a node
@@ -1909,17 +1947,21 @@ namespace Files.App.Views.Layouts
 			pendingExports.Clear();
 		}
 
-		// The name of a node as it is drawn: the whole name when it fits the room it has, cut off otherwise
+		// A line of text as it is drawn: the whole text when it fits the room it has, cut off otherwise
 		private string FitName(MapNode node)
 		{
 			var weight = FontWeightOf(node.Level, node.Folder);
 			var size = zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0);
 
-			if (MeasureName(node.Name, weight, size) <= node.NameW)
-				return node.Name;
+			return FitText(node.Name, weight, size, null, node.NameW);
+		}
 
-			var text = node.Name;
-			while (text.Length > 1 && MeasureName(text + "…", weight, size) > node.NameW)
+		private string FitText(string text, Windows.UI.Text.FontWeight weight, double size, string? family, double room)
+		{
+			if (MeasureName(text, weight, size, family) <= room)
+				return text;
+
+			while (text.Length > 1 && MeasureName(text + "…", weight, size, family) > room)
 				text = text[..^1];
 
 			return text + "…";
