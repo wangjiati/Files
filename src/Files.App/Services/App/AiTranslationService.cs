@@ -39,6 +39,10 @@ namespace Files.App.Services
 			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.IsRunning;
 
 		/// <inheritdoc/>
+		public bool QueuesSummaries(IShellPage page)
+			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.QueuesSummaries;
+
+		/// <inheritdoc/>
 		public (int Done, int Total) GetProgress(IShellPage page)
 			=> _sessions.TryGetValue(page, out var pageSession) ? (pageSession.Session.Done, pageSession.Session.Total) : (0, 0);
 

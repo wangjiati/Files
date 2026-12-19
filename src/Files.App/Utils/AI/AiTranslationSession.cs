@@ -71,6 +71,13 @@ namespace Files.App.Utils.AI
 		public bool CanSummarize => _summaryClient is not null;
 
 		/// <summary>
+		/// Gets a value that indicates whether the session takes a summary of files into its queue,
+		/// which it does while the translation chain of a session that follows a source runs.
+		/// </summary>
+		public bool QueuesSummaries
+			=> _source is not null && Volatile.Read(ref _translationCts) is not null;
+
+		/// <summary>
 		/// Gets the number of items that have a translated name.
 		/// </summary>
 		public int Done { get; private set; }
