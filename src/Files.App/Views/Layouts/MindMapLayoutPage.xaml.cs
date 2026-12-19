@@ -249,12 +249,23 @@ namespace Files.App.Views.Layouts
 		// of a page that changes its folder or refreshes is ended by the service.
 		private void StopTranslation()
 		{
-			if (ParentShellPageInstance is { } shellPage)
+			if (ParentShellPageInstance is not { } shellPage)
+				return;
+
+			// A failure here must not keep the page from the rest of its cleanup
+			try
+			{
 				Ioc.Default.GetRequiredService<IAiTranslationService>().Stop(shellPage);
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not stop its translation.", ex);
+			}
 		}
 
 		// The shell page names this layout as its content once navigation yields. A translation that ran in
 		// the layout that was left goes on with the nodes the map draws; what it got already is in the cache.
+		// A session that only summarizes goes on by itself: nobody asked for a translation here.
 		private void ShellPage_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
 			if (!takesOverTranslation
@@ -269,7 +280,7 @@ namespace Files.App.Views.Layouts
 			{
 				var service = Ioc.Default.GetRequiredService<IAiTranslationService>();
 
-				if (service.IsRunning(shellPage))
+				if (service.IsTranslating(shellPage))
 					_ = LogFailureAsync(service.StartAsync(shellPage));
 			}
 			catch (Exception ex)
@@ -1285,11 +1296,7 @@ namespace Files.App.Views.Layouts
 
 		// Whether one of the AI lines drawn below a node's name holds the query
 		private bool MatchesAiText(MindMapNode node)
-			=> !node.IsMore
-				&& ((MindMapAiLines.ShowsTranslation(node.Item, node.IsMore)
-						&& (node.Item.TranslatedName?.Contains(searchQuery.Trim(), StringComparison.OrdinalIgnoreCase) ?? false))
-					|| (MindMapAiLines.ShowsSummary(node.Item, node.IsMore)
-						&& (node.Item.AiSummary?.Contains(searchQuery.Trim(), StringComparison.OrdinalIgnoreCase) ?? false)));
+			=> MindMapAiLines.MatchesQuery(node.Item, node.IsMore, searchQuery);
 
 		// Selects the hit after or before the selected one, going round at the ends, and scrolls it
 		// into view. The focus stays where it is, so the search box keeps receiving the keys.
@@ -1699,14 +1706,16 @@ namespace Files.App.Views.Layouts
 				? tree.Visible.Where(node => !node.IsMore).Select(node => node.Item).Distinct<ListedItem>(ReferenceEqualityComparer.Instance).ToArray()
 				: Array.Empty<ListedItem>();
 
-			// A session reads the list on its own thread, so it is told only after the list was replaced. The
-			// session fills what the cache holds as soon as it hears of the list, so the new items are watched first.
+			// The watches follow the drawn items on every drawing, so that a page shown again watches its items
+			// although they did not change. They are lined up before the session hears of a new list, because
+			// the session fills what the cache holds as soon as it does.
+			if (isNavigatedTo)
+				WatchAiLines(items);
+
+			// A session reads the list on its own thread, so it is told only after the list was replaced.
 			if (!drawnItems.SequenceEqual<ListedItem>(items, ReferenceEqualityComparer.Instance))
 			{
 				drawnItems = items;
-
-				if (isNavigatedTo)
-					WatchAiLines(items);
 
 				ItemsChanged?.Invoke(this, EventArgs.Empty);
 			}
@@ -1992,6 +2001,7 @@ namespace Files.App.Views.Layouts
 
 			var item = node.Item;
 			var firstLineCenter = place.Y + zoomMetrics.NodeHeight / 2;
+			var (translationOffset, summaryOffset) = MindMapAiLines.LineOffsets(zoomMetrics, item, node.IsMore);
 
 			return mapNode with
 			{
@@ -1999,8 +2009,8 @@ namespace Files.App.Views.Layouts
 				Summary = MindMapAiLines.ShowsSummary(item, node.IsMore) ? item.AiSummary : null,
 				TranslationError = string.IsNullOrEmpty(item.TranslatedNameError) ? null : item.TranslatedNameError,
 				SummaryError = string.IsNullOrEmpty(item.AiSummaryError) ? null : item.AiSummaryError,
-				TranslationY = firstLineCenter + zoomMetrics.FontSize + 4,
-				SummaryY = firstLineCenter + 2 * (zoomMetrics.FontSize + 4),
+				TranslationY = firstLineCenter + translationOffset,
+				SummaryY = firstLineCenter + summaryOffset,
 			};
 		}
 
