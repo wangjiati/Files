@@ -57,6 +57,10 @@ namespace Files.App.Views.Layouts
 		// The side of every branch of the root of a map that grows both ways, which a branch keeps until the root holds other children
 		private readonly MindMapBranchSides branchSides = new();
 
+		// The side of every child the root shows while the map grows both ways, true for the left, which
+		// every drawing sets before it lays the tree out; null when the map grows one way
+		private IReadOnlyList<bool>? leftBranches;
+
 		// The items of the nodes that are drawn, which a translation session follows. The session reads the
 		// list on its own thread, so it is replaced as a whole and never changed in place.
 		private IReadOnlyList<ListedItem> drawnItems = [];
@@ -1713,7 +1717,7 @@ namespace Files.App.Views.Layouts
 			var upright = structure is MindMapStructure.OrgChart;
 
 			// A map that grows both ways splits the branches of the root between its two sides, which the layout and the handles go by
-			var leftBranches = growth is MindMapGrowthDirection.Both ? branchSides.Of(tree) : null;
+			leftBranches = growth is MindMapGrowthDirection.Both ? branchSides.Of(tree) : null;
 
 			var layout = MindMapLayout.Arrange(
 				tree, node => NaturalWidth(node, growth), metrics, structure, rootAtTop: true, upright ? UprightCardSize : null,
@@ -1873,9 +1877,10 @@ namespace Files.App.Views.Layouts
 			RenderMap();
 		}
 
-		// The width of a row: the card padding, three column gaps, the icon, the name and the
-		// handle, and two pixels so that a name that just fits is not trimmed by rounding. A handle at
-		// the left edge of the card takes the room of a handle and a gap more
+		// The width of a row: the card padding, three column gaps, the icon, the name and the handle,
+		// and two pixels so that a name that just fits is not trimmed by rounding. A handle at the left
+		// edge of the card takes the room of a handle and a gap more, and a card without one at the
+		// right edge does without its room.
 		private double NaturalWidth(MindMapNode node, MindMapGrowthDirection growth)
 		{
 			var name = NameWidth(node);
@@ -1891,20 +1896,33 @@ namespace Files.App.Views.Layouts
 					name = Math.Max(name, MeasureName(item.AiSummary!, FontWeights.Normal, zoomMetrics.FontSize - 2));
 			}
 
-			var handle = node.IsExpandable ? 22 : 0;
+			var handle = HasRightHandle(node, growth) ? 22 : 0;
 			var leftHandle = HasLeftHandle(node, growth) ? 22 + 14 : 0;
 
 			return 20 + 21 + zoomMetrics.IconSize + name + handle + leftHandle + 2;
 		}
 
 		// Whether the node has a handle at the left edge of its card, where the children of a mind map
-		// that grows to the left lie, and those of a branch on the left of one that grows both ways;
-		// the root of the latter has a handle on each edge
+		// that grows to the left lie, and those of a branch on the left of one that grows both ways.
+		// The root of the latter has a handle on each edge, but only while a branch of it is on the left.
 		private bool HasLeftHandle(MindMapNode node, MindMapGrowthDirection growth)
-			=> LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap
-				&& node.IsExpandable
-				&& (growth is MindMapGrowthDirection.Left
-					|| growth is MindMapGrowthDirection.Both && (node == Tree?.Root || branchSides.IsLeft(node)));
+		{
+			if (LayoutSettingsService.MindMapStructure is not MindMapStructure.MindMap || !node.IsExpandable)
+				return false;
+
+			if (growth is MindMapGrowthDirection.Left)
+				return true;
+
+			// With no branch on the left of the root the map grows to the right, and so do its handles
+			return growth is MindMapGrowthDirection.Both
+				&& leftBranches is { } sides && sides.Any(left => left)
+				&& (node == Tree?.Root || branchSides.IsLeft(node));
+		}
+
+		// Whether the node has a handle at the right edge of its card, on the side of its children unless
+		// they are on the left; the root of a map that grows both ways has a handle on each edge
+		private bool HasRightHandle(MindMapNode node, MindMapGrowthDirection growth)
+			=> node.IsExpandable && (!HasLeftHandle(node, growth) || (node == Tree?.Root && growth is MindMapGrowthDirection.Both));
 
 		private double NameWidth(MindMapNode node)
 			=> MeasureName(DisplayName(node), FontWeightOf(node.Level, node.IsFolder), zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0));
@@ -1965,9 +1983,7 @@ namespace Files.App.Views.Layouts
 			var tree = Tree!;
 			var isRoot = node == tree.Root;
 			var hasLeftHandle = HasLeftHandle(node, growth);
-
-			// A handle lies on the side the children of the node grow to; the root of a map that grows both ways has one on each edge
-			var hasHandle = node.IsExpandable && (!hasLeftHandle || (isRoot && growth is MindMapGrowthDirection.Both));
+			var hasHandle = HasRightHandle(node, growth);
 			var handleWidth = hasHandle ? 22 : 0;
 			var leftHandleWidth = hasLeftHandle ? 22 + 14 : 0;
 			var branchColors = LayoutSettingsService.MindMapBranchColors;

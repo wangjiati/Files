@@ -708,10 +708,13 @@
       editor.style.width = Math.max(120, node.w * scale) + 'px';
       editor.style.height = Math.max(22, node.nameH * scale) + 'px';
     } else {
-      // The box takes the room of the name, which is the first line of the card
+      // The box takes the room of the name, which is the first line of the card: it starts 8 before the
+      // name and ends 5 past the right edge of the card, behind the gap and the padding of the card and
+      // the handle of the right edge when the card has one
+      const afterName = 14 + 10 + (node.handle ? 22 : 0) + 5;
       editor.style.left = ((node.nameX - state.view.x) * scale - 8) + 'px';
       editor.style.top = ((node.y - state.view.y) * scale) + 'px';
-      editor.style.width = Math.max(120, (node.w - 20) * scale) + 'px';
+      editor.style.width = Math.max(120, (node.nameW + 8 + afterName) * scale) + 'px';
       editor.style.height = Math.max(22, state.metrics.nodeHeight * scale) + 'px';
     }
 
