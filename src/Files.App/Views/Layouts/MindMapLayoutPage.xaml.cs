@@ -1034,6 +1034,12 @@ namespace Files.App.Views.Layouts
 				if (Selection.FirstOrDefault() is { } first)
 					ScrollItemIntoView(first);
 			}
+			else if (propertyName == nameof(ILayoutSettingsService.MindMapDirection))
+			{
+				// The root moves to another corner of the map, so the view follows it
+				RenderMap();
+				LocateRoot();
+			}
 			else if (propertyName is nameof(ILayoutSettingsService.MindMapBranchColors)
 				or nameof(ILayoutSettingsService.MindMapStructure)
 				or nameof(ILayoutSettingsService.MindMapThemePreset)

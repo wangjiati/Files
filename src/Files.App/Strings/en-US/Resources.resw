@@ -6113,6 +6113,18 @@
   <data name="MindMapStructureBracket" xml:space="preserve">
     <value>Bracket</value>
   </data>
+  <data name="MindMapDirection" xml:space="preserve">
+    <value>Direction</value>
+  </data>
+  <data name="MindMapDirectionRight" xml:space="preserve">
+    <value>Right</value>
+  </data>
+  <data name="MindMapDirectionLeft" xml:space="preserve">
+    <value>Left</value>
+  </data>
+  <data name="MindMapDirectionBoth" xml:space="preserve">
+    <value>Both sides</value>
+  </data>
   <data name="MindMapTheme" xml:space="preserve">
     <value>Theme</value>
   </data>

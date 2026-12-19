@@ -808,8 +808,8 @@ namespace Files.App.UserControls
 				box.Text = query;
 		}
 
-		// The structure and the theme of the mind map. The items carry the name of the value they set,
-		// and the menu that opens shows the value the settings hold.
+		// The structure, the direction and the theme of the mind map. The items carry the name of the value
+		// they set, and the menu that opens shows the value the settings hold.
 		private void MindMapStructureMenu_Opening(object sender, object e)
 			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapStructure.ToString());
 
@@ -820,6 +820,15 @@ namespace Files.App.UserControls
 		{
 			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapStructure>(tag, out var structure))
 				UserSettingsService.LayoutSettingsService.MindMapStructure = structure;
+		}
+
+		private void MindMapDirectionMenu_Opening(object sender, object e)
+			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapDirection.ToString());
+
+		private void MindMapDirectionItem_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapGrowthDirection>(tag, out var direction))
+				UserSettingsService.LayoutSettingsService.MindMapDirection = direction;
 		}
 
 		private void MindMapThemeItem_Click(object sender, RoutedEventArgs e)

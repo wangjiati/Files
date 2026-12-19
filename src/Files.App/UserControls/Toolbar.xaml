@@ -207,6 +207,37 @@
 					</AppBarButton.Flyout>
 				</AppBarButton>
 				<AppBarButton
+					x:Name="MindMapDirectionButton"
+					Width="Auto"
+					MinWidth="46"
+					AutomationProperties.Name="{helpers:ResourceString Name=MindMapDirection}"
+					IsEnabled="{x:Bind ViewModel.IsMindMapDirectionEnabled, Mode=OneWay}"
+					Label="{helpers:ResourceString Name=MindMapDirection}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapDirection}">
+					<FontIcon FontSize="16" Glyph="&#xE8AB;" />
+					<AppBarButton.Flyout>
+						<MenuFlyout Opening="MindMapDirectionMenu_Opening" Placement="Bottom">
+							<RadioMenuFlyoutItem
+								Click="MindMapDirectionItem_Click"
+								GroupName="MindMapDirection"
+								Tag="Right"
+								Text="{helpers:ResourceString Name=MindMapDirectionRight}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapDirectionItem_Click"
+								GroupName="MindMapDirection"
+								Tag="Left"
+								Text="{helpers:ResourceString Name=MindMapDirectionLeft}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapDirectionItem_Click"
+								GroupName="MindMapDirection"
+								Tag="Both"
+								Text="{helpers:ResourceString Name=MindMapDirectionBoth}" />
+						</MenuFlyout>
+					</AppBarButton.Flyout>
+				</AppBarButton>
+				<AppBarButton
 					x:Name="MindMapThemeButton"
 					Width="Auto"
 					MinWidth="46"
