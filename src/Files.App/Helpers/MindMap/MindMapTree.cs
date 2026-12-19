@@ -386,6 +386,16 @@ namespace Files.App.Helpers
 		}
 
 		/// <summary>
+		/// The first subfolder or file that the show-more row of <paramref name="folder"/> withholds:
+		/// the one after <see cref="FolderCap"/> or <see cref="FileCap"/> in the order of the
+		/// folder's children. Null when the folder holds no such child.
+		/// </summary>
+		public MindMapNode? FirstNewlyShownChild(MindMapNode folder, bool folders)
+			=> folder.Children is { } children
+				? children.Where(node => node.IsFolder == folders).ElementAtOrDefault(folders ? FolderCap : FileCap)
+				: null;
+
+		/// <summary>
 		/// Collapses every folder below the root and returns every folder to its file and folder caps.
 		/// Loaded folders stay loaded.
 		/// </summary>

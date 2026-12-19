@@ -929,6 +929,16 @@
           buildMirror(true);
         }
         break;
+      case 'focus':
+        {
+          // The node the keyboard is on, which is never one of the selected. A show-more row takes
+          // the focus this way; an id below zero leaves it nowhere.
+          const id = message.id;
+          for (const node of state.nodes) node.focused = node.id === id;
+          draw();
+          buildMirror(true);
+        }
+        break;
       case 'icons':
         applyIcons(message.items);
         break;

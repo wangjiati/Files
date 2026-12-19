@@ -226,6 +226,42 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
+		public void FirstNewlyShownChild_IsTheOneAfterTheCap()
+		{
+			// Nine folders and two files, interleaved
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			var items = new List<ListedItem>();
+			for (var i = 1; i <= 9; i++)
+			{
+				items.Add(Folder($@"C:\Root\D{i}"));
+				if (i <= 2)
+					items.Add(File($@"C:\Root\f{i}.txt"));
+			}
+			tree.SetChildren(tree.Root, items);
+
+			// The ninth folder is the first one the show-more row of the root withholds
+			var ninth = tree.FirstNewlyShownChild(tree.Root, folders: true);
+			Assert.AreEqual("D9", ninth?.Name);
+			Assert.IsFalse(ninth!.IsVisible);
+
+			tree.ShowAllFolders(tree.Root);
+			Assert.IsTrue(ninth.IsVisible);
+
+			// Two files never reach past the cap of eight: no row withholds one, and none is the first withheld
+			Assert.IsNull(tree.FirstNewlyShownChild(tree.Root, folders: false));
+
+			// A smaller cap counts the files alone, in the order of the folder's children
+			var small = new MindMapTree(Folder(@"C:\Root"), fileCap: 2);
+			small.SetChildren(small.Root, new[] { Folder(@"C:\Root\A"), File(@"C:\Root\b"), Folder(@"C:\Root\C"), File(@"C:\Root\d"), File(@"C:\Root\e") });
+			Assert.AreEqual("e", small.FirstNewlyShownChild(small.Root, folders: false)?.Name);
+			Assert.IsNull(small.FirstNewlyShownChild(small.Root, folders: true));
+
+			// A folder that is not loaded holds no children to count
+			var fresh = new MindMapTree(Folder(@"C:\Root"));
+			Assert.IsNull(fresh.FirstNewlyShownChild(fresh.Root, folders: true));
+		}
+
+		[TestMethod]
 		public void NodesAtLevelSixteen_NeverExpand()
 		{
 			var tree = new MindMapTree(Folder(@"C:\L1"));

@@ -61,6 +61,10 @@ namespace Files.App.Views.Layouts
 		// every drawing sets before it lays the tree out; null when the map grows one way
 		private IReadOnlyList<bool>? leftBranches;
 
+		// The show-more row the direction keys stopped on last. It has the focus of the keyboard but never
+		// the selection, and it loses the focus when the selection changes or it is not drawn any more
+		private MindMapNode? focusedMore;
+
 		// The items of the nodes that are drawn, which a translation session follows. The session reads the
 		// list on its own thread, so it is replaced as a whole and never changed in place.
 		private IReadOnlyList<ListedItem> drawnItems = [];
@@ -314,10 +318,12 @@ namespace Files.App.Views.Layouts
 			LayoutSettingsService.PropertyChanged -= LayoutSettingsService_PropertyChanged;
 			ActualThemeChanged -= Page_ActualThemeChanged;
 
-			// What the page held while it was shown is let go: the translation it was to take over, and
-			// the items it watched for the lines a session writes, with the timer that drew them together
+			// What the page held while it was shown is let go: the translation it was to take over, the
+			// items it watched for the lines a session writes, with the timer that drew them together, and
+			// the show-more row the keyboard was on
 			takesOverTranslation = false;
 			isNavigatedTo = false;
+			focusedMore = null;
 
 			aiRedrawTimer?.Stop();
 			aiDirty = false;
@@ -419,6 +425,13 @@ namespace Files.App.Views.Layouts
 			// The root stands for the folder that is open, so commands must never get hold of it
 			if (Tree?.Root.Item is { } root && Selection.Contains(root))
 				RemoveFromSelection(root);
+
+			// The keyboard follows the selection: a show-more row it was on loses the focus
+			if (focusedMore is not null)
+			{
+				focusedMore = null;
+				Send(new FocusMessage("focus", -1), WebViewMessageContext.Default.FocusMessage);
+			}
 		}
 
 		// The messages of the page
@@ -648,6 +661,24 @@ namespace Files.App.Views.Layouts
 			RenderMap();
 		}
 
+		// Shows what a show-more row withholds from the keyboard, as a click on it does, and puts the
+		// keyboard on the first item the row withheld, which a click does not do
+		private void ShowMoreFromKeyboard(MindMapNode node)
+		{
+			if (Tree is not { } tree || node.Parent is not { } folder)
+				return;
+
+			var first = tree.FirstNewlyShownChild(folder, node.IsMoreFolders);
+
+			ShowMore(node);
+
+			// The row is gone with what it withheld: the keyboard goes on from the first item it withheld
+			focusedMore = null;
+
+			if (first is not null)
+				ItemManipulationModel.SetSelectedItem(first.Item);
+		}
+
 		private void OnZoom(JsonElement message)
 		{
 			var delta = message.TryGetProperty("delta", out var element) ? element.GetInt32() : 0;
@@ -778,52 +809,72 @@ namespace Files.App.Views.Layouts
 			_ => null,
 		};
 
-		// Whether a direction key does something in the map. With a selected node it always does, if only
-		// to keep the selection at the top; without one it needs a node other than the root.
+		// Whether a direction key does something in the map. With the keyboard on a node it always does,
+		// if only to keep the selection at the top; without one it needs a node other than the root.
 		private bool IsMapDirectionKey(MindMapDirection direction)
-			=> Tree is { } tree && (GetSelectedNode(tree) is not null || GetUnselectedTarget(tree, direction) is not null);
+			=> Tree is { } tree && (GetKeyboardNode(tree) is not null || GetUnselectedTarget(tree, direction) is not null);
 
 		// The node of the selected item, or null while nothing is selected
 		private MindMapNode? GetSelectedNode(MindMapTree tree)
 			=> SelectedItem is { } selected ? tree.Find(selected) : null;
 
-		// Where a key lands while nothing is selected: the first or the last node, the root left out
+		// The node the keyboard is on: the show-more row that took its focus while the map still draws
+		// it, or else the node of the selected item
+		private MindMapNode? GetKeyboardNode(MindMapTree tree)
+			=> focusedMore is { IsVisible: true } ? focusedMore : GetSelectedNode(tree);
+
+		// Where a key lands while the keyboard is on no node: the first or the last node, the root left
+		// out. A show-more row is a node the keys can land on.
 		private static MindMapNode? GetUnselectedTarget(MindMapTree tree, MindMapDirection direction)
 			=> direction switch
 			{
-				MindMapDirection.End => tree.Visible.LastOrDefault(node => node != tree.Root && !node.IsMore),
-				MindMapDirection.Up or MindMapDirection.Down or MindMapDirection.Home => tree.Visible.FirstOrDefault(node => node != tree.Root && !node.IsMore),
+				MindMapDirection.End => tree.Visible.LastOrDefault(node => node != tree.Root),
+				MindMapDirection.Up or MindMapDirection.Down or MindMapDirection.Home => tree.Visible.FirstOrDefault(node => node != tree.Root),
 				_ => null,
 			};
 
-		// Moves the selection the way the direction key says. The root is never selected: Up and Left keep
-		// the selection when they reach it, and Home goes to the first node instead.
+		// Moves the selection or the focus of the keyboard the way the direction key says, the way the map
+		// grows. The root is never selected: the keys that reach it keep what is selected where it is, and
+		// Home goes to the first node instead.
 		private async Task NavigateAsync(MindMapDirection direction)
 		{
 			if (Tree is not { } tree)
 				return;
 
-			var current = GetSelectedNode(tree);
+			// Only the mind map grows another way than to the right
+			var growth = LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap
+				? LayoutSettingsService.MindMapDirection
+				: MindMapGrowthDirection.Right;
 
+			// The sides of the branches as the map was drawn last; a map that grows one way has none
+			var sides = growth is MindMapGrowthDirection.Both ? leftBranches ?? branchSides.Of(tree) : null;
+			var current = GetKeyboardNode(tree);
+
+			// With the keyboard on no node, the key goes to the first or the last node
 			if (current is null)
 			{
-				var target = GetUnselectedTarget(tree, direction);
+				if (GetUnselectedTarget(tree, direction) is { } target)
+					MoveKeyboardTo(target, direction);
 
-				if (target is null)
-					return;
-
-				ItemManipulationModel.SetSelectedItem(target.Item);
-				ItemManipulationModel.FocusSelectedItems();
 				return;
 			}
 
-			var next = MindMapNavigation.Move(tree, current, direction);
+			var next = MindMapNavigation.Move(tree, current, direction, growth, sides);
 
 			if (next is null)
 			{
-				// A null result on Right or Left asks to expand or to collapse the node in place
-				if (direction == MindMapDirection.Right && !current.IsExpanded && current.IsFolder)
+				// Left and Right lead nowhere when they ask to expand or to collapse the node in place
+				var enters = MindMapNavigation.GoesIntoBranch(tree, current, direction, growth, sides);
+				var wayBack = (direction is MindMapDirection.Left or MindMapDirection.Right) && !enters;
+
+				if (enters && current == focusedMore)
 				{
+					// The key points into the show-more row: it shows what it withheld
+					ShowMoreFromKeyboard(current);
+				}
+				else if (enters && !current.IsExpanded && current.IsFolder)
+				{
+					// The key points into a folder that is folded: it expands in place
 					var session = generation;
 
 					await ToggleNodeAsync(current);
@@ -832,8 +883,9 @@ namespace Files.App.Views.Layouts
 					if (session != generation)
 						return;
 				}
-				else if (direction == MindMapDirection.Left && current.IsExpanded && current.IsFolder)
+				else if (wayBack && current.IsExpanded && current.IsFolder)
 				{
+					// The key is the way back out of a folder that is open: it collapses in place
 					tree.Toggle(current);
 					RenderMap();
 				}
@@ -843,20 +895,43 @@ namespace Files.App.Views.Layouts
 				return;
 			}
 
-			if (next == tree.Root)
+			MoveKeyboardTo(next, direction);
+		}
+
+		// Puts the keyboard on the node a key leads to. Any node but the root is selected; the root is
+		// never selected, and a show-more row is no item, so it only takes the focus of the keyboard.
+		private void MoveKeyboardTo(MindMapNode node, MindMapDirection direction)
+		{
+			if (Tree is not { } tree)
+				return;
+
+			if (node == tree.Root)
 			{
-				// Up and Left have reached the top of the map
+				// Up and the way back have reached the top of the map: what is selected stays so
 				if (direction != MindMapDirection.Home)
 					return;
 
 				// A map that shows nothing but its root has no first node to go to
-				next = tree.Visible.Skip(1).FirstOrDefault(node => !node.IsMore);
-
-				if (next is null)
+				if (tree.Visible.Skip(1).FirstOrDefault() is not { } first)
 					return;
+
+				node = first;
 			}
 
-			ItemManipulationModel.SetSelectedItem(next.Item);
+			if (node.IsMore)
+			{
+				// The row is no item: the selection makes way for the focus of the keyboard
+				ClearSelection();
+				focusedMore = node;
+				Send(new FocusMessage("focus", node.Index), WebViewMessageContext.Default.FocusMessage);
+				Send(new ScrollToNodeMessage("scrollToNode", node.Index), WebViewMessageContext.Default.ScrollToNodeMessage);
+			}
+			else
+			{
+				ItemManipulationModel.SetSelectedItem(node.Item);
+			}
+
+			// The view takes the focus of the keyboard, and what is selected is scrolled to
 			ItemManipulationModel.FocusSelectedItems();
 		}
 
@@ -987,6 +1062,9 @@ namespace Files.App.Views.Layouts
 
 			var tree = new MindMapTree(rootItem, LayoutSettingsService.MindMapMaxFileRows, LayoutSettingsService.MindMapMaxFolderRows);
 			Tree = tree;
+
+			// The show-more row the keyboard was on belongs to the tree that was replaced
+			focusedMore = null;
 
 			var items = OrderChildren(Snapshot(shellViewModel));
 			tree.SetChildren(tree.Root, items);
@@ -1689,6 +1767,10 @@ namespace Files.App.Views.Layouts
 			if (Tree is not { } tree)
 				return;
 
+			// The show-more row the keyboard was on is not drawn any more: the focus went with it
+			if (focusedMore is { IsVisible: false })
+				focusedMore = null;
+
 			CrashBreadcrumbs.Mark($"render the map: {tree.Visible.Count} nodes");
 
 			if (IsRenamingItem)
@@ -2053,7 +2135,8 @@ namespace Files.App.Views.Layouts
 				handleX,
 				handleY,
 				HandleLeft: hasLeftHandle,
-				HandleLeftX: handleLeftX);
+				HandleLeftX: handleLeftX,
+				Focused: node == focusedMore);
 
 			if (!ShowsAiLines || node.IsMore)
 				return mapNode;

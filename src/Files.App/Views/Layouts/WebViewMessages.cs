@@ -102,6 +102,12 @@ namespace Files.App.Views.Layouts
 	internal sealed record ScrollToNodeMessage(string Type, int Id);
 
 	/// <summary>
+	/// The node that has the focus of the keyboard, by the number of the map it was sent with. A
+	/// show-more row is no item and takes the focus this way; an id below zero leaves it nowhere.
+	/// </summary>
+	internal sealed record FocusMessage(string Type, int Id);
+
+	/// <summary>
 	/// The icons the map draws, by the key the nodes name them with.
 	/// </summary>
 	internal sealed record IconsMessage(string Type, Dictionary<string, string> Items);
@@ -131,6 +137,7 @@ namespace Files.App.Views.Layouts
 	[JsonSerializable(typeof(SelectMessage))]
 	[JsonSerializable(typeof(ScrollToMessage))]
 	[JsonSerializable(typeof(ScrollToNodeMessage))]
+	[JsonSerializable(typeof(FocusMessage))]
 	[JsonSerializable(typeof(IconsMessage))]
 	[JsonSerializable(typeof(RenameMessage))]
 	[JsonSerializable(typeof(ThemeMessage))]
