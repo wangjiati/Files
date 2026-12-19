@@ -143,7 +143,8 @@ namespace Files.App.Services
 				// A page that cannot be reached anymore is no longer the target of the session.
 				() => weakPage.TryGetTarget(out var target)
 					&& target.ShellViewModel?.CurrentFolder?.ItemPath == folderPath
-					&& (weakSource is null || (weakSource.TryGetTarget(out var current) && ReferenceEquals(target.SlimContentPage, current))));
+					&& (weakSource is null || (weakSource.TryGetTarget(out var current) && ReferenceEquals(target.SlimContentPage, current))),
+				source);
 
 			return new PageSession(this, page, weakPage, session);
 		}
