@@ -1021,9 +1021,11 @@ namespace Files.App.Views.Layouts
 			}
 			else if (propertyName == nameof(ILayoutSettingsService.MindMapDirection))
 			{
-				// The root moves to another corner of the map, so the view follows it
 				RenderMap();
-				LocateRoot();
+
+				// Only the mind map takes another direction, which moves its root to another corner of the map
+				if (LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap)
+					LocateRoot();
 			}
 			else if (propertyName is nameof(ILayoutSettingsService.MindMapBranchColors)
 				or nameof(ILayoutSettingsService.MindMapStructure)
