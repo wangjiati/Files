@@ -53,8 +53,13 @@ namespace Files.App.Helpers
 		// A quote line starts at the left margin under a heading, and under a list item it starts
 		// where the text of the item does: the indent of the item and the two characters of its dash
 		private static string FormatQuoteLine(MindMapNode node, string? text)
-			=> node.Level <= MaxHeadingLevel
+		{
+			// A line break of the text would end the quote line here and drop what follows out of the list
+			text = text?.Replace('\r', ' ').Replace('\n', ' ');
+
+			return node.Level <= MaxHeadingLevel
 				? $"> {text}"
 				: $"{new string(' ', (node.Level - MaxHeadingLevel) * 2 + 2)}> {text}";
+		}
 	}
 }

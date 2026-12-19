@@ -188,5 +188,32 @@ namespace Files.App.UnitTests.MindMap
 
 			Assert.IsFalse(svg.Contains("译文"));
 		}
+
+		// A card that shows a summary without a translation has two lines: the summary lies on the second,
+		// where the translation would be, and the name stays on the first instead of the middle of the card
+		[TestMethod]
+		public void Export_WritesASummaryWithoutATranslationOnTheSecondLine()
+		{
+			var node = RootNode() with
+			{
+				Y = 0,
+				H = 46,
+				Cy = 23,
+				IconY = 6,
+				NameY = 0,
+				NameH = 46,
+				Summary = "摘要",
+				SummaryY = 32,
+			};
+
+			var svg = MindMapSvgExporter.Export(Map([node], []), new Dictionary<string, string>(), n => n.Name);
+			var texts = svg.Split('\n').Where(line => line.Contains("<text")).ToList();
+
+			// The name and the summary alone: no translation is written
+			Assert.AreEqual(2, texts.Count);
+			StringAssert.Contains(texts[0], "y=\"15\"");
+			StringAssert.Contains(texts[1], "y=\"33\"");
+			StringAssert.Contains(texts[1], ">摘要<");
+		}
 	}
 }

@@ -130,5 +130,25 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(2, quotes.Count);
 			Assert.IsTrue(quotes.All(line => line.StartsWith("    > ", System.StringComparison.Ordinal)));
 		}
+
+		// A summary with line breaks stays on one quote line, so that none of it falls out of the list
+		[TestMethod]
+		public void ExportMarkdown_WritesASummaryWithLineBreaksOnOneQuoteLine()
+		{
+			var tree = new MindMapTree(Folder(@"C:\L1"));
+			var node = tree.Root;
+			for (var level = 2; level <= 7; level++)
+			{
+				tree.SetChildren(node, [Folder($@"C:\L{level}")]);
+				tree.ExpandAfterLoad(node);
+				node = node.Children![0];
+			}
+
+			node.Item.AiSummary = "第一行\r\n第二行\n第三行\r末行";
+
+			Assert.AreEqual(
+				"# L1\n## L2\n### L3\n#### L4\n##### L5\n###### L6\n  - L7\n    > 第一行  第二行 第三行 末行\n",
+				MindMapExporter.ExportMarkdown(tree, includeAiLines: true));
+		}
 	}
 }
