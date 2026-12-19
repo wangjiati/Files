@@ -137,6 +137,37 @@ namespace Files.App.UnitTests.MindMap
 			StringAssert.Contains(path, "M 190 52 L 190 80 L 132 80");
 		}
 
+		// The axis of a timeline is a line like any other
+		[TestMethod]
+		public void Export_DrawsAnAxisAsAPolyline()
+		{
+			var axis = new MapEdge("axis", Palette.Connector, [0, 10, 100, 10]);
+			var svg = MindMapSvgExporter.Export(Map([RootNode()], [axis]), new Dictionary<string, string>(), node => node.Name);
+
+			var path = svg.Split('\n').Single(l => l.Contains("<path stroke="));
+
+			StringAssert.Contains(path, "d=\"M 0 10 L 100 10\"");
+		}
+
+		// The times of a timeline: each in the middle of its box, in the font of the map two pixels smaller
+		// and fainter, and aligned to the right where its box ends at the axis
+		[TestMethod]
+		public void Export_WritesTheTimeLabels()
+		{
+			var labels = new[]
+			{
+				new MapLabel(10, 20, 40, 16, "12-19 10:00", false),
+				new MapLabel(60, 20, 40, 16, "12-18 09:00", true),
+			};
+
+			var map = Map([RootNode()], []) with { Labels = labels };
+			var svg = MindMapSvgExporter.Export(map, new Dictionary<string, string>(), node => node.Name);
+
+			StringAssert.Contains(svg, "x=\"10\" y=\"28\"");
+			StringAssert.Contains(svg, $"font-family=\"Segoe UI\" font-size=\"12\" font-weight=\"400\" fill=\"{Palette.Text}\" fill-opacity=\"0.7\" dominant-baseline=\"middle\">12-19 10:00</text>");
+			StringAssert.Contains(svg, $"x=\"100\" y=\"28\" font-family=\"Segoe UI\" font-size=\"12\" font-weight=\"400\" fill=\"{Palette.Text}\" fill-opacity=\"0.7\" text-anchor=\"end\" dominant-baseline=\"middle\">12-18 09:00</text>");
+		}
+
 		// The lines below the name of a card that shows them: the translation in the font of the
 		// translations and the summary smaller and fainter
 		[TestMethod]

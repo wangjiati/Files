@@ -22,6 +22,7 @@
   const state = {
     nodes: [],
     edges: [],
+    labels: [],
     byId: new Map(),
     grid: new Map(),
     metrics: { fontSize: 14, iconSize: 16, nodeHeight: 28, rowHeight: 32 },
@@ -207,6 +208,28 @@
     // 2 draws every part, 1 leaves out the icons, 0 only the card
     const height = state.metrics.nodeHeight * scale;
     const detail = height >= 22 ? 2 : height >= 7 ? 1 : 0;
+
+    // The times of a timeline, in the font of the map two pixels smaller and fainter, each cut to the
+    // box the host gave it and aligned to the right where it ends at the axis
+    if (detail >= 1 && state.labels.length > 0) {
+      target.save();
+      target.font = '400 ' + (state.metrics.fontSize - 2) + 'px ' + state.font;
+      target.fillStyle = theme.text;
+      target.globalAlpha = 0.7;
+      target.textBaseline = 'middle';
+      for (const label of state.labels) {
+        if (!shown(label.x, label.y, label.x + label.w, label.y + label.h)) continue;
+        target.save();
+        target.beginPath();
+        target.rect(label.x, label.y, label.w, label.h);
+        target.clip();
+        target.textAlign = label.end ? 'right' : 'left';
+        target.fillText(label.text, label.end ? label.x + label.w : label.x, label.y + label.h / 2);
+        target.restore();
+      }
+      target.restore();
+    }
+
     for (const node of state.nodes) {
       if (!shown(node.x, node.y, node.x + node.w, node.y + node.h)) continue;
       drawCard(target, node, detail, hair);
@@ -642,6 +665,7 @@
     state.nodes = message.nodes;
     state.byId = new Map(message.nodes.map((node) => [node.id, node]));
     state.edges = (message.edges || []).map(bounds);
+    state.labels = message.labels || [];
     buildGrid();
     clampView();
     hideTip();

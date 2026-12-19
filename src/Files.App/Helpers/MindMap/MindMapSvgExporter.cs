@@ -129,6 +129,23 @@ namespace Files.App.Helpers
 					builder.Append(HandleOf(node, node.HandleLeftX, pointsLeft: true, theme));
 			}
 
+			// The times of a timeline: each in the middle of its box, in the font of the map two pixels
+			// smaller and fainter, and aligned to the right edge of its box where it ends at the axis
+			if (map.Labels is not null)
+			{
+				foreach (var label in map.Labels)
+				{
+					builder.Append("<text")
+						.Append($" x=\"{Number(label.End ? label.X + label.W : label.X)}\" y=\"{Number(label.Y + label.H / 2)}\"")
+						.Append($" font-family=\"{Escape(map.Font)}\" font-size=\"{Number(metrics.FontSize - 2)}\" font-weight=\"400\"")
+						.Append($" fill=\"{theme.Text}\" fill-opacity=\"0.7\"")
+						.Append(label.End ? " text-anchor=\"end\"" : string.Empty)
+						.Append(" dominant-baseline=\"middle\">")
+						.Append(Escape(label.Text))
+						.Append("</text>\n");
+				}
+			}
+
 			builder.Append("</svg>\n");
 
 			return builder.ToString();
