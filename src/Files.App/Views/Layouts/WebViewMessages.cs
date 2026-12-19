@@ -12,6 +12,7 @@ namespace Files.App.Views.Layouts
 	/// The map of a page: where every node that is drawn lies, what it looks like and what joins it. The
 	/// view follows the root when the map changes if <see cref="AnchorRoot"/> is set, which a map that grows
 	/// to the left or both ways needs: its root moves whenever the map gets wider.
+	/// <see cref="Labels"/> holds the times of a timeline, which no other structure has.
 	/// </summary>
 	internal sealed record MapMessage(
 		string Type,
@@ -25,7 +26,14 @@ namespace Files.App.Views.Layouts
 		MapNode[] Nodes,
 		MapEdge[] Edges,
 		string TranslationFont = "",
-		bool AnchorRoot = false);
+		bool AnchorRoot = false,
+		MapLabel[]? Labels = null);
+
+	/// <summary>
+	/// The time of an item on the axis of a timeline: the box the text is drawn in, aligned to the right
+	/// edge of the box when <see cref="End"/> is set.
+	/// </summary>
+	internal sealed record MapLabel(double X, double Y, double W, double H, string Text, bool End);
 
 	/// <summary>
 	/// The sizes of the zoom step the map is drawn at.
