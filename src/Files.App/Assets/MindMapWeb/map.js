@@ -615,6 +615,20 @@
     reportScroll();
   }
 
+  // A map that grows to the left or both ways moves its root whenever it gets wider. The host asks
+  // with anchorRoot that the view follows the root, which keeps its place in the view. The first map
+  // has nothing to follow from.
+  function followRoot(message) {
+    if (!message.anchorRoot) return;
+
+    const before = state.nodes.find((node) => node.level === 1);
+    const after = message.nodes.find((node) => node.level === 1);
+    if (!before || !after) return;
+
+    state.view.x += after.x - before.x;
+    state.view.y += after.y + after.h / 2 - (before.y + before.h / 2);
+  }
+
   function applyMap(message) {
     state.metrics = message.metrics || state.metrics;
     state.style = message.style || state.style;
@@ -622,6 +636,7 @@
     state.translationFont = message.translationFont || state.font;
     if (message.theme) state.theme = message.theme;
     if (message.zoom) setZoom(message.zoom);
+    followRoot(message);
     state.mapWidth = message.width;
     state.mapHeight = message.height;
     state.nodes = message.nodes;

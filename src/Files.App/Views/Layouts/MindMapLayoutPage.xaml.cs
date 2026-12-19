@@ -1923,7 +1923,8 @@ namespace Files.App.Views.Layouts
 				palette,
 				nodes,
 				edges,
-				TranslationFont: $"{MindMapStyle.TranslationFontFamily}, {FontFamily}");
+				TranslationFont: $"{MindMapStyle.TranslationFontFamily}, {FontFamily}",
+				AnchorRoot: structure is MindMapStructure.MindMap && (growth is MindMapGrowthDirection.Left or MindMapGrowthDirection.Both));
 
 			sentMessage = message;
 			Send(message, WebViewMessageContext.Default.MapMessage);
