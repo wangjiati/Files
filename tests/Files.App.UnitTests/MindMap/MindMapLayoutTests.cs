@@ -4,6 +4,7 @@
 using Files.App.Helpers;
 using Files.App.Utils;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Windows.Storage;
@@ -246,6 +247,94 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(460, result.Width);
 			Assert.AreEqual(144, result.Height);
 			Assert.AreEqual(3, result.LeafCount);
+		}
+
+		// A stays on the right with a1 and a2, b moves to the left of the root
+		[TestMethod]
+		public void Arrange_Both_PutsTheRootBetweenTheSidesAndCentersIt()
+		{
+			var result = MindMapLayout.Arrange(
+				ThreeLevelTree(), _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
+				growth: MindMapGrowthDirection.Both, leftBranches: [false, true]);
+			var nodes = result.Nodes.ToDictionary(n => n.Node.Name);
+
+			Assert.AreEqual(180, nodes["Root"].X);   // 24 + 156: the padding and the width of the left side
+			Assert.AreEqual(42, nodes["Root"].Y);    // Center 56 = 24 + 2 × 32 / 2
+			Assert.AreEqual(336, nodes["A"].X);      // 280 + 56: the right edge of the root and the gap
+			Assert.AreEqual(492, nodes["a1"].X);     // 280 + 56 + 100 + 56
+			Assert.AreEqual(26, nodes["a1"].Y);
+			Assert.AreEqual(58, nodes["a2"].Y);
+			Assert.AreEqual(24, nodes["b"].X);       // 180 - 56 - 100: the left edge of the root, less the gap and the width
+			Assert.AreEqual(42, nodes["b"].Y);       // Center 56: the left side lies (2 - 1) × 16 lower than its rows
+			Assert.AreEqual(616, result.Width);      // 24 + 156 + 100 + 312 + 24
+			Assert.AreEqual(112, result.Height);     // 24 × 2 + 2 × 32
+			Assert.AreEqual(3, result.LeafCount);    // The leaves of both sides
+		}
+
+		[TestMethod]
+		public void Arrange_Both_DrawsTheEdgesFromTheEdgeOfTheSide()
+		{
+			var result = MindMapLayout.Arrange(
+				ThreeLevelTree(), _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
+				growth: MindMapGrowthDirection.Both, leftBranches: [false, true]);
+
+			void AssertEdge(string child, double x1, double y1, double x2, double y2)
+			{
+				var edge = result.Edges.Single(e => e.Child.Name == child);
+				Assert.AreEqual(x1, edge.X1);
+				Assert.AreEqual(y1, edge.Y1);
+				Assert.AreEqual(x2, edge.X2);
+				Assert.AreEqual(y2, edge.Y2);
+			}
+
+			// The root joins A from its right edge and b from its left edge
+			AssertEdge("A", 280, 56, 336, 56);
+			AssertEdge("b", 180, 56, 124, 56);
+			AssertEdge("a1", 436, 56, 492, 40);
+			AssertEdge("a2", 436, 56, 492, 72);
+		}
+
+		[TestMethod]
+		public void Arrange_Both_IgnoresRootAtTop()
+		{
+			var tree = ThreeLevelTree();
+			var rootAtTop = MindMapLayout.Arrange(
+				tree, _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: true, null,
+				growth: MindMapGrowthDirection.Both, leftBranches: [false, true]);
+			var rootInTheMiddle = MindMapLayout.Arrange(
+				tree, _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
+				growth: MindMapGrowthDirection.Both, leftBranches: [false, true]);
+
+			Assert.IsTrue(rootAtTop.Nodes.SequenceEqual(rootInTheMiddle.Nodes));
+			Assert.IsTrue(rootAtTop.Edges.SequenceEqual(rootInTheMiddle.Edges));
+			Assert.AreEqual(rootInTheMiddle.Width, rootAtTop.Width);
+			Assert.AreEqual(rootInTheMiddle.Height, rootAtTop.Height);
+		}
+
+		[TestMethod]
+		public void Arrange_Both_WithoutLeftBranches_KeepsEverythingOnTheRight()
+		{
+			// No list at all, an empty one, and one that does not fit the two branches of the root
+			IReadOnlyList<bool>?[] withoutALeftBranch = [null, [], [true]];
+			var tree = ThreeLevelTree();
+
+			foreach (var rootAtTop in new[] { false, true })
+			{
+				var right = MindMapLayout.Arrange(tree, _ => 100, Zoom100, rootAtTop);
+
+				foreach (var leftBranches in withoutALeftBranch)
+				{
+					var result = MindMapLayout.Arrange(
+						tree, _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop, null,
+						growth: MindMapGrowthDirection.Both, leftBranches: leftBranches);
+
+					Assert.IsTrue(result.Nodes.SequenceEqual(right.Nodes));
+					Assert.IsTrue(result.Edges.SequenceEqual(right.Edges));
+					Assert.AreEqual(right.Width, result.Width);
+					Assert.AreEqual(right.Height, result.Height);
+					Assert.AreEqual(right.LeafCount, result.LeafCount);
+				}
+			}
 		}
 
 		[TestMethod]

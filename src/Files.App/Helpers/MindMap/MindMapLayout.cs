@@ -176,15 +176,18 @@ namespace Files.App.Helpers
 		}
 
 		// The middle of every node of a structure that gives every leaf a row of its own: pre-order
-		// takes the rows, and a parent takes the middle between its first and last shown child
-		private static double[] Rows(IReadOnlyList<MindMapNode> visible, IReadOnlyList<MindMapNode>[] children, MindMapZoomMetrics zoom, double rowHeight)
+		// takes the rows, and a parent takes the middle between its first and last shown child. Only the
+		// nodes that include takes join in, as one side of a mind map that grows both ways does
+		private static double[] Rows(
+			IReadOnlyList<MindMapNode> visible, IReadOnlyList<MindMapNode>[] children, MindMapZoomMetrics zoom, double rowHeight,
+			Func<int, bool>? include = null)
 		{
 			var centerY = new double[visible.Count];
 			var leafCount = 0;
 
 			for (var i = 0; i < visible.Count; i++)
 			{
-				if (children[i].Count == 0)
+				if (children[i].Count == 0 && (include is null || include(i)))
 					centerY[i] = zoom.Padding + leafCount++ * rowHeight + rowHeight / 2;
 			}
 
@@ -192,7 +195,7 @@ namespace Files.App.Helpers
 			for (var i = visible.Count - 1; i >= 0; i--)
 			{
 				var group = children[i];
-				if (group.Count > 0)
+				if (group.Count > 0 && (include is null || include(i)))
 					centerY[i] = (centerY[group[0].Index] + centerY[group[^1].Index]) / 2;
 			}
 
@@ -217,6 +220,12 @@ namespace Files.App.Helpers
 			var visible = tree.Visible;
 			var (widths, heights, children, leafCount) = Measure(tree, naturalWidth, zoom, nodeHeight);
 			var rowHeight = heights.Max() + zoom.RowHeight - zoom.NodeHeight;
+
+			// A map that grows both ways lays its branches out around the root as long as one of them is on
+			// the left; that layout has no use for rootAtTop
+			if (growth == MindMapGrowthDirection.Both && SidesOf(visible, children, leftBranches) is { } onLeft)
+				return ArrangeMindMapOnBothSides(visible, widths, heights, children, zoom, rowHeight, onLeft);
+
 			var columnX = Columns(visible, widths, zoom);
 			var centerY = Rows(visible, children, zoom, rowHeight);
 
@@ -282,6 +291,111 @@ namespace Files.App.Helpers
 			}
 
 			return new MindMapLayoutResult(nodes, edges, width, layout.Height, layout.LeafCount);
+		}
+
+		// The side of every visible node of a mind map that grows both ways, the root aside: true for the
+		// left. Null without sides that fit the branches of the root one to one and put one of them on
+		// the left; the map is laid out the way one that grows to the right is then.
+		private static bool[]? SidesOf(
+			IReadOnlyList<MindMapNode> visible, IReadOnlyList<MindMapNode>[] children, IReadOnlyList<bool>? leftBranches)
+		{
+			if (leftBranches is null || leftBranches.Count != children[0].Count || !leftBranches.Any(left => left))
+				return null;
+
+			var onLeft = new bool[visible.Count];
+
+			// The nodes are in pre-order, so a branch of the root comes before everything below it
+			var branch = 0;
+			for (var i = 1; i < visible.Count; i++)
+			{
+				var node = visible[i];
+				onLeft[i] = node.Level == 2 ? leftBranches[branch++] : node.Parent is { } parent && onLeft[parent.Index];
+			}
+
+			return onLeft;
+		}
+
+		// The root between the two sides: each side holds the branches that belong to it alone and is
+		// centered on the root, which lies in the middle between the rows of the taller side
+		private static MindMapLayoutResult ArrangeMindMapOnBothSides(
+			IReadOnlyList<MindMapNode> visible, double[] widths, double[] heights, IReadOnlyList<MindMapNode>[] children,
+			MindMapZoomMetrics zoom, double rowHeight, bool[] onLeft)
+		{
+			var levels = visible.Max(n => n.Level);
+
+			// How far the column of every level lies from the edge of the root, how wide the side is, the
+			// center of its nodes and how many leaves it has
+			(double[] Distance, double Width, double[] CenterY, int Leaves) MeasureSide(bool onTheLeft)
+			{
+				bool Includes(int index) => index > 0 && onLeft[index] == onTheLeft;
+
+				// The widest node of a level sets the width of its column
+				var columnMax = new double[levels + 1];
+				var leaves = 0;
+
+				for (var i = 1; i < visible.Count; i++)
+				{
+					if (!Includes(i))
+						continue;
+
+					columnMax[visible[i].Level] = Math.Max(columnMax[visible[i].Level], widths[i]);
+					if (children[i].Count == 0)
+						leaves++;
+				}
+
+				// A column lies a gap behind the widest node of the level before it; the side reaches as far
+				// as the end of its farthest column
+				var distance = new double[levels + 1];
+				var span = 0.0;
+
+				for (var level = 2; level <= levels; level++)
+				{
+					distance[level] = zoom.ColumnGap + (level > 2 ? distance[level - 1] + columnMax[level - 1] : 0);
+					if (columnMax[level] > 0)
+						span = Math.Max(span, distance[level] + columnMax[level]);
+				}
+
+				return (distance, span, Rows(visible, children, zoom, rowHeight, Includes), leaves);
+			}
+
+			var left = MeasureSide(onTheLeft: true);
+			var right = MeasureSide(onTheLeft: false);
+
+			// The root lies in the middle between the rows of the side with more leaves, one row at least
+			var rows = Math.Max(1, Math.Max(left.Leaves, right.Leaves));
+			var rootX = zoom.Padding + left.Width;
+			var nodes = new MindMapNodeLayout[visible.Count];
+			var edges = new List<MindMapEdge>(visible.Count - 1);
+
+			nodes[0] = Place(visible[0], rootX, zoom.Padding + rows * rowHeight / 2, widths[0], heights[0]);
+
+			for (var i = 1; i < visible.Count; i++)
+			{
+				var node = visible[i];
+				var side = onLeft[i] ? left : right;
+
+				// A side with fewer leaves than the other starts lower, so that both are centered on the root
+				nodes[i] = Place(
+					node,
+					onLeft[i] ? rootX - side.Distance[node.Level] - widths[i] : rootX + widths[0] + side.Distance[node.Level],
+					side.CenterY[i] + (rows - side.Leaves) * rowHeight / 2,
+					widths[i], heights[i]);
+
+				// Only a node whose parent is drawn gets an edge, from the edge of the parent that faces its side
+				if (node.Parent is { Index: >= 0 } parent)
+				{
+					var from = nodes[parent.Index];
+					var to = nodes[i];
+					edges.Add(onLeft[i]
+						? new MindMapEdge(node, from.X, from.CenterY, to.X + to.Width, to.CenterY)
+						: new MindMapEdge(node, from.X + from.Width, from.CenterY, to.X, to.CenterY));
+				}
+			}
+
+			var width = zoom.Padding + left.Width + widths[0] + right.Width + zoom.Padding;
+			var height = zoom.Padding * 2 + rows * rowHeight;
+
+			return new MindMapLayoutResult(nodes, edges, width, height, left.Leaves + right.Leaves);
 		}
 
 		// The cards lie as they do in a mind map; a group of children stands behind a brace of its parent
