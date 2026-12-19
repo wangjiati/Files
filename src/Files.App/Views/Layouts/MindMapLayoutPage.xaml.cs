@@ -38,7 +38,7 @@ namespace Files.App.Views.Layouts
 		private bool isLoadingLevels;
 		private int loadingSession;
 
-		// How many folders are listed at the same time, and how often the map is drawn while they arrive
+		// How many folders are listed at the same time, and how often the map is drawn while folders or AI lines arrive
 		private const int MaxFolderLoadsAtOnce = 8;
 		private const double FillInRedrawIntervalMilliseconds = 120;
 
@@ -54,6 +54,13 @@ namespace Files.App.Views.Layouts
 		// The items of the nodes that are drawn, which a translation session follows. The session reads the
 		// list on its own thread, so it is replaced as a whole and never changed in place.
 		private IReadOnlyList<ListedItem> drawnItems = [];
+
+		// The items that are drawn, each with the handler that watches it for the translation and the summary
+		// lines a session writes; whether such a line changed since the map was drawn; and the timer that
+		// draws the changes together
+		private readonly Dictionary<ListedItem, PropertyChangedEventHandler> aiWatched = [];
+		private bool aiDirty;
+		private Microsoft.UI.Dispatching.DispatcherQueueTimer? aiRedrawTimer;
 
 		// The whole message that was sent last, which the exports draw from
 		private MapMessage? sentMessage;
@@ -85,6 +92,10 @@ namespace Files.App.Views.Layouts
 		// A layout switch that came with a running translation, which the map takes over once the shell
 		// page names it as its content
 		private bool takesOverTranslation;
+
+		// Whether the page is navigated to, from arriving until it is left or disposed. A page that is not
+		// watches no items, so a drawing or a change that comes in late takes up none again.
+		private bool isNavigatedTo;
 
 		private readonly Brush rootBackgroundBrush;
 		private readonly Brush rootForegroundBrush;
@@ -177,6 +188,9 @@ namespace Files.App.Views.Layouts
 
 		protected override void OnNavigatedTo(NavigationEventArgs eventArgs)
 		{
+			// Set first: a web view that is ready at once draws in the base class
+			isNavigatedTo = true;
+
 			base.OnNavigatedTo(eventArgs);
 
 			var shellPage = ParentShellPageInstance
@@ -278,6 +292,19 @@ namespace Files.App.Views.Layouts
 
 			LayoutSettingsService.PropertyChanged -= LayoutSettingsService_PropertyChanged;
 			ActualThemeChanged -= Page_ActualThemeChanged;
+
+			// What the page held while it was shown is let go: the translation it was to take over, and
+			// the items it watched for the lines a session writes, with the timer that drew them together
+			takesOverTranslation = false;
+			isNavigatedTo = false;
+
+			aiRedrawTimer?.Stop();
+			aiDirty = false;
+
+			foreach (var (item, handler) in aiWatched)
+				item.PropertyChanged -= handler;
+
+			aiWatched.Clear();
 		}
 
 		private void Page_ActualThemeChanged(FrameworkElement sender, object args)
@@ -1672,10 +1699,15 @@ namespace Files.App.Views.Layouts
 				? tree.Visible.Where(node => !node.IsMore).Select(node => node.Item).Distinct<ListedItem>(ReferenceEqualityComparer.Instance).ToArray()
 				: Array.Empty<ListedItem>();
 
-			// A session reads the list on its own thread, so it is told only after the list was replaced
+			// A session reads the list on its own thread, so it is told only after the list was replaced. The
+			// session fills what the cache holds as soon as it hears of the list, so the new items are watched first.
 			if (!drawnItems.SequenceEqual<ListedItem>(items, ReferenceEqualityComparer.Instance))
 			{
 				drawnItems = items;
+
+				if (isNavigatedTo)
+					WatchAiLines(items);
+
 				ItemsChanged?.Invoke(this, EventArgs.Empty);
 			}
 
@@ -1726,6 +1758,86 @@ namespace Files.App.Views.Layouts
 
 			UpdateItemCount();
 			EnqueueIconLoads();
+		}
+
+		// Watches the items the map draws for the lines a session writes, and lets go of the ones it
+		// stopped drawing
+		private void WatchAiLines(ListedItem[] items)
+		{
+			if (aiWatched.Count > 0)
+			{
+				var drawn = new HashSet<ListedItem>(items, ReferenceEqualityComparer.Instance);
+
+				foreach (var watched in aiWatched.Keys.Where(watched => !drawn.Contains(watched)).ToArray())
+				{
+					watched.PropertyChanged -= aiWatched[watched];
+					aiWatched.Remove(watched);
+				}
+			}
+
+			foreach (var item in items)
+			{
+				if (aiWatched.ContainsKey(item))
+					continue;
+
+				PropertyChangedEventHandler handler = WatchedItem_PropertyChanged;
+
+				item.PropertyChanged += handler;
+				aiWatched.Add(item, handler);
+			}
+		}
+
+		// A translation or a summary of a drawn item arrived, or failed to. The session writes on its own
+		// thread, so the change is handed to the thread of the page, which draws it together with the
+		// ones that arrive until the timer ticks.
+		private void WatchedItem_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName is not (
+				nameof(ListedItem.TranslatedName) or nameof(ListedItem.AiSummary)
+				or nameof(ListedItem.TranslatedNameError) or nameof(ListedItem.AiSummaryError)))
+			{
+				return;
+			}
+
+			DispatcherQueue.TryEnqueue(() =>
+			{
+				// A change that was on its way while the page was left has nothing left to draw
+				if (!isNavigatedTo)
+					return;
+
+				aiDirty = true;
+				StartAiRedrawTimer();
+			});
+		}
+
+		// The timer is made when a line changes for the first time. One that counts already goes on
+		// counting, so that a session which writes without a pause is still drawn from time to time.
+		private void StartAiRedrawTimer()
+		{
+			if (aiRedrawTimer is null)
+			{
+				aiRedrawTimer = DispatcherQueue.CreateTimer();
+				aiRedrawTimer.Interval = TimeSpan.FromMilliseconds(FillInRedrawIntervalMilliseconds);
+				aiRedrawTimer.IsRepeating = true;
+				aiRedrawTimer.Tick += AiRedrawTimer_Tick;
+			}
+
+			if (!aiRedrawTimer.IsRunning)
+				aiRedrawTimer.Start();
+		}
+
+		// The timer runs while lines keep changing and stops at a tick that finds none. A rename that is
+		// under way holds the drawing back until it ends.
+		private void AiRedrawTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+		{
+			if (!aiDirty)
+			{
+				sender.Stop();
+				return;
+			}
+
+			aiDirty = false;
+			RenderMap();
 		}
 
 		// The width of a row: the card padding, three column gaps, the icon, the name and the
