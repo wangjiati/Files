@@ -54,6 +54,11 @@ namespace Files.App.Views.Layouts
 		private IReadOnlyList<MindMapNode> sentNodes = [];
 		private MindMapLayoutResult? sentLayout;
 
+		// Whether the script of the page said that it is ready, which nothing is told before, and whether
+		// showing the root was asked for until then
+		private bool isPageReady;
+		private bool locateRootPending;
+
 		// The side of every branch of the root of a map that grows both ways, which a branch keeps until the root holds other children
 		private readonly MindMapBranchSides branchSides = new();
 
@@ -222,7 +227,7 @@ namespace Files.App.Views.Layouts
 			// Switching layouts in place keeps the list that is already loaded
 			if (eventArgs.Parameter is NavigationArguments { IsLayoutSwitch: true })
 			{
-				StartSession();
+				StartSession(showRoot: true);
 
 				// The translation service takes the content page of the shell page as the source of a
 				// session, and the shell page names this layout as its content only once navigation yields
@@ -409,7 +414,44 @@ namespace Files.App.Views.Layouts
 		}
 
 		protected override void ScrollToTop()
-			=> Send(new ScrollToMessage("scrollTo", 0, 0), WebViewMessageContext.Default.ScrollToMessage);
+			=> LocateRoot();
+
+		// Brings the root of the map that was drawn last into the view, wherever the map grows: to the right
+		// the root lies in the top-left corner, to the left in the top-right corner, and both ways in the
+		// middle of the view. The page hears nothing before its script says that it is ready, so a request
+		// that comes earlier is held until then.
+		private void LocateRoot()
+		{
+			if (sentLayout is not { } layout || Tree is not { } tree)
+				return;
+
+			if (!isPageReady)
+			{
+				locateRootPending = true;
+				return;
+			}
+
+			// Only the mind map grows another way than to the right
+			var growth = LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap
+				? LayoutSettingsService.MindMapDirection
+				: MindMapGrowthDirection.Right;
+
+			switch (growth)
+			{
+				case MindMapGrowthDirection.Left:
+					// The script keeps the view inside the map, which puts the right edge of the map against that of the view
+					Send(new ScrollToMessage("scrollTo", layout.Width, 0), WebViewMessageContext.Default.ScrollToMessage);
+					break;
+
+				case MindMapGrowthDirection.Both:
+					Send(new ScrollToNodeMessage("scrollToNode", tree.Root.Index, Center: true), WebViewMessageContext.Default.ScrollToNodeMessage);
+					break;
+
+				default:
+					Send(new ScrollToMessage("scrollTo", 0, 0), WebViewMessageContext.Default.ScrollToMessage);
+					break;
+			}
+		}
 
 		protected override void RefreshItemsOpacity()
 			=> RenderMap();
@@ -456,7 +498,15 @@ namespace Files.App.Views.Layouts
 			switch (type.GetString())
 			{
 				case "ready":
+					isPageReady = true;
 					RenderMap();
+
+					// The root that was asked for before the page could hear of it is shown now, once
+					if (locateRootPending)
+					{
+						locateRootPending = false;
+						LocateRoot();
+					}
 					break;
 
 				case "click":
@@ -1002,7 +1052,7 @@ namespace Files.App.Views.Layouts
 			if (e.Status == ItemLoadStatusChangedEventArgs.ItemLoadStatus.Complete &&
 				e.Path == ParentShellPageInstance?.ShellViewModel?.WorkingDirectory)
 			{
-				StartSession();
+				StartSession(showRoot: true);
 			}
 		}
 
@@ -1032,11 +1082,17 @@ namespace Files.App.Views.Layouts
 				StartSession();
 		}
 
-		private void StartSession()
+		// The shell asks for the top of the page when a listing completes, before the session of that listing
+		// starts: the root is shown again here, once the map is sent. A session that a change of the open
+		// folder starts keeps the view where the user left it.
+		private void StartSession(bool showRoot = false)
 		{
 			try
 			{
 				StartSessionCore();
+
+				if (showRoot)
+					LocateRoot();
 			}
 			catch (Exception ex)
 			{
@@ -1371,7 +1427,7 @@ namespace Files.App.Views.Layouts
 		}
 
 		internal void ScrollToRoot()
-			=> ScrollToTop();
+			=> LocateRoot();
 
 		// Searches the drawn map for the query and draws it again. The nodes whose name or AI lines
 		// hold the query stay as they are and the other drawn nodes are dimmed, all of them when

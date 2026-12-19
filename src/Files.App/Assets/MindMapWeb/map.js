@@ -663,16 +663,23 @@
     reportScroll();
   }
 
-  function scrollToNode(id) {
+  // Scrolls the least that shows the node, or puts it into the middle of the view
+  function scrollToNode(id, center) {
     const node = state.byId.get(id);
     if (!node) return;
 
     const w = state.size.w / state.scale, h = state.size.h / state.scale;
     let { x, y } = state.view;
-    if (node.x < x) x = node.x - 40;
-    else if (node.x + node.w > x + w) x = node.x + node.w - w + 40;
-    if (node.y < y) y = node.y - 40;
-    else if (node.y + node.h > y + h) y = node.y + node.h - h + 40;
+
+    if (center) {
+      x = node.x + node.w / 2 - w / 2;
+      y = node.y + node.h / 2 - h / 2;
+    } else {
+      if (node.x < x) x = node.x - 40;
+      else if (node.x + node.w > x + w) x = node.x + node.w - w + 40;
+      if (node.y < y) y = node.y - 40;
+      else if (node.y + node.h > y + h) y = node.y + node.h - h + 40;
+    }
 
     scrollTo(x, y);
   }
@@ -919,7 +926,7 @@
         scrollTo(message.x, message.y);
         break;
       case 'scrollToNode':
-        scrollToNode(message.id);
+        scrollToNode(message.id, message.center);
         break;
       case 'select':
         {

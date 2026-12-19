@@ -97,9 +97,10 @@ namespace Files.App.Views.Layouts
 	internal sealed record ScrollToMessage(string Type, double X, double Y);
 
 	/// <summary>
-	/// The node the view scrolls to.
+	/// The node the view scrolls to. It goes to the middle of the view when it is centered, and no
+	/// further than it must otherwise.
 	/// </summary>
-	internal sealed record ScrollToNodeMessage(string Type, int Id);
+	internal sealed record ScrollToNodeMessage(string Type, int Id, bool Center = false);
 
 	/// <summary>
 	/// The node that has the focus of the keyboard, by the number of the map it was sent with. A
