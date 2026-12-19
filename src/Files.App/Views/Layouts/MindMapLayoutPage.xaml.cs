@@ -1051,7 +1051,7 @@ namespace Files.App.Views.Layouts
 						// A folder without a path cannot be enumerated; it stays as empty as an unreadable one
 						items = string.IsNullOrEmpty(folder.Path)
 							? []
-							: await shellViewModel.ListFolderItemsAsync(folder.Path, token);
+							: await shellViewModel.ListFolderItemsWithStorageFallbackAsync(folder.Path, token);
 					}
 					finally
 					{
@@ -1288,7 +1288,7 @@ namespace Files.App.Views.Layouts
 
 			try
 			{
-				var items = await shellViewModel.ListFolderItemsAsync(path, token);
+				var items = await shellViewModel.ListFolderItemsWithStorageFallbackAsync(path, token);
 
 				// The session moved on while the folder was read: the result belongs to a map that is gone
 				if (token.IsCancellationRequested || session != generation)
@@ -1332,7 +1332,7 @@ namespace Files.App.Views.Layouts
 					if (tree.FindFolder(path) is not { IsLoading: false } folder || folder == tree.Root)
 						continue;
 
-					var items = await shellViewModel.ListFolderItemsAsync(path, token);
+					var items = await shellViewModel.ListFolderItemsWithStorageFallbackAsync(path, token);
 
 					// The map was loaded again or left while the folder was listed: the listing belongs to a map that is gone
 					if (token.IsCancellationRequested || session != generation)
