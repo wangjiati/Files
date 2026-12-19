@@ -533,8 +533,9 @@ namespace Files.App.Data.Factories
 					IsVisible = AiServiceResolver.IsAvailable(AiServiceSlot.Summary)
 						&& AiTranslationService.CanSummarize
 						&& ContentPage.PageType is ContentPageTypes.Folder or ContentPageTypes.Library
-						// The summaries are only visible in the details view.
-						&& ContentPage.PageLayoutType == typeof(DetailsLayoutPage)
+						// The summaries are only visible in the details view and in the mind map structures that draw AI lines
+						&& (ContentPage.PageLayoutType == typeof(DetailsLayoutPage)
+							|| ContentPage.ShellPage?.SlimContentPage is MindMapLayoutPage { ShowsAiLines: true })
 						&& selectedItems.Count > 0
 						&& selectedItems.All(i => i.PrimaryItemAttribute == StorageItemTypes.File),
 				}.Build(),

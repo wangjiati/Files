@@ -25,7 +25,7 @@ namespace Files.App.Views.Layouts
 	/// Represents the browser page of Mind Map View
 	/// </summary>
 	[WinRT.GeneratedBindableCustomProperty([], [])]
-	public sealed partial class MindMapLayoutPage : WebViewLayoutPage
+	public sealed partial class MindMapLayoutPage : WebViewLayoutPage, IAiItemSource
 	{
 		// Fields
 
@@ -50,6 +50,10 @@ namespace Files.App.Views.Layouts
 		// The nodes of the map that was sent last, which the numbers of the messages refer to, and where they were put
 		private IReadOnlyList<MindMapNode> sentNodes = [];
 		private MindMapLayoutResult? sentLayout;
+
+		// The items of the nodes that are drawn, which a translation session follows. The session reads the
+		// list on its own thread, so it is replaced as a whole and never changed in place.
+		private IReadOnlyList<ListedItem> drawnItems = [];
 
 		// The whole message that was sent last, which the exports draw from
 		private MapMessage? sentMessage;
@@ -77,6 +81,10 @@ namespace Files.App.Views.Layouts
 
 		// A map that is waiting for a rename to end
 		private bool redrawPending;
+
+		// A layout switch that came with a running translation, which the map takes over once the shell
+		// page names it as its content
+		private bool takesOverTranslation;
 
 		private readonly Brush rootBackgroundBrush;
 		private readonly Brush rootForegroundBrush;
@@ -122,6 +130,8 @@ namespace Files.App.Views.Layouts
 		internal string SearchQuery => searchQuery;
 
 		internal bool ShowsAiLines => LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap or MindMapStructure.Tree or MindMapStructure.Bracket;
+
+		public event EventHandler? ItemsChanged;
 
 		// Overridden members of the base class
 
@@ -169,20 +179,27 @@ namespace Files.App.Views.Layouts
 		{
 			base.OnNavigatedTo(eventArgs);
 
-			var shellViewModel = (ParentShellPageInstance
-				?? throw new InvalidOperationException("The mind map layout must be associated with a shell page."))
-				.GetRequiredShellViewModel();
+			var shellPage = ParentShellPageInstance
+				?? throw new InvalidOperationException("The mind map layout must be associated with a shell page.");
+			var shellViewModel = shellPage.GetRequiredShellViewModel();
 
 			shellViewModel.ItemLoadStatusChanged += ShellViewModel_ItemLoadStatusChanged;
 			shellViewModel.DirectoryInfoUpdated += ShellViewModel_DirectoryInfoUpdated;
 			LayoutSettingsService.PropertyChanged += LayoutSettingsService_PropertyChanged;
+			shellPage.PropertyChanged += ShellPage_PropertyChanged;
 
 			// A preset has a palette of its own for a light and for a dark app
 			ActualThemeChanged += Page_ActualThemeChanged;
 
 			// Switching layouts in place keeps the list that is already loaded
 			if (eventArgs.Parameter is NavigationArguments { IsLayoutSwitch: true })
+			{
 				StartSession();
+
+				// The translation service takes the content page of the shell page as the source of a
+				// session, and the shell page names this layout as its content only once navigation yields
+				takesOverTranslation = true;
+			}
 		}
 
 		protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
@@ -191,6 +208,10 @@ namespace Files.App.Views.Layouts
 			loadCts.Cancel();
 			redrawPending = false;
 			CancelExports();
+
+			// The map that a translation follows is being left, so its run ends here
+			StopTranslation();
+
 			Unsubscribe();
 
 			base.OnNavigatingFrom(e);
@@ -204,8 +225,43 @@ namespace Files.App.Views.Layouts
 			redrawPending = false;
 			CancelExports();
 
+			StopTranslation();
+
 			Unsubscribe();
 			base.Dispose();
+		}
+
+		// Ends a translation that follows the map. A session of the details view ends on its own, and one
+		// of a page that changes its folder or refreshes is ended by the service.
+		private void StopTranslation()
+		{
+			if (ParentShellPageInstance is { } shellPage)
+				Ioc.Default.GetRequiredService<IAiTranslationService>().Stop(shellPage);
+		}
+
+		// The shell page names this layout as its content once navigation yields. A translation that ran in
+		// the layout that was left goes on with the nodes the map draws; what it got already is in the cache.
+		private void ShellPage_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (!takesOverTranslation
+				|| e.PropertyName != nameof(IShellPage.SlimContentPage)
+				|| ParentShellPageInstance is not { } shellPage
+				|| !ReferenceEquals(shellPage.SlimContentPage, this))
+				return;
+
+			takesOverTranslation = false;
+
+			try
+			{
+				var service = Ioc.Default.GetRequiredService<IAiTranslationService>();
+
+				if (service.IsRunning(shellPage))
+					_ = LogFailureAsync(service.StartAsync(shellPage));
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not take over the running translation.", ex);
+			}
 		}
 
 		// Unsubscribing twice is harmless: a page can be disposed without navigating away
@@ -216,6 +272,9 @@ namespace Files.App.Views.Layouts
 				shellViewModel.ItemLoadStatusChanged -= ShellViewModel_ItemLoadStatusChanged;
 				shellViewModel.DirectoryInfoUpdated -= ShellViewModel_DirectoryInfoUpdated;
 			}
+
+			if (ParentShellPageInstance is { } shellPage)
+				shellPage.PropertyChanged -= ShellPage_PropertyChanged;
 
 			LayoutSettingsService.PropertyChanged -= LayoutSettingsService_PropertyChanged;
 			ActualThemeChanged -= Page_ActualThemeChanged;
@@ -1545,6 +1604,8 @@ namespace Files.App.Views.Layouts
 
 		// The drawing
 
+		public IReadOnlyList<ListedItem> GetItems() => drawnItems;
+
 		// What a failure of the page is written to. The file logger writes an exception in place of the
 		// message, so the exception is put into the message here to keep both.
 		private static void LogFailure(string what, Exception error)
@@ -1605,6 +1666,18 @@ namespace Files.App.Views.Layouts
 				=> MindMapAiLines.NodeHeight(metrics, MindMapAiLines.LineCount(node.Item, node.IsMore));
 			sentNodes = tree.Visible;
 			sentLayout = layout;
+
+			// The root and every drawn node, each once. A structure that draws no AI lines offers nothing.
+			ListedItem[] items = ShowsAiLines
+				? tree.Visible.Where(node => !node.IsMore).Select(node => node.Item).Distinct<ListedItem>(ReferenceEqualityComparer.Instance).ToArray()
+				: Array.Empty<ListedItem>();
+
+			// A session reads the list on its own thread, so it is told only after the list was replaced
+			if (!drawnItems.SequenceEqual<ListedItem>(items, ReferenceEqualityComparer.Instance))
+			{
+				drawnItems = items;
+				ItemsChanged?.Invoke(this, EventArgs.Empty);
+			}
 
 			var palette = ResolvePalette();
 			var selected = Selection.ToHashSet();
