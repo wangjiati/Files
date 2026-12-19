@@ -39,6 +39,14 @@ namespace Files.App.Services
 			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.IsRunning;
 
 		/// <inheritdoc/>
+		public bool IsTranslating(IShellPage page)
+			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.IsTranslating;
+
+		/// <inheritdoc/>
+		public bool QueuesSummaries(IShellPage page)
+			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.QueuesSummaries;
+
+		/// <inheritdoc/>
 		public (int Done, int Total) GetProgress(IShellPage page)
 			=> _sessions.TryGetValue(page, out var pageSession) ? (pageSession.Session.Done, pageSession.Session.Total) : (0, 0);
 
@@ -135,7 +143,8 @@ namespace Files.App.Services
 				// A page that cannot be reached anymore is no longer the target of the session.
 				() => weakPage.TryGetTarget(out var target)
 					&& target.ShellViewModel?.CurrentFolder?.ItemPath == folderPath
-					&& (weakSource is null || (weakSource.TryGetTarget(out var current) && ReferenceEquals(target.SlimContentPage, current))));
+					&& (weakSource is null || (weakSource.TryGetTarget(out var current) && ReferenceEquals(target.SlimContentPage, current))),
+				source);
 
 			return new PageSession(this, page, weakPage, session);
 		}

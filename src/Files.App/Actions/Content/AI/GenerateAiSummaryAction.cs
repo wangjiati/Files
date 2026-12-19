@@ -28,10 +28,9 @@ namespace Files.App.Actions
 					|| context.ShellPage?.SlimContentPage is MindMapLayoutPage { ShowsAiLines: true })
 				&& context.SelectedItems.Count > 0
 				&& context.SelectedItems.All(i => i.PrimaryItemAttribute == StorageItemTypes.File)
-				// One request chain at a time in the details view, so a running session would drop this request.
-				// A session of the mind map takes the files into its queue while it runs.
-				&& (context.PageLayoutType != typeof(DetailsLayoutPage)
-					|| (context.ShellPage is not { } page || !translationService.IsRunning(page)));
+				// One request chain at a time, so a running session would drop this request, unless the
+				// session of the mind map takes the files into its queue.
+				&& (context.ShellPage is not { } page || AcceptsSummary(page));
 
 		public GenerateAiSummaryAction()
 		{
@@ -58,6 +57,13 @@ namespace Files.App.Actions
 
 			return translationService.GenerateFileSummariesAsync(page, context.SelectedItems);
 		}
+
+		// Whether the page takes a summary now: no session runs, or the mind map draws AI lines and its
+		// session queues the files while it translates. A session that only summarizes drops the request.
+		private bool AcceptsSummary(IShellPage page)
+			=> !translationService.IsRunning(page)
+				|| (page.SlimContentPage is MindMapLayoutPage { ShowsAiLines: true }
+					&& translationService.QueuesSummaries(page));
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
