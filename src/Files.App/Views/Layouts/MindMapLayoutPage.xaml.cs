@@ -54,10 +54,8 @@ namespace Files.App.Views.Layouts
 		private IReadOnlyList<MindMapNode> sentNodes = [];
 		private MindMapLayoutResult? sentLayout;
 
-		// Whether the script of the page said that it is ready, which nothing is told before, and whether
-		// showing the root was asked for until then
+		// Whether the script of the page said that it is ready, which nothing is told before
 		private bool isPageReady;
-		private bool locateRootPending;
 
 		// The side of every branch of the root of a map that grows both ways, which a branch keeps until the root holds other children
 		private readonly MindMapBranchSides branchSides = new();
@@ -416,27 +414,22 @@ namespace Files.App.Views.Layouts
 		protected override void ScrollToTop()
 			=> LocateRoot();
 
-		// Brings the root of the map that was drawn last into the view, wherever the map grows: to the right
-		// the root lies in the top-left corner, to the left in the top-right corner, and both ways in the
-		// middle of the view. The page hears nothing before its script says that it is ready, so a request
-		// that comes earlier is held until then.
-		private void LocateRoot()
-		{
-			if (sentLayout is not { } layout || Tree is not { } tree)
-				return;
-
-			if (!isPageReady)
-			{
-				locateRootPending = true;
-				return;
-			}
-
-			// Only the mind map grows another way than to the right
-			var growth = LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap
+		// The way the map grows, which only the mind map has: every other structure grows to the right
+		private MindMapGrowthDirection EffectiveGrowth
+			=> LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap
 				? LayoutSettingsService.MindMapDirection
 				: MindMapGrowthDirection.Right;
 
-			switch (growth)
+		// Brings the root of the map that was drawn last into the view, wherever the map grows: to the right
+		// the root lies in the top-left corner, to the left in the top-right corner, and both ways in the
+		// middle of the view. The page hears nothing before its script says that it is ready, which is
+		// when the root is shown.
+		private void LocateRoot()
+		{
+			if (sentLayout is not { } layout || Tree is not { } tree || !isPageReady)
+				return;
+
+			switch (EffectiveGrowth)
 			{
 				case MindMapGrowthDirection.Left:
 					// The script keeps the view inside the map, which puts the right edge of the map against that of the view
@@ -498,15 +491,10 @@ namespace Files.App.Views.Layouts
 			switch (type.GetString())
 			{
 				case "ready":
+					// The page says so again whenever its document was loaded, which put the view back to the corner
 					isPageReady = true;
 					RenderMap();
-
-					// The root that was asked for before the page could hear of it is shown now, once
-					if (locateRootPending)
-					{
-						locateRootPending = false;
-						LocateRoot();
-					}
+					LocateRoot();
 					break;
 
 				case "click":
