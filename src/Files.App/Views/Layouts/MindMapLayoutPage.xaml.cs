@@ -2053,7 +2053,7 @@ namespace Files.App.Views.Layouts
 			if (growth is MindMapGrowthDirection.Left)
 				return true;
 
-			// With no branch on the left of the root the map grows to the right, and so do its handles
+			// The left handle is there only while a branch of the root is drawn on the left
 			return growth is MindMapGrowthDirection.Both
 				&& leftBranches is { } sides && sides.Any(left => left)
 				&& (node == Tree?.Root || branchSides.IsLeft(node));
