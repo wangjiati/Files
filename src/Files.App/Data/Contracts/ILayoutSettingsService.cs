@@ -279,6 +279,26 @@ namespace Files.App.Data.Contracts
 		MindMapStructure MindMapStructure { get; set; }
 
 		/// <summary>
+		/// Gets or sets a value indicating the time the timeline of the mind map sorts its items by.
+		/// </summary>
+		MindMapTimeAxis MindMapTimeAxis { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating whether the axis of the timeline runs from side to side or from top to bottom.
+		/// </summary>
+		MindMapTimelineOrientation MindMapTimelineOrientation { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the way time runs along the axis of the timeline.
+		/// </summary>
+		MindMapTimelineFlow MindMapTimelineFlow { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating the sides of the axis the items of the timeline stand on.
+		/// </summary>
+		MindMapTimelinePlacement MindMapTimelinePlacement { get; set; }
+
+		/// <summary>
 		/// Gets or sets a value indicating the way the branches of the mind map grow out of the root.
 		/// </summary>
 		MindMapGrowthDirection MindMapDirection { get; set; }

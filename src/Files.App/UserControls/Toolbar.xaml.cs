@@ -837,6 +837,81 @@ namespace Files.App.UserControls
 				UserSettingsService.LayoutSettingsService.MindMapThemePreset = preset;
 		}
 
+		// The time, the orientation, the flow and the placement of the timeline. The flow and the placement
+		// name their items by the way the axis runs, which is why their text is set as the menu opens.
+		private void MindMapTimeAxisMenu_Opening(object sender, object e)
+			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapTimeAxis.ToString());
+
+		private void MindMapTimeAxisItem_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapTimeAxis>(tag, out var axis))
+				UserSettingsService.LayoutSettingsService.MindMapTimeAxis = axis;
+		}
+
+		private void MindMapTimelineOrientationMenu_Opening(object sender, object e)
+			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapTimelineOrientation.ToString());
+
+		private void MindMapTimelineOrientationItem_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapTimelineOrientation>(tag, out var orientation))
+				UserSettingsService.LayoutSettingsService.MindMapTimelineOrientation = orientation;
+		}
+
+		private void MindMapTimelineFlowMenu_Opening(object sender, object e)
+		{
+			CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapTimelineFlow.ToString());
+
+			// Time runs from the left to the right along a horizontal axis, from the top to the bottom along an upright one
+			if (UserSettingsService.LayoutSettingsService.MindMapTimelineOrientation is MindMapTimelineOrientation.Horizontal)
+			{
+				SetText(MindMapTimelineFlowForwardItem, Strings.MindMapTimelineFlowForward);
+				SetText(MindMapTimelineFlowBackwardItem, Strings.MindMapTimelineFlowBackward);
+			}
+			else
+			{
+				SetText(MindMapTimelineFlowForwardItem, Strings.MindMapTimelineFlowDown);
+				SetText(MindMapTimelineFlowBackwardItem, Strings.MindMapTimelineFlowUp);
+			}
+		}
+
+		private void MindMapTimelineFlowItem_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapTimelineFlow>(tag, out var flow))
+				UserSettingsService.LayoutSettingsService.MindMapTimelineFlow = flow;
+		}
+
+		private void MindMapTimelinePlacementMenu_Opening(object sender, object e)
+		{
+			CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapTimelinePlacement.ToString());
+
+			// The first side is the top of a horizontal axis and the right of an upright one
+			if (UserSettingsService.LayoutSettingsService.MindMapTimelineOrientation is MindMapTimelineOrientation.Horizontal)
+			{
+				SetText(MindMapTimelineTopItem, Strings.MindMapTimelineTop);
+				SetText(MindMapTimelineBottomItem, Strings.MindMapTimelineBottom);
+			}
+			else
+			{
+				SetText(MindMapTimelineTopItem, Strings.MindMapTimelineRight);
+				SetText(MindMapTimelineBottomItem, Strings.MindMapTimelineLeft);
+			}
+
+			SetText(MindMapTimelineBothItem, Strings.MindMapTimelineBoth);
+		}
+
+		private void MindMapTimelinePlacementItem_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapTimelinePlacement>(tag, out var placement))
+				UserSettingsService.LayoutSettingsService.MindMapTimelinePlacement = placement;
+		}
+
+		// The text of an item of a menu that only exists while the timeline does
+		private static void SetText(RadioMenuFlyoutItem? item, string text)
+		{
+			if (item is not null)
+				item.Text = text;
+		}
+
 		// Checks the item of a menu whose tag is the value the settings hold
 		private static void CheckMenuItems(object sender, string value)
 		{
