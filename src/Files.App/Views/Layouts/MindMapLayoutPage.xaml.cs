@@ -462,11 +462,17 @@ namespace Files.App.Views.Layouts
 				RemoveFromSelection(root);
 
 			// The keyboard follows the selection: a show-more row it was on loses the focus
-			if (focusedMore is not null)
-			{
-				focusedMore = null;
-				Send(new FocusMessage("focus", -1), WebViewMessageContext.Default.FocusMessage);
-			}
+			ReleaseMoreFocus();
+		}
+
+		// Takes the focus of the keyboard off the show-more row that had it
+		private void ReleaseMoreFocus()
+		{
+			if (focusedMore is null)
+				return;
+
+			focusedMore = null;
+			Send(new FocusMessage("focus", -1), WebViewMessageContext.Default.FocusMessage);
 		}
 
 		// The messages of the page
@@ -583,11 +589,13 @@ namespace Files.App.Views.Layouts
 			var part = message.TryGetProperty("part", out var partElement) ? partElement.GetString() : "row";
 			var node = GetNodeById(message);
 
-			// The empty map: a tap clears the selection
+			// The empty map: a tap clears the selection and takes the focus of the keyboard off a show-more
+			// row, which the selection does not do while nothing is selected
 			if (node is null)
 			{
 				anchorNode = null;
 				ClearSelection();
+				ReleaseMoreFocus();
 				return;
 			}
 
