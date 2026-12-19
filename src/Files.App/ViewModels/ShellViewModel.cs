@@ -223,6 +223,11 @@ namespace Files.App.ViewModels
 		// Per-folder enumeration budget; a larger folder is skipped instead of stalling the projection.
 		private static readonly TimeSpan RecursiveFolderEnumerationTimeout = TimeSpan.FromSeconds(30);
 
+		// Every storage-folder enumeration is a chain of device round trips on MTP, so a small gate keeps a
+		// burst of parallel requests from stalling the device; a conservative default, tunable on review.
+		private const int MaxStorageFolderEnumerationsAtOnce = 3;
+		private static readonly SemaphoreSlim storageFolderEnumerationGate = new(MaxStorageFolderEnumerationsAtOnce, MaxStorageFolderEnumerationsAtOnce);
+
 		// The cache holds the unfiltered subfolder projection of the current root list. The filter source
 		// revision only changes when the root content can change, not when the spec changes: a filter edit
 		// reuses the collected items and only re-evaluates them (R13).
@@ -1619,7 +1624,15 @@ namespace Files.App.ViewModels
 			}
 		}
 
-		internal async Task<List<ListedItem>> ListFolderItemsAsync(string path, CancellationToken token)
+		/// <summary>
+		/// Lists a folder through the Win32 enumerator.
+		/// </summary>
+		/// <returns>
+		/// <see langword="null"/> when Win32 cannot open the path at all, which is how virtual locations such
+		/// as MTP behave; an empty list when the folder opened but has no displayable entries, or when the
+		/// open or the enumeration timed out or failed.
+		/// </returns>
+		private async Task<List<ListedItem>?> ListFolderItemsFromWin32Async(string path, CancellationToken token)
 		{
 			SafeFindHandle? hFile = null;
 
@@ -1647,7 +1660,7 @@ namespace Files.App.ViewModels
 				hFile = handle;
 
 				if (hFile.IsInvalid)
-					return [];
+					return null;
 
 				using var enumerationCTS = CancellationTokenSource.CreateLinkedTokenSource(token);
 				enumerationCTS.CancelAfter(RecursiveFolderEnumerationTimeout);
@@ -1684,6 +1697,50 @@ namespace Files.App.ViewModels
 			{
 				// ListEntries disposes the handle itself; SafeHandle makes this second disposal harmless.
 				hFile?.Dispose();
+			}
+		}
+
+		// Covers only folders Win32 can enumerate; recursive filtering depends on that.
+		internal async Task<List<ListedItem>> ListFolderItemsAsync(string path, CancellationToken token)
+			=> await ListFolderItemsFromWin32Async(path, token) ?? [];
+
+		internal async Task<List<ListedItem>> ListFolderItemsWithStorageFallbackAsync(string path, CancellationToken token)
+		{
+			var items = await ListFolderItemsFromWin32Async(path, token);
+
+			return items ?? await ListFolderItemsFromStorageFolderAsync(path, token);
+		}
+
+		private async Task<List<ListedItem>> ListFolderItemsFromStorageFolderAsync(string path, CancellationToken token)
+		{
+			try
+			{
+				await storageFolderEnumerationGate.WaitAsync(token);
+
+				try
+				{
+					// Chained resolution like navigation uses; resolving an MTP path directly fails.
+					var folder = await StorageFileExtensions.DangerousGetFolderWithPathFromPathAsync(path, workingRoot, currentStorageFolder);
+
+					if (folder.Item is null)
+						return [];
+
+					return await UniversalStorageEnumerator.ListEntries(folder.Item, folder, token, -1, GetPreloadIconSize(), intermediateAction: null!);
+				}
+				finally
+				{
+					storageFolderEnumerationGate.Release();
+				}
+			}
+			catch (OperationCanceledException) when (token.IsCancellationRequested)
+			{
+				throw;
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Skipped a folder that only a storage folder could list: {Path}", LogPathHelper.RedactPath(path));
+
+				return [];
 			}
 		}
 
