@@ -369,6 +369,37 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
+		public void FindAll_AlsoReturnsWhatTheExtraMatchSays()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			tree.SetChildren(tree.Root, [Folder(@"C:\Root\A"), File(@"C:\Root\b.txt")]);
+			tree.SetChildren(tree.Root.Children![0], [File(@"C:\Root\A\a1.txt"), File(@"C:\Root\A\a2.txt")]);
+
+			// The name of b.txt holds nothing of the query: the extra match alone takes it
+			CollectionAssert.AreEqual(
+				new[] { "A", "a1.txt", "a2.txt", "b.txt" },
+				tree.FindAll("a", node => node.Name == "b.txt").Select(n => n.Name).ToArray());
+
+			// Without a query there is nothing to search, whatever the extra match says
+			Assert.IsEmpty(tree.FindAll("   ", node => true));
+		}
+
+		[TestMethod]
+		public void FindAll_WithoutAnExtraMatch_MatchesTheNameOnly()
+		{
+			var tree = ThreeLevelTree();
+			tree.CollapseAll();
+			tree.Root.Children![1].Item.TranslatedName = "a translation";
+			tree.Root.Children[0].Children![1].Item.AiSummary = "a summary";
+
+			CollectionAssert.AreEqual(new[] { "a2" }, tree.FindAll("  A2 ").Select(n => n.Name).ToArray());
+			CollectionAssert.AreEqual(new[] { "A", "a1", "a2" }, tree.FindAll("a").Select(n => n.Name).ToArray());
+			CollectionAssert.AreEqual(new[] { "A", "a1", "a2" }, tree.FindAll("a", null).Select(n => n.Name).ToArray());
+			Assert.IsEmpty(tree.FindAll("   "));
+			Assert.IsEmpty(tree.FindAll(null));
+		}
+
+		[TestMethod]
 		public void Reveal_ExpandsCollapsedAncestors_AndReportsWhetherAnythingChanged()
 		{
 			var tree = ThreeLevelTree();

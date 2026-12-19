@@ -1176,9 +1176,10 @@ namespace Files.App.Views.Layouts
 		internal void ScrollToRoot()
 			=> ScrollToTop();
 
-		// Searches the drawn map for the query and draws it again. The nodes whose name holds the query
-		// stay as they are and the other drawn nodes are dimmed, all of them when nothing matches.
-		// A hit below a collapsed folder is revealed for the new query; the folders fold freely afterwards.
+		// Searches the drawn map for the query and draws it again. The nodes whose name or AI lines
+		// hold the query stay as they are and the other drawn nodes are dimmed, all of them when
+		// nothing matches. A hit below a collapsed folder is revealed for the new query; the folders
+		// fold freely afterwards.
 		internal void SetSearch(string? query)
 		{
 			try
@@ -1186,7 +1187,7 @@ namespace Files.App.Views.Layouts
 				searchQuery = query?.Trim() ?? string.Empty;
 
 				if (Tree is { } tree)
-					tree.Reveal(tree.FindAll(searchQuery));
+					tree.Reveal(tree.FindAll(searchQuery, ShowsAiLines ? MatchesAiText : null));
 
 				RenderMap();
 			}
@@ -1195,6 +1196,14 @@ namespace Files.App.Views.Layouts
 				LogFailure("The mind map could not be searched.", ex);
 			}
 		}
+
+		// Whether one of the AI lines drawn below a node's name holds the query
+		private bool MatchesAiText(MindMapNode node)
+			=> !node.IsMore
+				&& ((MindMapAiLines.ShowsTranslation(node.Item, node.IsMore)
+						&& (node.Item.TranslatedName?.Contains(searchQuery.Trim(), StringComparison.OrdinalIgnoreCase) ?? false))
+					|| (MindMapAiLines.ShowsSummary(node.Item, node.IsMore)
+						&& (node.Item.AiSummary?.Contains(searchQuery.Trim(), StringComparison.OrdinalIgnoreCase) ?? false)));
 
 		// Selects the hit after or before the selected one, going round at the ends, and scrolls it
 		// into view. The focus stays where it is, so the search box keeps receiving the keys.
@@ -1572,7 +1581,7 @@ namespace Files.App.Views.Layouts
 			}
 
 			// The hits only say which drawn nodes a query dims: the map stays folded as the user left it
-			searchHits = tree.FindAll(searchQuery);
+			searchHits = tree.FindAll(searchQuery, ShowsAiLines ? MatchesAiText : null);
 
 			// Nothing is dimmed without a query; a query without a single hit dims everything that is drawn
 			dimmed = [];
