@@ -1577,6 +1577,10 @@ namespace Files.App.Views.Layouts
 
 		private void ColumnItem_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
 		{
+			// Rows recreate their cells when the layout version changes, so every column reports it, with or without a header.
+			if (e.PropertyName == nameof(DetailsLayoutColumnItem.LengthIncludingGridSplitter))
+				ColumnsViewModel.NotifyLayoutChanged();
+
 			if (_suspendColumnHeaderOrderUpdate || e.PropertyName != nameof(DetailsLayoutColumnItem.Visibility))
 				return;
 
@@ -1616,7 +1620,7 @@ namespace Files.App.Views.Layouts
 			splitter.ManipulationCompleted += GridSplitter_ManipulationCompleted;
 			splitter.PreviewKeyUp += GridSplitter_PreviewKeyUp;
 
-			return new(new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }, header, splitter, ColumnsViewModel.NotifyLayoutChanged);
+			return new(new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }, header, splitter);
 		}
 
 		private string GetColumnDisplayName(string id)
@@ -1666,7 +1670,7 @@ namespace Files.App.Views.Layouts
 		private Task LoadShellPropertiesAsync(ListedItem item)
 			=> ShellPropertyValueLoader.LoadAsync(item, ColumnsViewModel.PropertyColumnIds);
 
-		private sealed class ColumnHeader(ColumnDefinition column, ColumnDefinition divider, DataGridHeader header, Files.App.Controls.GridSplitter splitter, Action layoutChanged)
+		private sealed class ColumnHeader(ColumnDefinition column, ColumnDefinition divider, DataGridHeader header, Files.App.Controls.GridSplitter splitter)
 		{
 			private DetailsLayoutColumnItem? _item;
 
@@ -1698,8 +1702,6 @@ namespace Files.App.Views.Layouts
 			{
 				if (e.PropertyName is nameof(DetailsLayoutColumnItem.Length) or nameof(DetailsLayoutColumnItem.MaxLength) or nameof(DetailsLayoutColumnItem.Visibility))
 					UpdateLayout();
-				else if (e.PropertyName is nameof(DetailsLayoutColumnItem.LengthIncludingGridSplitter))
-					layoutChanged();
 			}
 
 			private void UpdateLayout()
