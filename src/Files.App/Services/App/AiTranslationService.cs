@@ -121,15 +121,18 @@ namespace Files.App.Services
 		private PageSession CreateSession(IShellPage page, WeakReference<IShellPage> weakPage)
 		{
 			string folderPath = page.ShellViewModel?.CurrentFolder?.ItemPath ?? string.Empty;
+			var source = page.SlimContentPage as IAiItemSource;
 
 			var session = new AiTranslationSession(
-				page.ShellViewModel?.GetFullItemListSnapshot() ?? [],
+				source?.GetItems() ?? page.ShellViewModel?.GetFullItemListSnapshot() ?? [],
 				_clientFactory(AiServiceSlot.Translation),
 				CanSummarize ? _clientFactory(AiServiceSlot.Summary) : null,
 				_cache,
 				_settings.ResolveTargetLanguage(),
 				// A page that cannot be reached anymore is no longer the target of the session.
-				() => weakPage.TryGetTarget(out var target) && target.ShellViewModel?.CurrentFolder?.ItemPath == folderPath);
+				() => weakPage.TryGetTarget(out var target)
+					&& target.ShellViewModel?.CurrentFolder?.ItemPath == folderPath
+					&& (source is null || target.SlimContentPage is IAiItemSource));
 
 			return new PageSession(this, page, weakPage, session);
 		}
@@ -167,9 +170,11 @@ namespace Files.App.Services
 			private readonly AiTranslationService _service;
 			private readonly WeakReference<IShellPage> _weakPage;
 			private readonly WeakReference<ShellViewModel>? _weakViewModel;
+			private readonly WeakReference<IAiItemSource>? _weakSource;
 			private readonly string _workingDirectory;
 			private readonly ShellViewModel.WorkingDirectoryModifiedEventHandler _workingDirectoryModified;
 			private readonly ShellViewModel.ItemLoadStatusChangedEventHandler _itemLoadStatusChanged;
+			private readonly EventHandler _itemsChanged;
 			private readonly object _lock = new();
 
 			private int _runs;
@@ -188,10 +193,12 @@ namespace Files.App.Services
 				// The path the session started in; only a different one leaves the session's items behind.
 				_workingDirectory = viewModel?.WorkingDirectory ?? string.Empty;
 				_weakViewModel = viewModel is null ? null : new WeakReference<ShellViewModel>(viewModel);
+				_weakSource = page.SlimContentPage is IAiItemSource source ? new WeakReference<IAiItemSource>(source) : null;
 
 				// The handlers are kept, so that the subscription can be removed again.
 				_workingDirectoryModified = OnWorkingDirectoryModified;
 				_itemLoadStatusChanged = OnItemLoadStatusChanged;
+				_itemsChanged = OnItemsChanged;
 			}
 
 			/// <summary>
@@ -233,6 +240,10 @@ namespace Files.App.Services
 
 				viewModel.WorkingDirectoryModified += _workingDirectoryModified;
 				viewModel.ItemLoadStatusChanged += _itemLoadStatusChanged;
+
+				if (_weakSource is not null && _weakSource.TryGetTarget(out var source))
+					source.ItemsChanged += _itemsChanged;
+
 				_attached = true;
 			}
 
@@ -243,12 +254,18 @@ namespace Files.App.Services
 
 				_attached = false;
 
+				if (_weakSource is not null && _weakSource.TryGetTarget(out var source))
+					source.ItemsChanged -= _itemsChanged;
+
 				if (_weakViewModel is null || !_weakViewModel.TryGetTarget(out var viewModel))
 					return;
 
 				viewModel.WorkingDirectoryModified -= _workingDirectoryModified;
 				viewModel.ItemLoadStatusChanged -= _itemLoadStatusChanged;
 			}
+
+			private void OnItemsChanged(object? sender, EventArgs e)
+				=> Session.SourceChanged();
 
 			private void OnWorkingDirectoryModified(object? sender, WorkingDirectoryModifiedEventArgs e)
 			{

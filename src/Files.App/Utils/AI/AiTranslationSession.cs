@@ -2,11 +2,13 @@
 // Licensed under the MIT License.
 
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 
 namespace Files.App.Utils.AI
 {
 	/// <summary>
 	/// Translates the names and summarizes the folders of one item list, one request at a time per chain.
+	/// A session that follows a source keeps running and takes in the items the source draws later.
 	/// </summary>
 	internal sealed class AiTranslationSession
 	{
@@ -22,11 +24,19 @@ namespace Files.App.Utils.AI
 		private readonly IAiTranslationCache _cache;
 		private readonly string _language;
 		private readonly Func<bool> _isCurrent;
+		private readonly IAiItemSource? _source;
+
+		// Both chains take in the items the source drew since the last round, so they meet here.
+		private readonly object _drawnLock = new();
+		private readonly HashSet<ListedItem> _drawn = new(ReferenceEqualityComparer.Instance);
+		private readonly ConcurrentQueue<(ListedItem File, TaskCompletionSource Completion)> _queuedFiles = new();
+
+		private TaskCompletionSource<bool> _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		private CancellationTokenSource? _translationCts;
 		private CancellationTokenSource? _summaryCts;
 
-		public AiTranslationSession(IReadOnlyList<ListedItem> items, IAiClient translationClient, IAiClient? summaryClient, IAiTranslationCache cache, string language, Func<bool> isCurrent)
+		public AiTranslationSession(IReadOnlyList<ListedItem> items, IAiClient translationClient, IAiClient? summaryClient, IAiTranslationCache cache, string language, Func<bool> isCurrent, IAiItemSource? source = null)
 		{
 			_items = items;
 			_translationClient = translationClient;
@@ -34,6 +44,17 @@ namespace Files.App.Utils.AI
 			_cache = cache;
 			_language = language;
 			_isCurrent = isCurrent;
+			_source = source;
+		}
+
+		/// <summary>
+		/// Wakes the chains of a session that follows a source, so that they read the source again.
+		/// </summary>
+		public void SourceChanged()
+		{
+			var previous = Interlocked.Exchange(ref _wake, new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously));
+
+			previous.TrySetResult(true);
 		}
 
 		/// <summary>
@@ -89,17 +110,29 @@ namespace Files.App.Utils.AI
 
 			try
 			{
-				FillFromCache();
-				Done = CountTranslated();
+				if (_source is null)
+				{
+					FillFromCache();
+					Done = CountTranslated();
 
-				// The chains read folders, send requests and write back item properties, so they must not run on the caller's thread.
-				await Task.Run(() => RunChainsAsync(translationCts.Token, summaryCts.Token)).ConfigureAwait(false);
+					// The chains read folders, send requests and write back item properties, so they must not run on the caller's thread.
+					await Task.Run(() => RunChainsAsync(translationCts.Token, summaryCts.Token)).ConfigureAwait(false);
+				}
+				else
+				{
+					// The source hands out its items to the chains, so a live run reads them on the thread pool as well.
+					await Task.Run(() => RunLiveChainsAsync(translationCts.Token, summaryCts.Token)).ConfigureAwait(false);
+				}
 			}
 			finally
 			{
 				Interlocked.CompareExchange(ref _translationCts, null, translationCts);
 				Interlocked.CompareExchange(ref _summaryCts, null, summaryCts);
 				await _cache.SaveAsync();
+
+				// A call that waits in the queue of a session that ended has nobody left to answer it.
+				if (_source is not null)
+					CompleteQueuedFiles();
 			}
 		}
 
@@ -133,6 +166,28 @@ namespace Files.App.Utils.AI
 		{
 			if (_summaryClient is null)
 				return;
+
+			// A session that follows a source keeps its summary chain, so the files wait in the queue of that chain.
+			if (_source is not null && Volatile.Read(ref _translationCts) is not null)
+			{
+				if (files.Count == 0)
+					return;
+
+				var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+				foreach (var file in files)
+					_queuedFiles.Enqueue((file, completion));
+
+				SourceChanged();
+
+				// A session that ended between the check and the queue leaves nobody to answer the request.
+				if (Volatile.Read(ref _translationCts) is null)
+					CompleteQueuedFiles();
+
+				await completion.Task;
+
+				return;
+			}
 
 			// One request at a time, so a translation run keeps the session until it ends.
 			if (Volatile.Read(ref _translationCts) is not null)
@@ -205,6 +260,167 @@ namespace Files.App.Utils.AI
 				if (!await SummarizeBatchAsync(batch, cancellationToken))
 					break;
 			}
+		}
+
+		// The two chains of a session that follows a source run until the session stops, so that items drawn later are still taken in.
+		private async Task RunLiveChainsAsync(CancellationToken translationToken, CancellationToken summaryToken)
+		{
+			await Task.WhenAll(
+				RunLiveTranslationChainAsync(translationToken),
+				RunLiveSummaryChainAsync(summaryToken));
+		}
+
+		private async Task RunLiveTranslationChainAsync(CancellationToken cancellationToken)
+		{
+			var progress = new ProgressThrottle(ProgressInterval, RaiseProgress);
+
+			try
+			{
+				while (!cancellationToken.IsCancellationRequested)
+				{
+					var wake = Volatile.Read(ref _wake).Task;
+					var items = _source!.GetItems();
+
+					bool isNew = ObserveItems(items);
+					CountDone(items);
+					bool requested = false;
+
+					foreach (var batch in items.Where(NeedsTranslation).Chunk(GetBatchSize(_translationClient)))
+					{
+						if (cancellationToken.IsCancellationRequested)
+							break;
+
+						if (!IsCurrent())
+							break;
+
+						requested = true;
+
+						if (!await TranslateBatchAsync(batch, cancellationToken, progress))
+							break;
+					}
+
+					if ((isNew || requested) && !cancellationToken.IsCancellationRequested)
+						await _cache.SaveAsync();
+
+					if (!await WaitForSourceAsync(wake, cancellationToken))
+						break;
+				}
+			}
+			finally
+			{
+				// A chain that ends or stops still reports the count it reached.
+				progress.Flush();
+			}
+		}
+
+		private async Task RunLiveSummaryChainAsync(CancellationToken cancellationToken)
+		{
+			if (_summaryClient is null)
+				return;
+
+			while (!cancellationToken.IsCancellationRequested)
+			{
+				var wake = Volatile.Read(ref _wake).Task;
+				var items = _source!.GetItems();
+
+				bool isNew = ObserveItems(items);
+				bool requested = false;
+
+				foreach (var batch in items.Where(NeedsSummary).Chunk(GetBatchSize(_summaryClient)))
+				{
+					if (cancellationToken.IsCancellationRequested)
+						break;
+
+					if (!IsCurrent())
+						break;
+
+					requested = true;
+
+					if (!await SummarizeBatchAsync(batch, cancellationToken))
+						break;
+				}
+
+				while (_queuedFiles.TryDequeue(out var queued))
+				{
+					try
+					{
+						if (cancellationToken.IsCancellationRequested || !IsCurrent())
+							break;
+
+						requested = true;
+
+						await SummarizeAsync(new[] { queued.File }, cancellationToken);
+					}
+					finally
+					{
+						// The files of one call share a completion, so the call ends once its last file left the queue.
+						if (!IsQueued(queued.Completion))
+							queued.Completion.TrySetResult();
+					}
+				}
+
+				if ((isNew || requested) && !cancellationToken.IsCancellationRequested)
+					await _cache.SaveAsync();
+
+				if (!await WaitForSourceAsync(wake, cancellationToken))
+					break;
+			}
+		}
+
+		// Fills the items the source drew since the last round and reports whether it drew any.
+		private bool ObserveItems(IReadOnlyList<ListedItem> items)
+		{
+			bool isNew;
+			bool isCountChanged;
+
+			lock (_drawnLock)
+			{
+				isNew = false;
+
+				foreach (var item in items)
+					if (_drawn.Add(item))
+					{
+						FillFromCache(item);
+						isNew = true;
+					}
+
+				isCountChanged = items.Count != Total;
+				Total = items.Count;
+			}
+
+			if (isCountChanged)
+				RaiseProgress();
+
+			return isNew;
+		}
+
+		// Only the translation chain counts, because it is the one that counts as it writes.
+		private void CountDone(IReadOnlyList<ListedItem> items)
+			=> Done = items.Count(item => !string.IsNullOrEmpty(item.TranslatedName));
+
+		// Returns false when the session was stopped while the chain waited for the source.
+		private static async Task<bool> WaitForSourceAsync(Task wake, CancellationToken cancellationToken)
+		{
+			try
+			{
+				await wake.WaitAsync(cancellationToken);
+
+				return true;
+			}
+			catch (OperationCanceledException)
+			{
+				return false;
+			}
+		}
+
+		private bool IsQueued(TaskCompletionSource completion)
+			=> _queuedFiles.Any(entry => ReferenceEquals(entry.Completion, completion));
+
+		// Ends the calls that wait in the queue, so that nobody waits for a request that is not sent anymore.
+		private void CompleteQueuedFiles()
+		{
+			while (_queuedFiles.TryDequeue(out var queued))
+				queued.Completion.TrySetResult();
 		}
 
 		private async Task SummarizeAsync(IReadOnlyList<ListedItem> files, CancellationToken cancellationToken)
@@ -431,16 +647,19 @@ namespace Files.App.Utils.AI
 		private void FillFromCache()
 		{
 			foreach (var item in _items)
-			{
-				if (string.IsNullOrEmpty(item.ItemPath))
-					continue;
+				FillFromCache(item);
+		}
 
-				if (_cache.Get(AiTranslationCache.TranslationKey(item.ItemPath, item.ItemNameRaw ?? string.Empty, _language)) is { Length: > 0 } translation)
-					item.TranslatedName = translation;
+		private void FillFromCache(ListedItem item)
+		{
+			if (string.IsNullOrEmpty(item.ItemPath))
+				return;
 
-				if (_cache.Get(AiTranslationCache.SummaryKey(item.ItemPath, _language, item.ItemDateModifiedReal)) is { Length: > 0 } summary)
-					item.AiSummary = summary;
-			}
+			if (_cache.Get(AiTranslationCache.TranslationKey(item.ItemPath, item.ItemNameRaw ?? string.Empty, _language)) is { Length: > 0 } translation)
+				item.TranslatedName = translation;
+
+			if (_cache.Get(AiTranslationCache.SummaryKey(item.ItemPath, _language, item.ItemDateModifiedReal)) is { Length: > 0 } summary)
+				item.AiSummary = summary;
 		}
 
 		private void CacheTranslation(ListedItem item, string translation)

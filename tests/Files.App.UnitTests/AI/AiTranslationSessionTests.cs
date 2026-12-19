@@ -919,6 +919,159 @@ namespace Files.App.UnitTests.AI
 			Assert.IsFalse(file.IsAiSummaryPending);
 		}
 
+		[TestMethod]
+		public async Task StartAsync_WithLiveSource_TranslatesItemsThatAppearLater()
+		{
+			var first = CreateFile(@"C:\items\a.txt", "a.txt");
+			var second = CreateFile(@"C:\items\b.txt", "b.txt");
+			var source = new FakeItemSource();
+			source.Push(first);
+			var client = new FakeAiClient();
+			var session = CreateLiveSession(source, client, null, new FakeAiTranslationCache(), () => true);
+
+			var run = session.StartAsync();
+			await WaitUntilAsync(() => first.TranslatedName is not null, "The item the source held at the start was not translated.");
+
+			source.Push(first, second);
+			await WaitUntilAsync(() => second.TranslatedName is not null, "The item the source drew later was not translated.");
+
+			Assert.AreEqual("t0", second.TranslatedName);
+			Assert.AreEqual(2, session.Total);
+			Assert.IsTrue(session.IsRunning);
+
+			session.Stop();
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+		}
+
+		[TestMethod]
+		public async Task StartAsync_WithLiveSource_FillsNewItemsFromCacheWithoutRequestingThem()
+		{
+			var first = CreateFile(@"C:\items\a.txt", "a.txt");
+			var second = CreateFile(@"C:\items\b.txt", "b.txt");
+			var cache = new FakeAiTranslationCache();
+			cache.Set(AiTranslationCache.TranslationKey(second.ItemPath!, "b.txt", Language), "乙");
+			var source = new FakeItemSource();
+			source.Push(first);
+			var client = new FakeAiClient();
+			var session = CreateLiveSession(source, client, null, cache, () => true);
+
+			var run = session.StartAsync();
+			await WaitUntilAsync(() => first.TranslatedName is not null, "The item the source held at the start was not translated.");
+
+			source.Push(first, second);
+			await WaitUntilAsync(() => second.TranslatedName is not null, "The item the source drew later was not filled from the cache.");
+
+			Assert.AreEqual("乙", second.TranslatedName);
+			Assert.AreEqual(1, client.Batches.Count);
+			Assert.IsFalse(client.Batches.Any(batch => batch.Contains("b.txt")));
+
+			session.Stop();
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+		}
+
+		[TestMethod]
+		public async Task StartAsync_WithLiveSource_SavesTheCacheWhenCaughtUpAndWhenStopped()
+		{
+			var item = CreateFile(@"C:\items\a.txt", "a.txt");
+			var source = new FakeItemSource();
+			source.Push(item);
+			var cache = new FakeAiTranslationCache();
+			var session = CreateLiveSession(source, new FakeAiClient(), null, cache, () => true);
+
+			var run = session.StartAsync();
+			await WaitUntilAsync(() => cache.SaveCount >= 1, "The session did not save the cache after it caught up.");
+
+			int saveCount = cache.SaveCount;
+
+			session.Stop();
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.AreEqual(saveCount + 1, cache.SaveCount);
+		}
+
+		[TestMethod]
+		public async Task StartAsync_WithLiveSource_StopsWhenTheTargetIsNoLongerCurrent()
+		{
+			var first = CreateFile(@"C:\items\a.txt", "a.txt");
+			var second = CreateFile(@"C:\items\b.txt", "b.txt");
+			var source = new FakeItemSource();
+			source.Push(first);
+			var client = new FakeAiClient();
+			var isCurrent = true;
+			var session = CreateLiveSession(source, client, null, new FakeAiTranslationCache(), () => isCurrent);
+
+			var run = session.StartAsync();
+			await WaitUntilAsync(() => first.TranslatedName is not null, "The item the source held at the start was not translated.");
+
+			isCurrent = false;
+			source.Push(first, second);
+
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.AreEqual(1, client.Batches.Count);
+			Assert.IsNull(second.TranslatedName);
+			Assert.IsFalse(session.IsRunning);
+		}
+
+		[TestMethod]
+		public async Task SummarizeFilesAsync_WithLiveSource_QueuesFilesWhileTranslating()
+		{
+			var item = CreateFile(@"C:\items\a.txt", "a.txt");
+			var source = new FakeItemSource();
+			source.Push(item);
+			var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var summaryClient = new FakeAiClient();
+			summaryClient.FileHandler = async (_, cancellationToken) =>
+			{
+				await release.Task.WaitAsync(cancellationToken);
+
+				return "摘要";
+			};
+			var session = CreateLiveSession(source, new FakeAiClient(), summaryClient, new FakeAiTranslationCache(), () => true);
+
+			var run = session.StartAsync();
+			await WaitUntilAsync(() => item.TranslatedName is not null, "The item the source held at the start was not translated.");
+
+			var file = CreateFile(@"C:\items\notes.txt", "notes.txt");
+			var summary = session.SummarizeFilesAsync(new[] { file });
+
+			// The run owns the session, so the file waits for the summary chain instead of returning at once.
+			Assert.IsFalse(summary.IsCompleted);
+
+			release.TrySetResult();
+			await summary.WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.AreEqual(1, summaryClient.Files.Count);
+			Assert.AreEqual("摘要", file.AiSummary);
+			Assert.IsNull(file.AiSummaryError);
+
+			session.Stop();
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+		}
+
+		[TestMethod]
+		public async Task SummarizeFilesAsync_WithLiveSource_EndsWhenTheSessionStops()
+		{
+			var item = CreateFile(@"C:\items\a.txt", "a.txt");
+			var source = new FakeItemSource();
+			source.Push(item);
+			var summaryClient = new FakeAiClient();
+			var session = CreateLiveSession(source, new FakeAiClient(), summaryClient, new FakeAiTranslationCache(), () => true);
+
+			var run = session.StartAsync();
+			await WaitUntilAsync(() => item.TranslatedName is not null, "The item the source held at the start was not translated.");
+
+			var file = CreateFile(@"C:\items\notes.txt", "notes.txt");
+			var summary = session.SummarizeFilesAsync(new[] { file });
+
+			session.Stop();
+			await run.WaitAsync(TimeSpan.FromSeconds(10));
+			await summary.WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.IsTrue(summary.IsCompletedSuccessfully);
+			Assert.IsFalse(session.IsRunning);
+		}
+
 		private static bool IsServiceRegistered<TService>()
 		{
 			try
@@ -929,6 +1082,25 @@ namespace Files.App.UnitTests.AI
 			{
 				return false;
 			}
+		}
+
+		// Waits for a value that another thread writes, so that the assertions never run before it.
+		private static async Task WaitUntilAsync(Func<bool> condition, string message)
+		{
+			for (int attempt = 0; attempt < 1000 && !condition(); attempt++)
+				await Task.Delay(10);
+
+			Assert.IsTrue(condition(), message);
+		}
+
+		// The service hands the changes of a source to the session it built, so a test that builds the session itself does the same.
+		private static AiTranslationSession CreateLiveSession(FakeItemSource source, IAiClient translationClient, IAiClient? summaryClient, IAiTranslationCache cache, Func<bool> isCurrent)
+		{
+			var session = new AiTranslationSession(source.GetItems(), translationClient, summaryClient, cache, Language, isCurrent, source);
+
+			source.ItemsChanged += (_, _) => session.SourceChanged();
+
+			return session;
 		}
 
 		private static ListedItem CreateFile(string path, string name)
@@ -968,6 +1140,21 @@ namespace Files.App.UnitTests.AI
 				yield return item;
 
 			throw failure;
+		}
+
+		private sealed class FakeItemSource : IAiItemSource
+		{
+			public IReadOnlyList<ListedItem> Items = [];
+
+			public event EventHandler? ItemsChanged;
+
+			public IReadOnlyList<ListedItem> GetItems() => Items;
+
+			public void Push(params ListedItem[] items)
+			{
+				Items = items;
+				ItemsChanged?.Invoke(this, EventArgs.Empty);
+			}
 		}
 
 		private sealed class FakeAiClient : IAiClient
