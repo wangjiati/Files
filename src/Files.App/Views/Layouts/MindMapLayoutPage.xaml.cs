@@ -1895,7 +1895,7 @@ namespace Files.App.Views.Layouts
 		/// The SVG of the map that was drawn last, or null before the first drawing.
 		/// </summary>
 		internal string? ExportSvg()
-			=> sentMessage is { } message ? MindMapSvgExporter.Export(message, iconUrls, FitName) : null;
+			=> sentMessage is { } message ? MindMapSvgExporter.Export(message, iconUrls, FitName, FitTranslation, FitSummary) : null;
 
 		/// <summary>
 		/// Asks the page for a picture of the whole map and returns its bytes, or null when the page
@@ -1955,6 +1955,12 @@ namespace Files.App.Views.Layouts
 
 			return FitText(node.Name, weight, size, null, node.NameW);
 		}
+
+		private string FitTranslation(MapNode node)
+			=> FitText(node.Translation ?? string.Empty, FontWeights.Normal, zoomMetrics.FontSize, MindMapStyle.TranslationFontFamily, node.NameW);
+
+		private string FitSummary(MapNode node)
+			=> FitText(node.Summary ?? string.Empty, FontWeights.Normal, zoomMetrics.FontSize - 2, null, node.NameW);
 
 		private string FitText(string text, Windows.UI.Text.FontWeight weight, double size, string? family, double room)
 		{

@@ -19,12 +19,16 @@ namespace Files.App.Helpers
 
 		/// <summary>
 		/// The SVG of a map. <paramref name="iconUrls"/> holds the icons by the key the nodes name
-		/// them with, and <paramref name="fitName"/> gives the name of a node as it is drawn.
+		/// them with, <paramref name="fitName"/> gives the name of a node as it is drawn, and
+		/// <paramref name="fitTranslation"/> and <paramref name="fitSummary"/> do the same for the
+		/// lines below it.
 		/// </summary>
 		public static string Export(
 			MapMessage map,
 			IReadOnlyDictionary<string, string> iconUrls,
-			Func<MapNode, string> fitName)
+			Func<MapNode, string> fitName,
+			Func<MapNode, string>? fitTranslation = null,
+			Func<MapNode, string>? fitSummary = null)
 		{
 			var theme = map.Theme;
 			var style = map.Style;
@@ -44,8 +48,6 @@ namespace Files.App.Helpers
 
 			foreach (var node in map.Nodes)
 			{
-				var middle = node.Y + node.H / 2;
-
 				if (node.Fill is not null || node.Stroke is not null)
 				{
 					builder.Append("<rect")
@@ -92,11 +94,32 @@ namespace Files.App.Helpers
 				else
 				{
 					builder.Append("<text")
-						.Append($" x=\"{Number(node.NameX)}\" y=\"{Number(middle + 1)}\"")
+						.Append($" x=\"{Number(node.NameX)}\" y=\"{Number(node.Y + metrics.NodeHeight / 2 + 1)}\"")
 						.Append($" font-family=\"{Escape(map.Font)}\" font-size=\"{Number(size)}\" font-weight=\"{weight}\"")
 						.Append($" fill=\"{node.TextColor}\" dominant-baseline=\"middle\">")
 						.Append(Escape(fitName(node)))
 						.Append("</text>\n");
+
+					// The lines below the name, where the page put them
+					if (node.Translation is { Length: > 0 } translation)
+					{
+						builder.Append("<text")
+							.Append($" x=\"{Number(node.NameX)}\" y=\"{Number(node.TranslationY + 1)}\"")
+							.Append($" font-family=\"{Escape(map.TranslationFont)}\" font-size=\"{Number(metrics.FontSize)}\" font-weight=\"400\"")
+							.Append($" fill=\"{node.TextColor}\" dominant-baseline=\"middle\">")
+							.Append(Escape(fitTranslation?.Invoke(node) ?? translation))
+							.Append("</text>\n");
+					}
+
+					if (node.Summary is { Length: > 0 } summary)
+					{
+						builder.Append("<text")
+							.Append($" x=\"{Number(node.NameX)}\" y=\"{Number(node.SummaryY + 1)}\"")
+							.Append($" font-family=\"{Escape(map.Font)}\" font-size=\"{Number(metrics.FontSize - 2)}\" font-weight=\"400\"")
+							.Append($" fill=\"{node.TextColor}\" fill-opacity=\"0.7\" dominant-baseline=\"middle\">")
+							.Append(Escape(fitSummary?.Invoke(node) ?? summary))
+							.Append("</text>\n");
+					}
 				}
 
 				if (node.Handle)

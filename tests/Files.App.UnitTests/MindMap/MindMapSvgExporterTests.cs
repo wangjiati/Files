@@ -136,5 +136,57 @@ namespace Files.App.UnitTests.MindMap
 
 			StringAssert.Contains(path, "M 190 52 L 190 80 L 132 80");
 		}
+
+		// The lines below the name of a card that shows them: the translation in the font of the
+		// translations and the summary smaller and fainter
+		[TestMethod]
+		public void Export_WritesTheTranslationInItsOwnFontAndTheSummarySmallerAndFainter()
+		{
+			var node = RootNode() with
+			{
+				H = 64,
+				Translation = "译文",
+				TranslationY = 32,
+				Summary = "摘要",
+				SummaryY = 50,
+			};
+
+			var map = Map([node], []) with { TranslationFont = "FangSong, 仿宋" };
+			var svg = MindMapSvgExporter.Export(map, new Dictionary<string, string>(), n => n.Name);
+
+			StringAssert.Contains(svg, "font-family=\"FangSong, 仿宋\" font-size=\"14\" font-weight=\"400\"");
+			StringAssert.Contains(svg, "font-size=\"12\"");
+			StringAssert.Contains(svg, "fill-opacity=\"0.7\"");
+			StringAssert.Contains(svg, "y=\"33\"");
+			StringAssert.Contains(svg, "y=\"51\"");
+			StringAssert.Contains(svg, ">译文<");
+			StringAssert.Contains(svg, ">摘要<");
+
+			// A card of several lines writes its name on its first line, not in the middle of the card
+			var name = svg.Split('\n').Single(line => line.Contains(">Root</text>"));
+
+			StringAssert.Contains(name, "y=\"41\"");
+			Assert.IsFalse(name.Contains("y=\"59\""));
+		}
+
+		// An upright card writes its name one character below the other and nothing below that
+		[TestMethod]
+		public void Export_LeavesOutTheLinesOfAnUprightCard()
+		{
+			var node = RootNode() with
+			{
+				H = 64,
+				Upright = true,
+				Translation = "译文",
+				TranslationY = 32,
+				Summary = "摘要",
+				SummaryY = 50,
+			};
+
+			var map = Map([node], []) with { TranslationFont = "FangSong, 仿宋" };
+			var svg = MindMapSvgExporter.Export(map, new Dictionary<string, string>(), n => n.Name);
+
+			Assert.IsFalse(svg.Contains("译文"));
+		}
 	}
 }

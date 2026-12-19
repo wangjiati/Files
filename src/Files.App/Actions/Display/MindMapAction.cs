@@ -160,7 +160,7 @@ namespace Files.App.Actions
 			if (context.ShellPage?.SlimContentPage is not MindMapLayoutPage page || page.Tree is not { } tree)
 				return;
 
-			var text = MindMapExporter.ExportMarkdown(tree);
+			var text = MindMapExporter.ExportMarkdown(tree, page.ShowsAiLines);
 
 			try
 			{
