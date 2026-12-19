@@ -264,7 +264,8 @@
     const theme = state.theme;
     const m = state.metrics;
     const style = state.style;
-    const middle = node.y + node.h / 2;
+    // The middle of the first line of the card; the lines below it lie where the host put them
+    const firstLine = node.y + m.nodeHeight / 2;
 
     target.globalAlpha = node.dimmed ? 0.4 : 1;
 
@@ -311,35 +312,52 @@
       }
     }
 
-    if (node.renaming) {
-      target.globalAlpha = 1;
-      return;
-    }
-
     const font = fontOf(node);
     target.font = font;
     target.fillStyle = node.textColor || theme.text;
     target.textBaseline = 'middle';
 
-    if (node.upright) {
-      // One character below the other, the way a slip of bamboo is written
-      const lineHeight = m.fontSize + 4;
-      const lines = Math.max(1, Math.floor(node.nameH / lineHeight));
-      const characters = Array.from(node.name);
-      const text = characters.length > lines ? characters.slice(0, lines - 1).join('') + '…' : node.name;
+    // The name is left out while it is edited in the box, which covers the first line alone
+    if (!node.renaming) {
+      if (node.upright) {
+        // One character below the other, the way a slip of bamboo is written
+        const lineHeight = m.fontSize + 4;
+        const lines = Math.max(1, Math.floor(node.nameH / lineHeight));
+        const characters = Array.from(node.name);
+        const text = characters.length > lines ? characters.slice(0, lines - 1).join('') + '…' : node.name;
 
-      target.textAlign = 'center';
-      let y = node.nameY + lineHeight / 2;
-      for (const character of Array.from(text)) {
-        target.fillText(character, node.nameX + node.nameW / 2, y);
-        y += lineHeight;
+        target.textAlign = 'center';
+        let y = node.nameY + lineHeight / 2;
+        for (const character of Array.from(text)) {
+          target.fillText(character, node.nameX + node.nameW / 2, y);
+          y += lineHeight;
+        }
+        target.textAlign = 'start';
+      } else {
+        target.fillText(trim(target, node.name, node.nameW, font), node.nameX, firstLine + 1);
       }
-      target.textAlign = 'start';
-    } else {
-      target.fillText(trim(target, node.name, node.nameW, font), node.nameX, middle + 1);
     }
 
-    if (node.handle) {
+    // The lines below the name: the translation in the font the host sends for it, the summary in the
+    // font of the map, two pixels smaller and fainter
+    if (node.translation) {
+      const font = '400 ' + m.fontSize + 'px ' + state.translationFont;
+      target.font = font;
+      target.fillStyle = node.textColor || theme.text;
+      target.fillText(trim(target, node.translation, node.nameW, font), node.nameX, node.translationY + 1);
+    }
+
+    if (node.summary) {
+      const font = '400 ' + (m.fontSize - 2) + 'px ' + state.font;
+      const alpha = target.globalAlpha;
+      target.font = font;
+      target.globalAlpha = alpha * 0.7;
+      target.fillText(trim(target, node.summary, node.nameW, font), node.nameX, node.summaryY + 1);
+      target.globalAlpha = alpha;
+    }
+
+    // A card that is renamed keeps its handle only when it has lines below the name
+    if (node.handle && (!node.renaming || node.translation || node.summary)) {
       const size = 22;
       const top = node.handleY;
       roundRect(target, node.handleX + 0.5, top + 0.5, size - 1, size - 1, 11);
@@ -414,7 +432,7 @@
     tip.style.borderColor = state.theme.cardStroke;
   }
 
-  // The whole name of the node under the pointer, while its card shows only the beginning of it
+  // The whole of what the node under the pointer tells, when its card cuts a line or leaves out one that failed
   function updateTip(clientX, clientY) {
     const map = toMap(clientX, clientY);
     const found = hit(map.x, map.y);
@@ -425,7 +443,8 @@
 
     const node = found.node;
 
-    // Whether the card shows the whole name: a card that writes it upright has a line per character
+    // Whether the card shows everything it has to tell: a card that writes its name upright has a line
+    // per character, and a card that lies down cuts every line where its width ends
     if (node.upright) {
       const lines = Math.max(1, Math.floor(node.nameH / (state.metrics.fontSize + 4)));
       if (Array.from(node.name).length <= lines) {
@@ -433,15 +452,27 @@
         return;
       }
     } else {
-      ctx.font = fontOf(node);
-      if (ctx.measureText(node.name).width <= node.nameW) {
+      const m = state.metrics;
+      const shown = [[node.name, fontOf(node)]];
+      if (node.translation) shown.push([node.translation, '400 ' + m.fontSize + 'px ' + state.translationFont]);
+      if (node.summary) shown.push([node.summary, '400 ' + (m.fontSize - 2) + 'px ' + state.font]);
+
+      const cut = shown.some(([line, font]) => {
+        ctx.font = font;
+        return ctx.measureText(line).width > node.nameW;
+      });
+
+      // A line that failed is not drawn, and the reason for it is told here
+      if (!cut && !node.translationError && !node.summaryError) {
         hideTip();
         return;
       }
     }
 
+    const lines = [node.name, node.translation, node.summary, node.translationError, node.summaryError].filter(Boolean);
+
     const bounds = canvas.getBoundingClientRect();
-    tip.textContent = node.name;
+    tip.textContent = lines.join('\n');
 
     // The size is taken from a place where nothing narrows the box, so that a name is never squeezed into a column
     tip.style.left = '0px';
@@ -513,7 +544,7 @@
         row.style.top = node.y + 'px';
         row.style.width = node.w + 'px';
         row.style.height = node.h + 'px';
-        row.setAttribute('aria-label', node.name);
+        row.setAttribute('aria-label', [node.name, node.translation, node.summary].filter(Boolean).join(' '));
         row.setAttribute('aria-selected', node.selected ? 'true' : 'false');
         row.setAttribute('aria-expanded', node.folder ? (node.expanded ? 'true' : 'false') : 'undefined');
         row.dataset.id = String(node.id);
@@ -568,6 +599,7 @@
     state.metrics = message.metrics || state.metrics;
     state.style = message.style || state.style;
     state.font = message.font || state.font;
+    state.translationFont = message.translationFont || state.font;
     if (message.theme) state.theme = message.theme;
     if (message.zoom) setZoom(message.zoom);
     state.mapWidth = message.width;
@@ -656,10 +688,11 @@
       editor.style.width = Math.max(120, node.w * scale) + 'px';
       editor.style.height = Math.max(22, node.nameH * scale) + 'px';
     } else {
+      // The box takes the room of the name, which is the first line of the card
       editor.style.left = ((node.nameX - state.view.x) * scale - 8) + 'px';
       editor.style.top = ((node.y - state.view.y) * scale) + 'px';
       editor.style.width = Math.max(120, (node.w - 20) * scale) + 'px';
-      editor.style.height = Math.max(22, node.h * scale) + 'px';
+      editor.style.height = Math.max(22, state.metrics.nodeHeight * scale) + 'px';
     }
 
     editor.style.font = fontOf(node, Math.max(scale, 0.8));
