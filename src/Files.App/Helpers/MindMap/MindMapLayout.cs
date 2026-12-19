@@ -102,6 +102,9 @@ namespace Files.App.Helpers
 		/// <summary>
 		/// Lays the tree out in the given structure, using <paramref name="nodeHeight"/> for the cards
 		/// of the structures that lay out rows. The organization chart and fishbone keep their own sizes.
+	/// Only the mind map reads <paramref name="growth"/> and <paramref name="leftBranches"/>: it grows
+	/// to the right, to the left, or both ways, and it takes <paramref name="leftBranches"/> as the
+	/// sides of the branches of the root when it grows both ways.
 		/// </summary>
 		public static MindMapLayoutResult Arrange(
 			MindMapTree tree,
@@ -110,14 +113,16 @@ namespace Files.App.Helpers
 			MindMapStructure structure,
 			bool rootAtTop,
 			Func<MindMapNode, (double Width, double Height)>? uprightCardSize,
-			Func<MindMapNode, double>? nodeHeight = null)
+			Func<MindMapNode, double>? nodeHeight = null,
+			MindMapGrowthDirection growth = MindMapGrowthDirection.Right,
+			IReadOnlyList<bool>? leftBranches = null)
 			=> structure switch
 			{
 				MindMapStructure.OrgChart => ArrangeOrgChart(tree, naturalWidth, zoom, uprightCardSize),
 				MindMapStructure.Tree => ArrangeTree(tree, naturalWidth, zoom, nodeHeight),
 				MindMapStructure.Fishbone => ArrangeFishbone(tree, naturalWidth, zoom),
 				MindMapStructure.Bracket => ArrangeBracket(tree, naturalWidth, zoom, nodeHeight),
-				_ => ArrangeMindMap(tree, naturalWidth, zoom, rootAtTop, nodeHeight),
+				_ => ArrangeMindMap(tree, naturalWidth, zoom, rootAtTop, nodeHeight, growth, leftBranches),
 			};
 
 		// The width of every visible node and the children it shows
@@ -207,7 +212,7 @@ namespace Files.App.Helpers
 
 		private static MindMapLayoutResult ArrangeMindMap(
 			MindMapTree tree, Func<MindMapNode, double> naturalWidth, MindMapZoomMetrics zoom, bool rootAtTop,
-			Func<MindMapNode, double>? nodeHeight)
+			Func<MindMapNode, double>? nodeHeight, MindMapGrowthDirection growth, IReadOnlyList<bool>? leftBranches)
 		{
 			var visible = tree.Visible;
 			var (widths, heights, children, leafCount) = Measure(tree, naturalWidth, zoom, nodeHeight);
@@ -240,7 +245,43 @@ namespace Files.App.Helpers
 			var width = right + zoom.Padding;
 			var height = zoom.Padding * 2 + Math.Max(1, leafCount) * rowHeight;
 
-			return new MindMapLayoutResult(nodes, edges, width, height, leafCount);
+			var layout = new MindMapLayoutResult(nodes, edges, width, height, leafCount);
+
+			return growth == MindMapGrowthDirection.Left ? Mirror(layout) : layout;
+		}
+
+		// The whole map flipped left to right: every x is measured from the right, the y stays
+		private static MindMapLayoutResult Mirror(MindMapLayoutResult layout)
+		{
+			var width = layout.Width;
+			var nodes = new MindMapNodeLayout[layout.Nodes.Count];
+			var edges = new MindMapEdge[layout.Edges.Count];
+
+			for (var i = 0; i < nodes.Length; i++)
+			{
+				var node = layout.Nodes[i];
+				nodes[i] = node with { X = width - node.X - node.Width, CenterX = width - node.CenterX };
+			}
+
+			for (var i = 0; i < edges.Length; i++)
+			{
+				var edge = layout.Edges[i];
+
+				// A polyline holds x and y in turn; a brace the x of its line, the y of its top and
+				// bottom, and the x of its tip
+				double[]? points = null;
+				if (edge.Points is { } source)
+				{
+					points = (double[])source.Clone();
+					var step = edge.Kind == MindMapEdgeKind.Brace ? 3 : 2;
+					for (var p = 0; p < points.Length; p += step)
+						points[p] = width - points[p];
+				}
+
+				edges[i] = edge with { X1 = width - edge.X1, X2 = width - edge.X2, Points = points };
+			}
+
+			return new MindMapLayoutResult(nodes, edges, width, layout.Height, layout.LeafCount);
 		}
 
 		// The cards lie as they do in a mind map; a group of children stands behind a brace of its parent

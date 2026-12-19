@@ -207,5 +207,60 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(fishbone.Width, fishboneWithHeights.Width);
 			Assert.AreEqual(fishbone.Height, fishboneWithHeights.Height);
 		}
+
+		[TestMethod]
+		public void Arrange_Left_MirrorsTheRightLayout()
+		{
+			var result = MindMapLayout.Arrange(
+				ThreeLevelTree(), _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
+				growth: MindMapGrowthDirection.Left);
+			var nodes = result.Nodes.ToDictionary(n => n.Node.Name);
+
+			Assert.AreEqual(336, nodes["Root"].X);   // 460 - 24 - 100: the width of the map less the x and the width of the root
+			Assert.AreEqual(180, nodes["A"].X);
+			Assert.AreEqual(180, nodes["b"].X);
+			Assert.AreEqual(24, nodes["a1"].X);
+			Assert.AreEqual(24, nodes["a2"].X);
+			Assert.AreEqual(26, nodes["a1"].Y);
+			Assert.AreEqual(58, nodes["a2"].Y);
+			Assert.AreEqual(90, nodes["b"].Y);
+			Assert.AreEqual(42, nodes["A"].Y);
+			Assert.AreEqual(66, nodes["Root"].Y);
+			Assert.AreEqual(386, nodes["Root"].CenterX);
+
+			// From the left edge of the root to the right edge of A
+			var edge = result.Edges.Single(e => e.Child.Name == "A");
+			Assert.AreEqual(336, edge.X1);
+			Assert.AreEqual(80, edge.Y1);
+			Assert.AreEqual(280, edge.X2);
+			Assert.AreEqual(56, edge.Y2);
+		}
+
+		[TestMethod]
+		public void Arrange_Left_KeepsTheSizeAndTheLeafCount()
+		{
+			var result = MindMapLayout.Arrange(
+				ThreeLevelTree(), _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
+				growth: MindMapGrowthDirection.Left);
+
+			Assert.AreEqual(460, result.Width);
+			Assert.AreEqual(144, result.Height);
+			Assert.AreEqual(3, result.LeafCount);
+		}
+
+		[TestMethod]
+		public void Arrange_WithoutChildren_DrawsTheRootAtThePaddingInEveryDirection()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+
+			foreach (var growth in new[] { MindMapGrowthDirection.Right, MindMapGrowthDirection.Left, MindMapGrowthDirection.Both })
+			{
+				var result = MindMapLayout.Arrange(
+					tree, _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null, growth: growth);
+
+				Assert.AreEqual(1, result.Nodes.Count);
+				Assert.AreEqual(24, result.Nodes[0].X);
+			}
+		}
 	}
 }

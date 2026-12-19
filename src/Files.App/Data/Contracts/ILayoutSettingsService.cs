@@ -279,6 +279,11 @@ namespace Files.App.Data.Contracts
 		MindMapStructure MindMapStructure { get; set; }
 
 		/// <summary>
+		/// Gets or sets a value indicating the way the branches of the mind map grow out of the root.
+		/// </summary>
+		MindMapGrowthDirection MindMapDirection { get; set; }
+
+		/// <summary>
 		/// Gets or sets a value indicating the colors the mind map is drawn in.
 		/// </summary>
 		MindMapThemePreset MindMapThemePreset { get; set; }
