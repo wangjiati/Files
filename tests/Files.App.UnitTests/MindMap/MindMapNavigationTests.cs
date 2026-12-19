@@ -177,6 +177,49 @@ namespace Files.App.UnitTests.MindMap
 			}
 		}
 
+		// Root → A (file), B (folder); B → b1 (folder), b2 (file); b1 → b1a (file). B is the branch on the left.
+		[TestMethod]
+		public void Move_Both_EntersTheFoldersBelowALeftBranchWithTheLeftKey()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			tree.SetChildren(tree.Root, new[] { File(@"C:\Root\A"), Folder(@"C:\Root\B") });
+			tree.SetChildren(tree.Root.Children![1], new[] { Folder(@"C:\Root\B\b1"), File(@"C:\Root\B\b2") }, expand: true);
+			var b = tree.Root.Children[1];
+			tree.SetChildren(b.Children![0], new[] { File(@"C:\Root\B\b1\b1a") }, expand: true);
+			var b1 = b.Children[0];
+			var b2 = b.Children[1];
+			var b1a = b1.Children![0];
+			var both = MindMapGrowthDirection.Both;
+
+			// A on the right, B on the left
+			var sides = new[] { false, true };
+
+			// The left key goes into B and on into what lies below it; the right key is the way back
+			Assert.AreSame(b, MindMapNavigation.Move(tree, tree.Root, MindMapDirection.Left, both, sides));
+			Assert.AreSame(b1, MindMapNavigation.Move(tree, b, MindMapDirection.Left, both, sides));
+			Assert.AreSame(b1a, MindMapNavigation.Move(tree, b1, MindMapDirection.Left, both, sides));
+			Assert.AreSame(b1, MindMapNavigation.Move(tree, b1a, MindMapDirection.Right, both, sides));
+			Assert.AreSame(b, MindMapNavigation.Move(tree, b2, MindMapDirection.Right, both, sides));
+			Assert.IsNull(MindMapNavigation.Move(tree, b1, MindMapDirection.Right, both, sides));    // Expanded: collapse in place
+			Assert.IsNull(MindMapNavigation.Move(tree, b, MindMapDirection.Right, both, sides));      // The same
+
+			// A file below the left branch has no way in
+			Assert.IsNull(MindMapNavigation.Move(tree, b1a, MindMapDirection.Left, both, sides));
+			Assert.IsNull(MindMapNavigation.Move(tree, b2, MindMapDirection.Left, both, sides));
+
+			// The branch on the right is entered with the right key
+			Assert.AreSame(tree.Root.Children[0], MindMapNavigation.Move(tree, tree.Root, MindMapDirection.Right, both, sides));
+
+			// A folder below the left branch that is folded expands in place with the left key; the right key goes back to its parent
+			tree.Toggle(b1);
+			Assert.IsNull(MindMapNavigation.Move(tree, b1, MindMapDirection.Left, both, sides));
+			Assert.AreSame(b, MindMapNavigation.Move(tree, b1, MindMapDirection.Right, both, sides));
+
+			// The left key is a way in as far as the branch reaches, and the right one the way back
+			Assert.IsTrue(MindMapNavigation.GoesIntoBranch(tree, b1a, MindMapDirection.Left, both, sides));
+			Assert.IsFalse(MindMapNavigation.GoesIntoBranch(tree, b1a, MindMapDirection.Right, both, sides));
+		}
+
 		[TestMethod]
 		public void GoesIntoBranch_FollowsTheDirectionAndTheSide()
 		{
