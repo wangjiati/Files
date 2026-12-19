@@ -16,6 +16,8 @@ namespace Files.App.Helpers
 		public const int MaxCornerRadius = 16;
 		public const int DefaultCornerRadius = 4;
 
+		public const string TranslationFontFamily = "\"FangSong\", \"仿宋\"";
+
 		public const double MinConnectorWidth = 0.5;
 		public const double MaxConnectorWidth = 6;
 		public const double DefaultConnectorWidth = 1.5;
