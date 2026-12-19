@@ -879,13 +879,10 @@ namespace Files.App.Views.Layouts
 			if (Tree is not { } tree)
 				return;
 
-			// Only the mind map grows another way than to the right
-			var growth = LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap
-				? LayoutSettingsService.MindMapDirection
-				: MindMapGrowthDirection.Right;
+			var growth = EffectiveGrowth;
 
-			// The sides of the branches as the map was drawn last; a map that grows one way has none
-			var sides = growth is MindMapGrowthDirection.Both ? leftBranches ?? branchSides.Of(tree) : null;
+			// The side of every branch, which the map grows both ways by; a map that grows one way has none
+			var sides = growth is MindMapGrowthDirection.Both ? branchSides.Of(tree) : null;
 			var current = GetKeyboardNode(tree);
 
 			// With the keyboard on no node, the key goes to the first or the last node
@@ -1843,7 +1840,7 @@ namespace Files.App.Views.Layouts
 
 			var metrics = zoomMetrics with { MaxColumnWidth = LayoutSettingsService.MindMapMaxNodeWidth };
 			var structure = LayoutSettingsService.MindMapStructure;
-			var growth = LayoutSettingsService.MindMapDirection;
+			var growth = EffectiveGrowth;
 
 			// The organization chart writes its names upright, which gives its cards a size of their own
 			var upright = structure is MindMapStructure.OrgChart;
@@ -1918,7 +1915,7 @@ namespace Files.App.Views.Layouts
 				nodes,
 				edges,
 				TranslationFont: $"{MindMapStyle.TranslationFontFamily}, {FontFamily}",
-				AnchorRoot: structure is MindMapStructure.MindMap && (growth is MindMapGrowthDirection.Left or MindMapGrowthDirection.Both));
+				AnchorRoot: growth is MindMapGrowthDirection.Left or MindMapGrowthDirection.Both);
 
 			sentMessage = message;
 			Send(message, WebViewMessageContext.Default.MapMessage);
