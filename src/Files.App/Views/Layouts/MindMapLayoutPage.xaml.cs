@@ -416,11 +416,20 @@ namespace Files.App.Views.Layouts
 
 		protected override void ScrollToTop()
 		{
-			// A timeline starts wherever time runs from, so the top of its map is not where its root is
+			// A timeline shows its top from the corner time runs from, which is where its root is
 			if (IsTimeline && isPageReady)
-				Send(new ScrollToMessage("scrollTo", 0, 0), WebViewMessageContext.Default.ScrollToMessage);
-			else
-				LocateRoot();
+			{
+				var (x, y) = (0d, 0d);
+
+				// Time that runs backwards starts in the corner at the far end of the axis
+				if (TimelineFlow == MindMapTimelineFlow.Backward && sentLayout is { } layout)
+					(x, y) = TimelineOrientation == MindMapTimelineOrientation.Vertical ? (0d, layout.Height) : (layout.Width, 0d);
+
+				Send(new ScrollToMessage("scrollTo", x, y), WebViewMessageContext.Default.ScrollToMessage);
+				return;
+			}
+
+			LocateRoot();
 		}
 
 		// The way the map grows, which only the mind map has: every other structure grows to the right
@@ -918,8 +927,11 @@ namespace Files.App.Views.Layouts
 					.Select(node => MindMapLayout.IsLeftBranch(tree, node, TimelineOrientation, TimelinePlacement, TimelineFlow))
 					.ToArray();
 
-				// A root that shows nothing is entered from the right like any other, which expands it in place
-				return (shown.Count == 0 ? MindMapGrowthDirection.Right : MindMapGrowthDirection.Both, sides);
+				// A root that shows nothing is entered from the side its handle is on, which expands it in place
+				if (shown.Count == 0)
+					return (MindMapLayout.IsLeftBranch(tree, tree.Root, TimelineOrientation, TimelinePlacement, TimelineFlow) ? MindMapGrowthDirection.Left : MindMapGrowthDirection.Right, sides);
+
+				return (MindMapGrowthDirection.Both, sides);
 			}
 
 			var growth = EffectiveGrowth;
@@ -948,12 +960,16 @@ namespace Files.App.Views.Layouts
 				return;
 			}
 
-			var next = MindMapNavigation.Move(tree, current, direction, growth, sides);
+			// A show-more row on the axis of a timeline lies on neither side of it, so either side key points into it
+			var onTheAxis = IsTimeline && current == focusedMore && current.Parent == tree.Root
+				&& (direction is MindMapDirection.Left or MindMapDirection.Right);
+
+			var next = onTheAxis ? null : MindMapNavigation.Move(tree, current, direction, growth, sides);
 
 			if (next is null)
 			{
 				// Left and Right lead nowhere when they ask to expand or to collapse the node in place
-				var enters = MindMapNavigation.GoesIntoBranch(tree, current, direction, growth, sides);
+				var enters = onTheAxis || MindMapNavigation.GoesIntoBranch(tree, current, direction, growth, sides);
 				var wayBack = (direction is MindMapDirection.Left or MindMapDirection.Right) && !enters;
 
 				if (enters && current == focusedMore)
@@ -1101,7 +1117,9 @@ namespace Files.App.Views.Layouts
 				}
 				else if (wasTimeline)
 				{
-					// No level was loaded for the timeline: the other structures get theirs
+					// No level was loaded for the timeline: the other structures get theirs, and a map that grows
+					// both ways splits its branches again by the rows they take up once the levels are in
+					initialLevelsPending = true;
 					_ = LogFailureAsync(ExpandAllAsync());
 				}
 			}
@@ -1175,8 +1193,18 @@ namespace Files.App.Views.Layouts
 			// what the user opened below them; every other structure loads a session
 			if (IsTimeline && Tree is { } tree)
 			{
-				tree.RefreshChildren(tree.Root, OrderRootChildren(Snapshot(shellViewModel)));
-				RenderMap();
+				try
+				{
+					// The nodes take the items of the listing even where their order stayed, which shows the
+					// times as they are now; the map is drawn again whatever the listing changed
+					tree.RefreshChildren(tree.Root, OrderRootChildren(Snapshot(shellViewModel)), takeItems: true);
+					RenderMap();
+				}
+				catch (Exception ex)
+				{
+					LogFailure("The mind map could not put the items of its timeline in order again.", ex);
+				}
+
 				return;
 			}
 
@@ -1305,17 +1333,27 @@ namespace Files.App.Views.Layouts
 				? MindMapTimelineOrder.Order(OrderChildren(items), LayoutSettingsService.MindMapTimeAxis)
 				: OrderChildren(items);
 
-		// Whether the rows under the root would come out other than the ones the tree shows
+		// Whether the rows under the root would come out other than the ones the tree shows, or whether
+		// a timeline shows a time of one of them that is not the time of the listing
 		private bool HasRootContentChanged(ShellViewModel shellViewModel)
 		{
-			var shownPaths = Tree?.Root.Children?.Select(node => node.Item.ItemPath);
+			var shown = Tree?.Root.Children;
 
-			if (shownPaths is null)
+			if (shown is null)
 				return true;
 
-			return !OrderRootChildren(Snapshot(shellViewModel))
-				.Select(item => item.ItemPath)
-				.SequenceEqual(shownPaths);
+			var items = OrderRootChildren(Snapshot(shellViewModel));
+
+			if (!items.Select(item => item.ItemPath).SequenceEqual(shown.Select(node => node.Item.ItemPath)))
+				return true;
+
+			if (!IsTimeline)
+				return false;
+
+			// The paths are the same in the same order, so each item lies where the node of its path does
+			var axis = LayoutSettingsService.MindMapTimeAxis;
+
+			return items.Zip(shown).Any(pair => MindMapTimelineOrder.TimeOf(pair.First, axis) != MindMapTimelineOrder.TimeOf(pair.Second.Item, axis));
 		}
 
 		// The items the shell shows, read one by one. Taking them all at once reads how many there are
@@ -1383,8 +1421,9 @@ namespace Files.App.Views.Layouts
 
 				void StartLevel(int level)
 				{
-					// The folders of the last level are boundary nodes: their children are not loaded
-					if (stopped || level >= requestedDepth)
+					// The folders of the last level are boundary nodes: their children are not loaded. A timeline
+					// shows no level below its axis until the user opens a folder
+					if (stopped || level >= requestedDepth || IsTimeline)
 						return;
 
 					var budget = MindMapTree.MaxAutoLoadPerLevel - startedPerLevel.GetValueOrDefault(level);
@@ -1430,8 +1469,9 @@ namespace Files.App.Views.Layouts
 					// A folder that was listed by hand in the meantime keeps what it shows now
 					if (!folder.IsLoaded)
 					{
-						// The depth went down while the folder loaded: it then stays collapsed
-						tree.SetChildren(folder, OrderChildren(items), expand: folder.Level < requestedDepth);
+						// The depth went down while the folder loaded, or the map became a timeline in the
+						// meantime: the folder then stays collapsed
+						tree.SetChildren(folder, OrderChildren(items), expand: folder.Level < requestedDepth && !IsTimeline);
 					}
 
 					// The folders below it are listed next: a slow folder holds back its own branch only
@@ -1467,9 +1507,12 @@ namespace Files.App.Views.Layouts
 				if (token.IsCancellationRequested || session != generation || Tree != tree)
 					return;
 
-				// The levels the session starts with are in: the branches are split by the rows they take up, this once
-				if (initial)
+				// The levels the session starts with are in, or those a timeline held back while it was shown:
+				// the branches are split by the rows they take up, this once
+				if (initial || initialLevelsPending)
 					branchSides.Rebalance(tree);
+
+				initialLevelsPending = false;
 
 				RenderMap();
 			}
@@ -2041,6 +2084,9 @@ namespace Files.App.Views.Layouts
 					labels = withText.ToArray();
 			}
 
+			// The view follows the root wherever the map moves it: in a mind map that grows to the left or
+			// both ways, and in a timeline that stands upright, where a block on the left pushes the axis
+			// aside, or that runs backwards, where the root lies at the far end of a map that gets wider
 			var message = new MapMessage(
 				"map",
 				layout.Width,
@@ -2056,7 +2102,8 @@ namespace Files.App.Views.Layouts
 				nodes,
 				edges,
 				TranslationFont: $"{MindMapStyle.TranslationFontFamily}, {FontFamily}",
-				AnchorRoot: growth is MindMapGrowthDirection.Left or MindMapGrowthDirection.Both,
+				AnchorRoot: growth is MindMapGrowthDirection.Left or MindMapGrowthDirection.Both
+					|| (structure is MindMapStructure.Timeline && (TimelineOrientation == MindMapTimelineOrientation.Vertical || TimelineFlow == MindMapTimelineFlow.Backward)),
 				Labels: labels);
 
 			sentMessage = message;
@@ -2204,7 +2251,8 @@ namespace Files.App.Views.Layouts
 			=> MeasureName(DisplayName(node), FontWeightOf(node.Level, node.IsFolder), zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0));
 
 		// The time of an item on the axis of a timeline as its label writes it: the time the way the list
-		// shows it, or the way it is, or a dash where it is unknown. Only a real item on the axis has one.
+		// shows it, the way it is where the list shows nothing of it, or a dash where it is unknown. Only
+		// a real item on the axis has one.
 		private string LabelText(MindMapNode node)
 		{
 			if (Tree is not { } tree || node.IsMore || node.Parent != tree.Root)
@@ -2213,24 +2261,26 @@ namespace Files.App.Views.Layouts
 			var axis = LayoutSettingsService.MindMapTimeAxis;
 			var item = node.Item;
 
-			var text = axis is MindMapTimeAxis.Created ? item.ItemDateCreated : item.ItemDateModified;
-
-			if (!string.IsNullOrEmpty(text))
-				return text;
-
+			// The list writes a blank for a time it has none to show, so the time is asked first
 			var time = MindMapTimelineOrder.TimeOf(item, axis);
 
-			return time == DateTimeOffset.MinValue
-				? "—"
-				: time.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+			if (time == DateTimeOffset.MinValue)
+				return "—";
+
+			var text = axis is MindMapTimeAxis.Created ? item.ItemDateCreated : item.ItemDateModified;
+
+			return string.IsNullOrWhiteSpace(text)
+				? time.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+				: text;
 		}
 
-		// The width of the time of a node, which only an item on the axis of a timeline takes
+		// The width of the time of a node, which only an item on the axis of a timeline takes, with two
+		// pixels more than the text measures: the page cuts the text to the box it lies in
 		private double LabelWidth(MindMapNode node)
 		{
 			var text = LabelText(node);
 
-			return text.Length == 0 ? 0 : MeasureName(text, FontWeights.Normal, zoomMetrics.FontSize - 2);
+			return text.Length == 0 ? 0 : MeasureName(text, FontWeights.Normal, zoomMetrics.FontSize - 2) + 2;
 		}
 
 		private static string DisplayName(MindMapNode node)

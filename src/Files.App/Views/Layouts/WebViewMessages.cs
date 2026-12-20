@@ -11,7 +11,8 @@ namespace Files.App.Views.Layouts
 	/// <summary>
 	/// The map of a page: where every node that is drawn lies, what it looks like and what joins it. The
 	/// view follows the root when the map changes if <see cref="AnchorRoot"/> is set, which a map that grows
-	/// to the left or both ways needs: its root moves whenever the map gets wider.
+	/// to the left or both ways needs: its root moves whenever the map gets wider, as the root of a timeline
+	/// does that stands upright or runs backwards.
 	/// <see cref="Labels"/> holds the times of a timeline, which no other structure has.
 	/// </summary>
 	internal sealed record MapMessage(
