@@ -864,13 +864,13 @@ namespace Files.App.UserControls
 			// Time runs from the left to the right along a horizontal axis, from the top to the bottom along an upright one
 			if (UserSettingsService.LayoutSettingsService.MindMapTimelineOrientation is MindMapTimelineOrientation.Horizontal)
 			{
-				SetText(MindMapTimelineFlowForwardItem, Strings.MindMapTimelineFlowForward);
-				SetText(MindMapTimelineFlowBackwardItem, Strings.MindMapTimelineFlowBackward);
+				SetText(MindMapTimelineFlowForwardItem, Strings.MindMapTimelineFlowForward.GetLocalizedResource());
+				SetText(MindMapTimelineFlowBackwardItem, Strings.MindMapTimelineFlowBackward.GetLocalizedResource());
 			}
 			else
 			{
-				SetText(MindMapTimelineFlowForwardItem, Strings.MindMapTimelineFlowDown);
-				SetText(MindMapTimelineFlowBackwardItem, Strings.MindMapTimelineFlowUp);
+				SetText(MindMapTimelineFlowForwardItem, Strings.MindMapTimelineFlowDown.GetLocalizedResource());
+				SetText(MindMapTimelineFlowBackwardItem, Strings.MindMapTimelineFlowUp.GetLocalizedResource());
 			}
 		}
 
@@ -887,16 +887,16 @@ namespace Files.App.UserControls
 			// The first side is the top of a horizontal axis and the right of an upright one
 			if (UserSettingsService.LayoutSettingsService.MindMapTimelineOrientation is MindMapTimelineOrientation.Horizontal)
 			{
-				SetText(MindMapTimelineTopItem, Strings.MindMapTimelineTop);
-				SetText(MindMapTimelineBottomItem, Strings.MindMapTimelineBottom);
+				SetText(MindMapTimelineTopItem, Strings.MindMapTimelineTop.GetLocalizedResource());
+				SetText(MindMapTimelineBottomItem, Strings.MindMapTimelineBottom.GetLocalizedResource());
 			}
 			else
 			{
-				SetText(MindMapTimelineTopItem, Strings.MindMapTimelineRight);
-				SetText(MindMapTimelineBottomItem, Strings.MindMapTimelineLeft);
+				SetText(MindMapTimelineTopItem, Strings.MindMapTimelineRight.GetLocalizedResource());
+				SetText(MindMapTimelineBottomItem, Strings.MindMapTimelineLeft.GetLocalizedResource());
 			}
 
-			SetText(MindMapTimelineBothItem, Strings.MindMapTimelineBoth);
+			SetText(MindMapTimelineBothItem, Strings.MindMapTimelineBoth.GetLocalizedResource());
 		}
 
 		private void MindMapTimelinePlacementItem_Click(object sender, RoutedEventArgs e)
