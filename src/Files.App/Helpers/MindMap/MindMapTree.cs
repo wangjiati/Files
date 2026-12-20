@@ -123,24 +123,37 @@ namespace Files.App.Helpers
 		/// expanded, and takes the item of the listing. A child that is new gets a node and one that
 		/// is gone is dropped. Returns whether the listing shows the children otherwise than the
 		/// folder does now, by their paths, the spelling of a path included, or by their order.
-		/// It shows them the same way or the folder is not loaded: nothing changes then. Loading a
-		/// folder is the work of <see cref="SetChildren"/>.
+		/// Where it shows them the same way nothing changes, but that the nodes take the items of the
+		/// listing where <paramref name="takeItems"/> asks for it, which leaves what they loaded and
+		/// whether they are open as it is. A folder that is not loaded is left to the load, which is
+		/// the work of <see cref="SetChildren"/>.
 		/// </summary>
-		public bool RefreshChildren(MindMapNode folder, IReadOnlyList<ListedItem> items)
+		public bool RefreshChildren(MindMapNode folder, IReadOnlyList<ListedItem> items, bool takeItems = false)
 		{
-			if (!folder.IsLoaded || ShowsListing(folder.Children, items))
+			if (!folder.IsLoaded || folder.Children is not { } current)
 				return false;
+
+			if (ShowsListing(current, items))
+			{
+				// The rows still show the items the nodes hold, which the nodes keep unless asked to take the new ones
+				if (!takeItems)
+					return false;
+
+				foreach (var (child, item) in current.Zip(items))
+					child.Item = item;
+
+				Refresh();
+
+				return false;
+			}
 
 			var kept = new Dictionary<string, MindMapNode>(StringComparer.OrdinalIgnoreCase);
 
-			if (folder.Children is { } children)
+			foreach (var child in current)
 			{
-				foreach (var child in children)
-				{
-					// The path is what a child is found by again
-					if (!string.IsNullOrEmpty(child.Path))
-						kept.TryAdd(child.Path, child);
-				}
+				// The path is what a child is found by again
+				if (!string.IsNullOrEmpty(child.Path))
+					kept.TryAdd(child.Path, child);
 			}
 
 			var refreshed = new List<MindMapNode>(items.Count);

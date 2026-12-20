@@ -685,5 +685,31 @@ namespace Files.App.UnitTests.MindMap
 				}
 			}
 		}
+
+		[TestMethod]
+		public void RefreshChildren_OfTheSameListing_TakesTheItemsOnlyWhenAsked_AndKeepsTheNodes()
+		{
+			var tree = BlockTree();
+			var d = tree.Root.Children![0];
+			var before = d.Item;
+			var listed = new[] { Folder(@"C:\Root\D") };
+
+			// Not asked, the nodes go on holding the items the rows show, the way they always did
+			Assert.IsFalse(tree.RefreshChildren(tree.Root, listed));
+			Assert.AreSame(before, tree.Root.Children![0].Item);
+			Assert.IsNull(tree.Find(listed[0]));
+
+			// A timeline asks for the items of the listing, which hold the times it writes on its axis: the
+			// node stays, with what it loaded and whether it is open, and the order is still the same
+			Assert.IsFalse(tree.RefreshChildren(tree.Root, listed, takeItems: true));
+
+			Assert.AreSame(d, tree.Root.Children[0]);
+			Assert.AreSame(listed[0], d.Item);
+			Assert.IsTrue(d.IsLoaded);
+			Assert.IsTrue(d.IsExpanded);
+			Assert.AreSame(d, tree.Find(listed[0]));
+			Assert.IsNull(tree.Find(before));
+			CollectionAssert.AreEqual(new[] { "Root", "D", "d1", "d2" }, tree.Visible.Select(n => n.Name).ToArray());
+		}
 	}
 }
