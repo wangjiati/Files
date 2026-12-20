@@ -178,6 +178,16 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(2d, LoadSettings().MindMapBorderWidth);
 		}
 
+		[TestMethod]
+		public void MindMapDirection_DefaultsToRight_AndIsKept()
+		{
+			var settings = LoadSettings();
+			Assert.AreEqual(MindMapGrowthDirection.Right, settings.MindMapDirection);
+
+			settings.MindMapDirection = MindMapGrowthDirection.Left;
+			Assert.AreEqual(MindMapGrowthDirection.Left, LoadSettings().MindMapDirection);
+		}
+
 		private sealed class TemporaryDirectory : IDisposable
 		{
 			public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"Files.Tests.{Guid.NewGuid():N}");

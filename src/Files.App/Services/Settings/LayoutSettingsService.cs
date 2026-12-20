@@ -391,6 +391,12 @@ namespace Files.App.Services.Settings
 			set => Set((long)value);
 		}
 
+		public MindMapGrowthDirection MindMapDirection
+		{
+			get => (MindMapGrowthDirection)Get((long)MindMapGrowthDirection.Right);
+			set => Set((long)value);
+		}
+
 		public MindMapThemePreset MindMapThemePreset
 		{
 			get => (MindMapThemePreset)Get((long)MindMapThemePreset.System);

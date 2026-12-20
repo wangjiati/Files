@@ -119,6 +119,10 @@ namespace Files.App.ViewModels.UserControls
 		public bool IsListLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.ListView;
 		public bool IsMindMapLayout => _InstanceViewModel?.FolderSettings.LayoutMode is FolderLayoutModes.MindMapView;
 		public string MindMapZoomPercent => $"{Math.Round(UserSettingsService.LayoutSettingsService.MindMapZoomPercent)}%";
+
+		// Only the mind map structure follows the direction
+		public bool IsMindMapDirectionEnabled
+			=> IsMindMapLayout && UserSettingsService.LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap;
 		public bool IsLayoutSizeCompact =>
 			(IsDetailsLayout && UserSettingsService.LayoutSettingsService.DetailsViewSize == DetailsViewSizeKind.Compact) ||
 			(IsListLayout && UserSettingsService.LayoutSettingsService.ListViewSize == ListViewSizeKind.Compact) ||
@@ -458,6 +462,9 @@ namespace Files.App.ViewModels.UserControls
 					OnPropertyChanged(nameof(IsLayoutSizeLarge));
 					OnPropertyChanged(nameof(IsLayoutSizeExtraLarge));
 					OnPropertyChanged(nameof(MindMapZoomPercent));
+					break;
+				case nameof(UserSettingsService.LayoutSettingsService.MindMapStructure):
+					OnPropertyChanged(nameof(IsMindMapDirectionEnabled));
 					break;
 			}
 		}
@@ -1607,6 +1614,7 @@ namespace Files.App.ViewModels.UserControls
 					OnPropertyChanged(nameof(IsCardsLayout));
 					OnPropertyChanged(nameof(IsListLayout));
 					OnPropertyChanged(nameof(IsMindMapLayout));
+					OnPropertyChanged(nameof(IsMindMapDirectionEnabled));
 					OnPropertyChanged(nameof(IsColumnLayout));
 					OnPropertyChanged(nameof(IsGridLayout));
 					OnPropertyChanged(nameof(IsDetailsLayout));

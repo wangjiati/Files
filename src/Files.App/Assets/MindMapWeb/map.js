@@ -131,6 +131,7 @@
         else if (mapY < node.nameY) part = 'icon';
       } else {
         if (node.handle && mapX >= node.handleX) part = 'handle';
+        else if (node.handleLeft && mapX <= node.handleLeftX + 22) part = 'handle';
         else if (mapX >= node.nameX && mapX < node.nameX + node.nameW) part = 'name';
         else if (mapX < node.nameX) part = 'icon';
       }
@@ -260,6 +261,44 @@
       path.lineTo(points[i], points[i + 1]);
   }
 
+  // The handle of a card: a round box of 22 at x, with a ring while the folder loads and a chevron
+  // that points down at an expanded folder. At a folded one it points toward the children of the
+  // node: right at the right edge of the card, left at its left edge.
+  function drawHandle(target, node, x, pointsLeft, hair) {
+    const theme = state.theme;
+    const size = 22;
+    const top = node.handleY;
+
+    roundRect(target, x + 0.5, top + 0.5, size - 1, size - 1, 11);
+    target.fillStyle = theme.handle;
+    target.fill();
+    target.strokeStyle = theme.handleStroke;
+    target.lineWidth = hair;
+    target.stroke();
+
+    target.strokeStyle = theme.text;
+    target.lineWidth = 1.5 * hair;
+    target.beginPath();
+    const cx = x + size / 2, cy = top + size / 2;
+    if (node.loading) {
+      // A ring that does not move: the host shows the progress of the folder
+      target.arc(cx, cy, 5, 0, Math.PI * 2);
+    } else if (node.expanded) {
+      target.moveTo(cx - 4, cy - 2);
+      target.lineTo(cx, cy + 2.5);
+      target.lineTo(cx + 4, cy - 2);
+    } else if (pointsLeft) {
+      target.moveTo(cx + 2, cy - 4);
+      target.lineTo(cx - 2.5, cy);
+      target.lineTo(cx + 2, cy + 4);
+    } else {
+      target.moveTo(cx - 2, cy - 4);
+      target.lineTo(cx + 2.5, cy);
+      target.lineTo(cx - 2, cy + 4);
+    }
+    target.stroke();
+  }
+
   function drawCard(target, node, detail, hair) {
     const theme = state.theme;
     const m = state.metrics;
@@ -282,7 +321,8 @@
       }
     }
 
-    if (node.selected) {
+    // A node that is selected, or that holds the focus of the keyboard, gets the stroke of the selection
+    if (node.selected || node.focused) {
       roundRect(target, node.x - hair, node.y - hair, node.w + 2 * hair, node.h + 2 * hair, style.cornerRadius + 1);
       target.strokeStyle = theme.selection;
       target.lineWidth = 2 * hair;
@@ -356,35 +396,14 @@
       target.globalAlpha = alpha;
     }
 
-    // A card that is renamed keeps its handle only when it has lines below the name
-    if (node.handle && (!node.renaming || node.translation || node.summary)) {
-      const size = 22;
-      const top = node.handleY;
-      roundRect(target, node.handleX + 0.5, top + 0.5, size - 1, size - 1, 11);
-      target.fillStyle = theme.handle;
-      target.fill();
-      target.strokeStyle = theme.handleStroke;
-      target.lineWidth = hair;
-      target.stroke();
+    // A card that is renamed keeps its handles only when it has lines below the name
+    const keepsHandle = !node.renaming || node.translation || node.summary;
 
-      target.strokeStyle = theme.text;
-      target.lineWidth = 1.5 * hair;
-      target.beginPath();
-      const cx = node.handleX + size / 2, cy = top + size / 2;
-      if (node.loading) {
-        // A ring that does not move: the host shows the progress of the folder
-        target.arc(cx, cy, 5, 0, Math.PI * 2);
-      } else if (node.expanded) {
-        target.moveTo(cx - 4, cy - 2);
-        target.lineTo(cx, cy + 2.5);
-        target.lineTo(cx + 4, cy - 2);
-      } else {
-        target.moveTo(cx - 2, cy - 4);
-        target.lineTo(cx + 2.5, cy);
-        target.lineTo(cx - 2, cy + 4);
-      }
-      target.stroke();
-    }
+    if (node.handle && keepsHandle)
+      drawHandle(target, node, node.handleX, false, hair);
+
+    if (node.handleLeft && keepsHandle)
+      drawHandle(target, node, node.handleLeftX, true, hair);
 
     target.globalAlpha = 1;
   }
@@ -553,8 +572,9 @@
         name.textContent = node.name;
         name.setAttribute('aria-label', node.name);
         name.style.display = node.renaming ? 'none' : '';
-        handle.textContent = node.handle ? (node.expanded ? '▾' : '▸') : '';
-        handle.style.display = node.handle ? '' : 'none';
+        const showsHandle = node.handle || node.handleLeft;
+        handle.textContent = !showsHandle ? '' : node.expanded ? '▾' : node.handle ? '▸' : '◂';
+        handle.style.display = showsHandle ? '' : 'none';
       });
     }
 
@@ -595,6 +615,20 @@
     reportScroll();
   }
 
+  // A map that grows to the left or both ways moves its root whenever it gets wider. The host asks
+  // with anchorRoot that the view follows the root, which keeps its place in the view. The first map
+  // has nothing to follow from.
+  function followRoot(message) {
+    if (!message.anchorRoot) return;
+
+    const before = state.nodes.find((node) => node.level === 1);
+    const after = message.nodes.find((node) => node.level === 1);
+    if (!before || !after) return;
+
+    state.view.x += after.x - before.x;
+    state.view.y += after.y + after.h / 2 - (before.y + before.h / 2);
+  }
+
   function applyMap(message) {
     state.metrics = message.metrics || state.metrics;
     state.style = message.style || state.style;
@@ -602,6 +636,7 @@
     state.translationFont = message.translationFont || state.font;
     if (message.theme) state.theme = message.theme;
     if (message.zoom) setZoom(message.zoom);
+    followRoot(message);
     state.mapWidth = message.width;
     state.mapHeight = message.height;
     state.nodes = message.nodes;
@@ -643,16 +678,23 @@
     reportScroll();
   }
 
-  function scrollToNode(id) {
+  // Scrolls the least that shows the node, or puts it into the middle of the view
+  function scrollToNode(id, center) {
     const node = state.byId.get(id);
     if (!node) return;
 
     const w = state.size.w / state.scale, h = state.size.h / state.scale;
     let { x, y } = state.view;
-    if (node.x < x) x = node.x - 40;
-    else if (node.x + node.w > x + w) x = node.x + node.w - w + 40;
-    if (node.y < y) y = node.y - 40;
-    else if (node.y + node.h > y + h) y = node.y + node.h - h + 40;
+
+    if (center) {
+      x = node.x + node.w / 2 - w / 2;
+      y = node.y + node.h / 2 - h / 2;
+    } else {
+      if (node.x < x) x = node.x - 40;
+      else if (node.x + node.w > x + w) x = node.x + node.w - w + 40;
+      if (node.y < y) y = node.y - 40;
+      else if (node.y + node.h > y + h) y = node.y + node.h - h + 40;
+    }
 
     scrollTo(x, y);
   }
@@ -688,10 +730,13 @@
       editor.style.width = Math.max(120, node.w * scale) + 'px';
       editor.style.height = Math.max(22, node.nameH * scale) + 'px';
     } else {
-      // The box takes the room of the name, which is the first line of the card
+      // The box takes the room of the name, which is the first line of the card: it starts 8 before the
+      // name and ends 5 past the right edge of the card, behind the gap and the padding of the card and
+      // the handle of the right edge when the card has one
+      const afterName = 14 + 10 + (node.handle ? 22 : 0) + 5;
       editor.style.left = ((node.nameX - state.view.x) * scale - 8) + 'px';
       editor.style.top = ((node.y - state.view.y) * scale) + 'px';
-      editor.style.width = Math.max(120, (node.w - 20) * scale) + 'px';
+      editor.style.width = Math.max(120, (node.nameW + 8 + afterName) * scale) + 'px';
       editor.style.height = Math.max(22, state.metrics.nodeHeight * scale) + 'px';
     }
 
@@ -896,12 +941,22 @@
         scrollTo(message.x, message.y);
         break;
       case 'scrollToNode':
-        scrollToNode(message.id);
+        scrollToNode(message.id, message.center);
         break;
       case 'select':
         {
           const ids = new Set(message.ids);
           for (const node of state.nodes) node.selected = ids.has(node.id);
+          draw();
+          buildMirror(true);
+        }
+        break;
+      case 'focus':
+        {
+          // The node the keyboard is on, which is never one of the selected. A show-more row takes
+          // the focus this way; an id below zero leaves it nowhere.
+          const id = message.id;
+          for (const node of state.nodes) node.focused = node.id === id;
           draw();
           buildMirror(true);
         }

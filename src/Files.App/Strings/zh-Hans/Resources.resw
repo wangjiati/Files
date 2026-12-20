@@ -5985,6 +5985,18 @@
   <data name="MindMapStructureBracket" xml:space="preserve">
     <value>括号图</value>
   </data>
+  <data name="MindMapDirection" xml:space="preserve">
+    <value>方向</value>
+  </data>
+  <data name="MindMapDirectionRight" xml:space="preserve">
+    <value>向右</value>
+  </data>
+  <data name="MindMapDirectionLeft" xml:space="preserve">
+    <value>向左</value>
+  </data>
+  <data name="MindMapDirectionBoth" xml:space="preserve">
+    <value>两侧</value>
+  </data>
   <data name="MindMapTheme" xml:space="preserve">
     <value>主题</value>
   </data>

@@ -38,6 +38,9 @@ namespace Files.App.Views.Layouts
 		private bool isLoadingLevels;
 		private int loadingSession;
 
+		// Whether the load of the levels a session starts with still has to split the branches of the root again by the rows they take up
+		private bool initialLevelsPending;
+
 		// How many folders are listed at the same time, and how often the map is drawn while folders or AI lines arrive
 		private const int MaxFolderLoadsAtOnce = 8;
 		private const double FillInRedrawIntervalMilliseconds = 120;
@@ -50,6 +53,20 @@ namespace Files.App.Views.Layouts
 		// The nodes of the map that was sent last, which the numbers of the messages refer to, and where they were put
 		private IReadOnlyList<MindMapNode> sentNodes = [];
 		private MindMapLayoutResult? sentLayout;
+
+		// Whether the script of the page said that it is ready, which nothing is told before
+		private bool isPageReady;
+
+		// The side of every branch of the root of a map that grows both ways, which a branch keeps until the root holds other children
+		private readonly MindMapBranchSides branchSides = new();
+
+		// The side of every child the root shows while the map grows both ways, true for the left, which
+		// every drawing sets before it lays the tree out; null when the map grows one way
+		private IReadOnlyList<bool>? leftBranches;
+
+		// The show-more row the direction keys stopped on last. It has the focus of the keyboard but never
+		// the selection, and it loses the focus when the selection changes or it is not drawn any more
+		private MindMapNode? focusedMore;
 
 		// The items of the nodes that are drawn, which a translation session follows. The session reads the
 		// list on its own thread, so it is replaced as a whole and never changed in place.
@@ -208,7 +225,7 @@ namespace Files.App.Views.Layouts
 			// Switching layouts in place keeps the list that is already loaded
 			if (eventArgs.Parameter is NavigationArguments { IsLayoutSwitch: true })
 			{
-				StartSession();
+				StartSession(showRoot: true);
 
 				// The translation service takes the content page of the shell page as the source of a
 				// session, and the shell page names this layout as its content only once navigation yields
@@ -304,10 +321,12 @@ namespace Files.App.Views.Layouts
 			LayoutSettingsService.PropertyChanged -= LayoutSettingsService_PropertyChanged;
 			ActualThemeChanged -= Page_ActualThemeChanged;
 
-			// What the page held while it was shown is let go: the translation it was to take over, and
-			// the items it watched for the lines a session writes, with the timer that drew them together
+			// What the page held while it was shown is let go: the translation it was to take over, the
+			// items it watched for the lines a session writes, with the timer that drew them together, and
+			// the show-more row the keyboard was on
 			takesOverTranslation = false;
 			isNavigatedTo = false;
+			focusedMore = null;
 
 			aiRedrawTimer?.Stop();
 			aiDirty = false;
@@ -393,7 +412,39 @@ namespace Files.App.Views.Layouts
 		}
 
 		protected override void ScrollToTop()
-			=> Send(new ScrollToMessage("scrollTo", 0, 0), WebViewMessageContext.Default.ScrollToMessage);
+			=> LocateRoot();
+
+		// The way the map grows, which only the mind map has: every other structure grows to the right
+		private MindMapGrowthDirection EffectiveGrowth
+			=> LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap
+				? LayoutSettingsService.MindMapDirection
+				: MindMapGrowthDirection.Right;
+
+		// Brings the root of the map that was drawn last into the view, wherever the map grows: to the right
+		// the root lies in the top-left corner, to the left in the top-right corner, and both ways in the
+		// middle of the view. The page hears nothing before its script says that it is ready, which is
+		// when the root is shown.
+		private void LocateRoot()
+		{
+			if (sentLayout is not { } layout || Tree is not { } tree || !isPageReady)
+				return;
+
+			switch (EffectiveGrowth)
+			{
+				case MindMapGrowthDirection.Left:
+					// The script keeps the view inside the map, which puts the right edge of the map against that of the view
+					Send(new ScrollToMessage("scrollTo", layout.Width, 0), WebViewMessageContext.Default.ScrollToMessage);
+					break;
+
+				case MindMapGrowthDirection.Both:
+					Send(new ScrollToNodeMessage("scrollToNode", tree.Root.Index, Center: true), WebViewMessageContext.Default.ScrollToNodeMessage);
+					break;
+
+				default:
+					Send(new ScrollToMessage("scrollTo", 0, 0), WebViewMessageContext.Default.ScrollToMessage);
+					break;
+			}
+		}
 
 		protected override void RefreshItemsOpacity()
 			=> RenderMap();
@@ -409,6 +460,19 @@ namespace Files.App.Views.Layouts
 			// The root stands for the folder that is open, so commands must never get hold of it
 			if (Tree?.Root.Item is { } root && Selection.Contains(root))
 				RemoveFromSelection(root);
+
+			// The keyboard follows the selection: a show-more row it was on loses the focus
+			ReleaseMoreFocus();
+		}
+
+		// Takes the focus of the keyboard off the show-more row that had it
+		private void ReleaseMoreFocus()
+		{
+			if (focusedMore is null)
+				return;
+
+			focusedMore = null;
+			Send(new FocusMessage("focus", -1), WebViewMessageContext.Default.FocusMessage);
 		}
 
 		// The messages of the page
@@ -433,7 +497,10 @@ namespace Files.App.Views.Layouts
 			switch (type.GetString())
 			{
 				case "ready":
+					// The page says so again whenever its document was loaded, which put the view back to the corner
+					isPageReady = true;
 					RenderMap();
+					LocateRoot();
 					break;
 
 				case "click":
@@ -522,11 +589,13 @@ namespace Files.App.Views.Layouts
 			var part = message.TryGetProperty("part", out var partElement) ? partElement.GetString() : "row";
 			var node = GetNodeById(message);
 
-			// The empty map: a tap clears the selection
+			// The empty map: a tap clears the selection and takes the focus of the keyboard off a show-more
+			// row, which the selection does not do while nothing is selected
 			if (node is null)
 			{
 				anchorNode = null;
 				ClearSelection();
+				ReleaseMoreFocus();
 				return;
 			}
 
@@ -636,6 +705,24 @@ namespace Files.App.Views.Layouts
 				tree.ShowAllFiles(folder);
 
 			RenderMap();
+		}
+
+		// Shows what a show-more row withholds from the keyboard, as a click on it does, and puts the
+		// keyboard on the first item the row withheld, which a click does not do
+		private void ShowMoreFromKeyboard(MindMapNode node)
+		{
+			if (Tree is not { } tree || node.Parent is not { } folder)
+				return;
+
+			var first = tree.FirstNewlyShownChild(folder, node.IsMoreFolders);
+
+			ShowMore(node);
+
+			// The row is gone with what it withheld: the keyboard goes on from the first item it withheld
+			focusedMore = null;
+
+			if (first is not null)
+				ItemManipulationModel.SetSelectedItem(first.Item);
 		}
 
 		private void OnZoom(JsonElement message)
@@ -768,52 +855,69 @@ namespace Files.App.Views.Layouts
 			_ => null,
 		};
 
-		// Whether a direction key does something in the map. With a selected node it always does, if only
-		// to keep the selection at the top; without one it needs a node other than the root.
+		// Whether a direction key does something in the map. With the keyboard on a node it always does,
+		// if only to keep the selection at the top; without one it needs a node other than the root.
 		private bool IsMapDirectionKey(MindMapDirection direction)
-			=> Tree is { } tree && (GetSelectedNode(tree) is not null || GetUnselectedTarget(tree, direction) is not null);
+			=> Tree is { } tree && (GetKeyboardNode(tree) is not null || GetUnselectedTarget(tree, direction) is not null);
 
 		// The node of the selected item, or null while nothing is selected
 		private MindMapNode? GetSelectedNode(MindMapTree tree)
 			=> SelectedItem is { } selected ? tree.Find(selected) : null;
 
-		// Where a key lands while nothing is selected: the first or the last node, the root left out
+		// The node the keyboard is on: the show-more row that took its focus while the map still draws
+		// it, or else the node of the selected item
+		private MindMapNode? GetKeyboardNode(MindMapTree tree)
+			=> focusedMore is { IsVisible: true } ? focusedMore : GetSelectedNode(tree);
+
+		// Where a key lands while the keyboard is on no node: the first or the last node, the root left
+		// out. A show-more row is a node the keys can land on.
 		private static MindMapNode? GetUnselectedTarget(MindMapTree tree, MindMapDirection direction)
 			=> direction switch
 			{
-				MindMapDirection.End => tree.Visible.LastOrDefault(node => node != tree.Root && !node.IsMore),
-				MindMapDirection.Up or MindMapDirection.Down or MindMapDirection.Home => tree.Visible.FirstOrDefault(node => node != tree.Root && !node.IsMore),
+				MindMapDirection.End => tree.Visible.LastOrDefault(node => node != tree.Root),
+				MindMapDirection.Up or MindMapDirection.Down or MindMapDirection.Home => tree.Visible.FirstOrDefault(node => node != tree.Root),
 				_ => null,
 			};
 
-		// Moves the selection the way the direction key says. The root is never selected: Up and Left keep
-		// the selection when they reach it, and Home goes to the first node instead.
+		// Moves the selection or the focus of the keyboard the way the direction key says, the way the map
+		// grows. The root is never selected: the keys that reach it keep what is selected where it is, and
+		// Home goes to the first node instead.
 		private async Task NavigateAsync(MindMapDirection direction)
 		{
 			if (Tree is not { } tree)
 				return;
 
-			var current = GetSelectedNode(tree);
+			var growth = EffectiveGrowth;
 
+			// The side of every branch, which the map grows both ways by; a map that grows one way has none
+			var sides = growth is MindMapGrowthDirection.Both ? branchSides.Of(tree) : null;
+			var current = GetKeyboardNode(tree);
+
+			// With the keyboard on no node, the key goes to the first or the last node
 			if (current is null)
 			{
-				var target = GetUnselectedTarget(tree, direction);
+				if (GetUnselectedTarget(tree, direction) is { } target)
+					MoveKeyboardTo(target, direction);
 
-				if (target is null)
-					return;
-
-				ItemManipulationModel.SetSelectedItem(target.Item);
-				ItemManipulationModel.FocusSelectedItems();
 				return;
 			}
 
-			var next = MindMapNavigation.Move(tree, current, direction);
+			var next = MindMapNavigation.Move(tree, current, direction, growth, sides);
 
 			if (next is null)
 			{
-				// A null result on Right or Left asks to expand or to collapse the node in place
-				if (direction == MindMapDirection.Right && !current.IsExpanded && current.IsFolder)
+				// Left and Right lead nowhere when they ask to expand or to collapse the node in place
+				var enters = MindMapNavigation.GoesIntoBranch(tree, current, direction, growth, sides);
+				var wayBack = (direction is MindMapDirection.Left or MindMapDirection.Right) && !enters;
+
+				if (enters && current == focusedMore)
 				{
+					// The key points into the show-more row: it shows what it withheld
+					ShowMoreFromKeyboard(current);
+				}
+				else if (enters && !current.IsExpanded && current.IsFolder)
+				{
+					// The key points into a folder that is folded: it expands in place
 					var session = generation;
 
 					await ToggleNodeAsync(current);
@@ -822,8 +926,9 @@ namespace Files.App.Views.Layouts
 					if (session != generation)
 						return;
 				}
-				else if (direction == MindMapDirection.Left && current.IsExpanded && current.IsFolder)
+				else if (wayBack && current.IsExpanded && current.IsFolder)
 				{
+					// The key is the way back out of a folder that is open: it collapses in place
 					tree.Toggle(current);
 					RenderMap();
 				}
@@ -833,20 +938,43 @@ namespace Files.App.Views.Layouts
 				return;
 			}
 
-			if (next == tree.Root)
+			MoveKeyboardTo(next, direction);
+		}
+
+		// Puts the keyboard on the node a key leads to. Any node but the root is selected; the root is
+		// never selected, and a show-more row is no item, so it only takes the focus of the keyboard.
+		private void MoveKeyboardTo(MindMapNode node, MindMapDirection direction)
+		{
+			if (Tree is not { } tree)
+				return;
+
+			if (node == tree.Root)
 			{
-				// Up and Left have reached the top of the map
+				// Up and the way back have reached the top of the map: what is selected stays so
 				if (direction != MindMapDirection.Home)
 					return;
 
 				// A map that shows nothing but its root has no first node to go to
-				next = tree.Visible.Skip(1).FirstOrDefault(node => !node.IsMore);
-
-				if (next is null)
+				if (tree.Visible.Skip(1).FirstOrDefault() is not { } first)
 					return;
+
+				node = first;
 			}
 
-			ItemManipulationModel.SetSelectedItem(next.Item);
+			if (node.IsMore)
+			{
+				// The row is no item: the selection makes way for the focus of the keyboard
+				ClearSelection();
+				focusedMore = node;
+				Send(new FocusMessage("focus", node.Index), WebViewMessageContext.Default.FocusMessage);
+				Send(new ScrollToNodeMessage("scrollToNode", node.Index), WebViewMessageContext.Default.ScrollToNodeMessage);
+			}
+			else
+			{
+				ItemManipulationModel.SetSelectedItem(node.Item);
+			}
+
+			// The view takes the focus of the keyboard, and what is selected is scrolled to
 			ItemManipulationModel.FocusSelectedItems();
 		}
 
@@ -899,6 +1027,14 @@ namespace Files.App.Views.Layouts
 				if (Selection.FirstOrDefault() is { } first)
 					ScrollItemIntoView(first);
 			}
+			else if (propertyName == nameof(ILayoutSettingsService.MindMapDirection))
+			{
+				RenderMap();
+
+				// Only the mind map takes another direction, which moves its root to another corner of the map
+				if (LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap)
+					LocateRoot();
+			}
 			else if (propertyName is nameof(ILayoutSettingsService.MindMapBranchColors)
 				or nameof(ILayoutSettingsService.MindMapStructure)
 				or nameof(ILayoutSettingsService.MindMapThemePreset)
@@ -917,7 +1053,7 @@ namespace Files.App.Views.Layouts
 			if (e.Status == ItemLoadStatusChangedEventArgs.ItemLoadStatus.Complete &&
 				e.Path == ParentShellPageInstance?.ShellViewModel?.WorkingDirectory)
 			{
-				StartSession();
+				StartSession(showRoot: true);
 			}
 		}
 
@@ -947,11 +1083,17 @@ namespace Files.App.Views.Layouts
 				StartSession();
 		}
 
-		private void StartSession()
+		// The shell asks for the top of the page when a listing completes, before the session of that listing
+		// starts: the root is shown again here, once the map is sent. A session that a change of the open
+		// folder starts keeps the view where the user left it.
+		private void StartSession(bool showRoot = false)
 		{
 			try
 			{
 				StartSessionCore();
+
+				if (showRoot)
+					LocateRoot();
 			}
 			catch (Exception ex)
 			{
@@ -978,6 +1120,9 @@ namespace Files.App.Views.Layouts
 			var tree = new MindMapTree(rootItem, LayoutSettingsService.MindMapMaxFileRows, LayoutSettingsService.MindMapMaxFolderRows);
 			Tree = tree;
 
+			// The show-more row the keyboard was on belongs to the tree that was replaced
+			focusedMore = null;
+
 			var items = OrderChildren(Snapshot(shellViewModel));
 			tree.SetChildren(tree.Root, items);
 
@@ -993,7 +1138,11 @@ namespace Files.App.Views.Layouts
 			// A listing that already holds what lies below the folder would be listed again at every
 			// level: the levels are loaded by hand then, one folder at a time
 			if (!ListsItemsBelowTheFolder(shellViewModel, items))
+			{
+				// Every branch weighs a single row until the levels are in: they split the sides again once, when they are
+				initialLevelsPending = true;
 				_ = LogFailureAsync(LoadLevelsAsync(LayoutSettingsService.MindMapInitialDepth));
+			}
 		}
 
 		// Whether the listing holds items that do not lie in the folder itself. A recursive filter lists
@@ -1093,6 +1242,10 @@ namespace Files.App.Views.Layouts
 			var session = generation;
 			loadingSession = session;
 			var token = loadCts.Token;
+
+			// Only the load a session starts with splits the branches again; a later one in the same session finds nothing to take
+			var initial = initialLevelsPending;
+			initialLevelsPending = false;
 
 			// A listing that is still in flight when this method returns must still be able to release the gate
 			var gate = new SemaphoreSlim(MaxFolderLoadsAtOnce, MaxFolderLoadsAtOnce);
@@ -1206,6 +1359,10 @@ namespace Files.App.Views.Layouts
 				if (token.IsCancellationRequested || session != generation || Tree != tree)
 					return;
 
+				// The levels the session starts with are in: the branches are split by the rows they take up, this once
+				if (initial)
+					branchSides.Rebalance(tree);
+
 				RenderMap();
 			}
 			catch (OperationCanceledException)
@@ -1271,7 +1428,7 @@ namespace Files.App.Views.Layouts
 		}
 
 		internal void ScrollToRoot()
-			=> ScrollToTop();
+			=> LocateRoot();
 
 		// Searches the drawn map for the query and draws it again. The nodes whose name or AI lines
 		// hold the query stay as they are and the other drawn nodes are dimmed, all of them when
@@ -1667,6 +1824,10 @@ namespace Files.App.Views.Layouts
 			if (Tree is not { } tree)
 				return;
 
+			// The show-more row the keyboard was on is not drawn any more: the focus went with it
+			if (focusedMore is { IsVisible: false })
+				focusedMore = null;
+
 			CrashBreadcrumbs.Mark($"render the map: {tree.Visible.Count} nodes");
 
 			if (IsRenamingItem)
@@ -1689,12 +1850,18 @@ namespace Files.App.Views.Layouts
 
 			var metrics = zoomMetrics with { MaxColumnWidth = LayoutSettingsService.MindMapMaxNodeWidth };
 			var structure = LayoutSettingsService.MindMapStructure;
+			var growth = EffectiveGrowth;
 
 			// The organization chart writes its names upright, which gives its cards a size of their own
 			var upright = structure is MindMapStructure.OrgChart;
+
+			// A map that grows both ways splits the branches of the root between its two sides, which the layout and the handles go by
+			leftBranches = growth is MindMapGrowthDirection.Both ? branchSides.Of(tree) : null;
+
 			var layout = MindMapLayout.Arrange(
-				tree, NaturalWidth, metrics, structure, rootAtTop: true, upright ? UprightCardSize : null,
-				nodeHeight: ShowsAiLines ? NodeHeightOf : null);
+				tree, node => NaturalWidth(node, growth), metrics, structure, rootAtTop: true, upright ? UprightCardSize : null,
+				nodeHeight: ShowsAiLines ? NodeHeightOf : null,
+				growth: growth, leftBranches: leftBranches);
 
 			double NodeHeightOf(MindMapNode node)
 				=> MindMapAiLines.NodeHeight(metrics, MindMapAiLines.LineCount(node.Item, node.IsMore));
@@ -1725,7 +1892,7 @@ namespace Files.App.Views.Layouts
 			var nodes = new MapNode[layout.Nodes.Count];
 
 			for (var i = 0; i < layout.Nodes.Count; i++)
-				nodes[i] = BuildNode(layout.Nodes[i], selected, palette, upright);
+				nodes[i] = BuildNode(layout.Nodes[i], selected, palette, upright, growth);
 
 			var edges = new MapEdge[layout.Edges.Count];
 
@@ -1757,7 +1924,8 @@ namespace Files.App.Views.Layouts
 				palette,
 				nodes,
 				edges,
-				TranslationFont: $"{MindMapStyle.TranslationFontFamily}, {FontFamily}");
+				TranslationFont: $"{MindMapStyle.TranslationFontFamily}, {FontFamily}",
+				AnchorRoot: growth is MindMapGrowthDirection.Left or MindMapGrowthDirection.Both);
 
 			sentMessage = message;
 			Send(message, WebViewMessageContext.Default.MapMessage);
@@ -1849,9 +2017,11 @@ namespace Files.App.Views.Layouts
 			RenderMap();
 		}
 
-		// The width of a row: the card padding, three column gaps, the icon, the name and the
-		// handle, and two pixels so that a name that just fits is not trimmed by rounding
-		private double NaturalWidth(MindMapNode node)
+		// The width of a row: the card padding, three column gaps, the icon, the name and the handle,
+		// and two pixels so that a name that just fits is not trimmed by rounding. A handle at the left
+		// edge of the card takes the room of a handle and a gap more, and a card without one at the
+		// right edge does without its room.
+		private double NaturalWidth(MindMapNode node, MindMapGrowthDirection growth)
 		{
 			var name = NameWidth(node);
 
@@ -1866,10 +2036,33 @@ namespace Files.App.Views.Layouts
 					name = Math.Max(name, MeasureName(item.AiSummary!, FontWeights.Normal, zoomMetrics.FontSize - 2));
 			}
 
-			var handle = node.IsExpandable ? 22 : 0;
+			var handle = HasRightHandle(node, growth) ? 22 : 0;
+			var leftHandle = HasLeftHandle(node, growth) ? 22 + 14 : 0;
 
-			return 20 + 21 + zoomMetrics.IconSize + name + handle + 2;
+			return 20 + 21 + zoomMetrics.IconSize + name + handle + leftHandle + 2;
 		}
+
+		// Whether the node has a handle at the left edge of its card, where the children of a mind map
+		// that grows to the left lie, and those of a branch on the left of one that grows both ways.
+		// The root of the latter has a handle on each edge, but only while a branch of it is on the left.
+		private bool HasLeftHandle(MindMapNode node, MindMapGrowthDirection growth)
+		{
+			if (LayoutSettingsService.MindMapStructure is not MindMapStructure.MindMap || !node.IsExpandable)
+				return false;
+
+			if (growth is MindMapGrowthDirection.Left)
+				return true;
+
+			// The left handle is there only while a branch of the root is drawn on the left
+			return growth is MindMapGrowthDirection.Both
+				&& leftBranches is { } sides && sides.Any(left => left)
+				&& (node == Tree?.Root || branchSides.IsLeft(node));
+		}
+
+		// Whether the node has a handle at the right edge of its card, on the side of its children unless
+		// they are on the left; the root of a map that grows both ways has a handle on each edge
+		private bool HasRightHandle(MindMapNode node, MindMapGrowthDirection growth)
+			=> node.IsExpandable && (!HasLeftHandle(node, growth) || (node == Tree?.Root && growth is MindMapGrowthDirection.Both));
 
 		private double NameWidth(MindMapNode node)
 			=> MeasureName(DisplayName(node), FontWeightOf(node.Level, node.IsFolder), zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0));
@@ -1924,18 +2117,20 @@ namespace Files.App.Views.Layouts
 			return (UprightWidth, height);
 		}
 
-		private MapNode BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected, MindMapPalette palette, bool upright)
+		private MapNode BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected, MindMapPalette palette, bool upright, MindMapGrowthDirection growth)
 		{
 			var node = place.Node;
 			var tree = Tree!;
 			var isRoot = node == tree.Root;
-			var hasHandle = node.IsExpandable;
+			var hasLeftHandle = HasLeftHandle(node, growth);
+			var hasHandle = HasRightHandle(node, growth);
 			var handleWidth = hasHandle ? 22 : 0;
+			var leftHandleWidth = hasLeftHandle ? 22 + 14 : 0;
 			var branchColors = LayoutSettingsService.MindMapBranchColors;
 
 			// Where the parts of the card lie: beside each other, or one below the other for a name
 			// that is written upright
-			double iconX, iconY, nameX, nameY, nameW, nameH, handleX, handleY;
+			double iconX, iconY, nameX, nameY, nameW, nameH, handleX, handleY, handleLeftX;
 
 			if (upright)
 			{
@@ -1947,17 +2142,19 @@ namespace Files.App.Views.Layouts
 				nameH = UprightCharacters(node) * UprightLineHeight;
 				handleY = hasHandle ? place.Y + place.Height - UprightPadding - UprightHandleSize : 0;
 				handleX = place.X + (place.Width - UprightHandleSize) / 2;
+				handleLeftX = 0;
 			}
 			else
 			{
-				iconX = place.X + 10;
+				iconX = place.X + 10 + leftHandleWidth;
 				iconY = place.Y + zoomMetrics.NodeHeight / 2 - zoomMetrics.IconSize / 2;
-				nameX = place.X + 10 + zoomMetrics.IconSize + 7;
-				nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - handleWidth);
+				nameX = iconX + zoomMetrics.IconSize + 7;
+				nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - handleWidth - leftHandleWidth);
 				nameY = place.Y;
 				nameH = place.Height;
 				handleX = place.X + place.Width - 10 - handleWidth;
 				handleY = place.Y + place.Height / 2 - 11;
+				handleLeftX = hasLeftHandle ? place.X + 10 : 0;
 			}
 
 			var mapNode = new MapNode(
@@ -1994,7 +2191,10 @@ namespace Files.App.Views.Layouts
 				nameW,
 				nameH,
 				handleX,
-				handleY);
+				handleY,
+				HandleLeft: hasLeftHandle,
+				HandleLeftX: handleLeftX,
+				Focused: node == focusedMore);
 
 			if (!ShowsAiLines || node.IsMore)
 				return mapNode;

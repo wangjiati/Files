@@ -9,7 +9,9 @@ namespace Files.App.Views.Layouts
 	// app can be generated for them: a portable build has no reflection to serialize with.
 
 	/// <summary>
-	/// The map of a page: where every node that is drawn lies, what it looks like and what joins it.
+	/// The map of a page: where every node that is drawn lies, what it looks like and what joins it. The
+	/// view follows the root when the map changes if <see cref="AnchorRoot"/> is set, which a map that grows
+	/// to the left or both ways needs: its root moves whenever the map gets wider.
 	/// </summary>
 	internal sealed record MapMessage(
 		string Type,
@@ -22,7 +24,8 @@ namespace Files.App.Views.Layouts
 		MindMapPalette Theme,
 		MapNode[] Nodes,
 		MapEdge[] Edges,
-		string TranslationFont = "");
+		string TranslationFont = "",
+		bool AnchorRoot = false);
 
 	/// <summary>
 	/// The sizes of the zoom step the map is drawn at.
@@ -81,7 +84,10 @@ namespace Files.App.Views.Layouts
 		string? TranslationError = null,
 		string? SummaryError = null,
 		double TranslationY = 0,
-		double SummaryY = 0);
+		double SummaryY = 0,
+		bool HandleLeft = false,
+		double HandleLeftX = 0,
+		bool Focused = false);
 
 	/// <summary>
 	/// The items that are selected, by the numbers of the map they were sent with.
@@ -94,9 +100,16 @@ namespace Files.App.Views.Layouts
 	internal sealed record ScrollToMessage(string Type, double X, double Y);
 
 	/// <summary>
-	/// The node the view scrolls to.
+	/// The node the view scrolls to. It goes to the middle of the view when it is centered, and no
+	/// further than it must otherwise.
 	/// </summary>
-	internal sealed record ScrollToNodeMessage(string Type, int Id);
+	internal sealed record ScrollToNodeMessage(string Type, int Id, bool Center = false);
+
+	/// <summary>
+	/// The node that has the focus of the keyboard, by the number of the map it was sent with. A
+	/// show-more row is no item and takes the focus this way; an id below zero leaves it nowhere.
+	/// </summary>
+	internal sealed record FocusMessage(string Type, int Id);
 
 	/// <summary>
 	/// The icons the map draws, by the key the nodes name them with.
@@ -128,6 +141,7 @@ namespace Files.App.Views.Layouts
 	[JsonSerializable(typeof(SelectMessage))]
 	[JsonSerializable(typeof(ScrollToMessage))]
 	[JsonSerializable(typeof(ScrollToNodeMessage))]
+	[JsonSerializable(typeof(FocusMessage))]
 	[JsonSerializable(typeof(IconsMessage))]
 	[JsonSerializable(typeof(RenameMessage))]
 	[JsonSerializable(typeof(ThemeMessage))]
