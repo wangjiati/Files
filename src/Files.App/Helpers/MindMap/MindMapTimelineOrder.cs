@@ -20,13 +20,14 @@ namespace Files.App.Helpers
 
 		/// <summary>
 		/// The time of the item on the axis, or <see cref="DateTimeOffset.MinValue"/> when it is unknown: the
-		/// default, the smallest value a listing can hold, or one from before the file systems began.
+		/// default, the smallest value a listing can hold, or one from the moment the file systems began
+		/// or before.
 		/// </summary>
 		public static DateTimeOffset TimeOf(ListedItem item, MindMapTimeAxis axis)
 		{
 			var time = axis is MindMapTimeAxis.Created ? item.ItemDateCreatedReal : item.ItemDateModifiedReal;
 
-			return time == default || time < EarliestTime ? DateTimeOffset.MinValue : time;
+			return time == default || time <= EarliestTime ? DateTimeOffset.MinValue : time;
 		}
 	}
 }

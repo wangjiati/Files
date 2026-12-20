@@ -53,7 +53,8 @@ namespace Files.App.UnitTests.MindMap
 		[TestMethod]
 		public void Order_PutsItemsWithoutATimeLast()
 		{
-			// No time at all, the smallest value a listing can hold, and one from before the file systems began
+			// No time at all, the smallest value a listing can hold, one from before the file systems began,
+			// and one from their very first moment, which the date formats show nothing of either
 			var items = new[]
 			{
 				File("none.txt"),
@@ -61,11 +62,15 @@ namespace Files.App.UnitTests.MindMap
 				File("min.txt", DateTimeOffset.MinValue),
 				File("before.txt", new DateTimeOffset(1600, 12, 31, 23, 59, 0, TimeSpan.Zero)),
 				File("new.txt", Noon),
+				File("first.txt", new DateTimeOffset(1601, 1, 1, 0, 0, 0, TimeSpan.Zero)),
 			};
 
 			CollectionAssert.AreEqual(
-				new[] { "new.txt", "old.txt", "none.txt", "min.txt", "before.txt" },
+				new[] { "new.txt", "old.txt", "none.txt", "min.txt", "before.txt", "first.txt" },
 				Names(MindMapTimelineOrder.Order(items, MindMapTimeAxis.Modified)));
+
+			// A moment later the time counts, whatever the list makes of its year
+			Assert.AreNotEqual(DateTimeOffset.MinValue, MindMapTimelineOrder.TimeOf(File("later.txt", new DateTimeOffset(1601, 1, 1, 0, 0, 1, TimeSpan.Zero)), MindMapTimeAxis.Modified));
 		}
 
 		[TestMethod]
