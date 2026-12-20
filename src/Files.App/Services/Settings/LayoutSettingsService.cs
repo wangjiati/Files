@@ -391,6 +391,30 @@ namespace Files.App.Services.Settings
 			set => Set((long)value);
 		}
 
+		public MindMapTimeAxis MindMapTimeAxis
+		{
+			get => (MindMapTimeAxis)Get((long)MindMapTimeAxis.Modified);
+			set => Set((long)value);
+		}
+
+		public MindMapTimelineOrientation MindMapTimelineOrientation
+		{
+			get => (MindMapTimelineOrientation)Get((long)MindMapTimelineOrientation.Horizontal);
+			set => Set((long)value);
+		}
+
+		public MindMapTimelineFlow MindMapTimelineFlow
+		{
+			get => (MindMapTimelineFlow)Get((long)MindMapTimelineFlow.Forward);
+			set => Set((long)value);
+		}
+
+		public MindMapTimelinePlacement MindMapTimelinePlacement
+		{
+			get => (MindMapTimelinePlacement)Get((long)MindMapTimelinePlacement.Both);
+			set => Set((long)value);
+		}
+
 		public MindMapGrowthDirection MindMapDirection
 		{
 			get => (MindMapGrowthDirection)Get((long)MindMapGrowthDirection.Right);

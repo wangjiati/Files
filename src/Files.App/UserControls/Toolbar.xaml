@@ -203,6 +203,11 @@
 								GroupName="MindMapStructure"
 								Tag="Bracket"
 								Text="{helpers:ResourceString Name=MindMapStructureBracket}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapStructureItem_Click"
+								GroupName="MindMapStructure"
+								Tag="Timeline"
+								Text="{helpers:ResourceString Name=MindMapStructureTimeline}" />
 						</MenuFlyout>
 					</AppBarButton.Flyout>
 				</AppBarButton>
@@ -234,6 +239,120 @@
 								GroupName="MindMapDirection"
 								Tag="Both"
 								Text="{helpers:ResourceString Name=MindMapDirectionBoth}" />
+						</MenuFlyout>
+					</AppBarButton.Flyout>
+				</AppBarButton>
+				<AppBarButton
+					x:Name="MindMapTimeAxisButton"
+					Width="Auto"
+					MinWidth="46"
+					x:Load="{x:Bind ViewModel.IsMindMapTimeline, Mode=OneWay}"
+					AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimeAxis}"
+					Label="{helpers:ResourceString Name=MindMapTimeAxis}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapTimeAxis}">
+					<FontIcon FontSize="16" Glyph="&#xE823;" />
+					<AppBarButton.Flyout>
+						<MenuFlyout Opening="MindMapTimeAxisMenu_Opening" Placement="Bottom">
+							<RadioMenuFlyoutItem
+								Click="MindMapTimeAxisItem_Click"
+								GroupName="MindMapTimeAxis"
+								Tag="Modified"
+								Text="{helpers:ResourceString Name=MindMapTimeAxisModified}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapTimeAxisItem_Click"
+								GroupName="MindMapTimeAxis"
+								Tag="Created"
+								Text="{helpers:ResourceString Name=MindMapTimeAxisCreated}" />
+						</MenuFlyout>
+					</AppBarButton.Flyout>
+				</AppBarButton>
+				<AppBarButton
+					x:Name="MindMapTimelineOrientationButton"
+					Width="Auto"
+					MinWidth="46"
+					x:Load="{x:Bind ViewModel.IsMindMapTimeline, Mode=OneWay}"
+					AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimelineOrientation}"
+					Label="{helpers:ResourceString Name=MindMapTimelineOrientation}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapTimelineOrientation}">
+					<FontIcon FontSize="16" Glyph="&#xE8AE;" />
+					<AppBarButton.Flyout>
+						<MenuFlyout Opening="MindMapTimelineOrientationMenu_Opening" Placement="Bottom">
+							<RadioMenuFlyoutItem
+								Click="MindMapTimelineOrientationItem_Click"
+								GroupName="MindMapTimelineOrientation"
+								Tag="Horizontal"
+								Text="{helpers:ResourceString Name=MindMapTimelineHorizontal}" />
+							<RadioMenuFlyoutItem
+								Click="MindMapTimelineOrientationItem_Click"
+								GroupName="MindMapTimelineOrientation"
+								Tag="Vertical"
+								Text="{helpers:ResourceString Name=MindMapTimelineVertical}" />
+						</MenuFlyout>
+					</AppBarButton.Flyout>
+				</AppBarButton>
+				<AppBarButton
+					x:Name="MindMapTimelineFlowButton"
+					Width="Auto"
+					MinWidth="46"
+					x:Load="{x:Bind ViewModel.IsMindMapTimeline, Mode=OneWay}"
+					AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimelineFlow}"
+					Label="{helpers:ResourceString Name=MindMapTimelineFlow}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapTimelineFlow}">
+					<FontIcon FontSize="16" Glyph="&#xE8B6;" />
+					<AppBarButton.Flyout>
+						<MenuFlyout Opening="MindMapTimelineFlowMenu_Opening" Placement="Bottom">
+							<RadioMenuFlyoutItem
+								x:Name="MindMapTimelineFlowForwardItem"
+								Click="MindMapTimelineFlowItem_Click"
+								GroupName="MindMapTimelineFlow"
+								Tag="Forward"
+								Text="{helpers:ResourceString Name=MindMapTimelineFlowForward}" />
+							<RadioMenuFlyoutItem
+								x:Name="MindMapTimelineFlowBackwardItem"
+								Click="MindMapTimelineFlowItem_Click"
+								GroupName="MindMapTimelineFlow"
+								Tag="Backward"
+								Text="{helpers:ResourceString Name=MindMapTimelineFlowBackward}" />
+						</MenuFlyout>
+					</AppBarButton.Flyout>
+				</AppBarButton>
+				<AppBarButton
+					x:Name="MindMapTimelinePlacementButton"
+					Width="Auto"
+					MinWidth="46"
+					x:Load="{x:Bind ViewModel.IsMindMapTimeline, Mode=OneWay}"
+					AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimelinePlacement}"
+					Label="{helpers:ResourceString Name=MindMapTimelinePlacement}"
+					LabelPosition="Collapsed"
+					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapTimelinePlacement}">
+					<FontIcon FontSize="16" Glyph="&#xE7C2;" />
+					<AppBarButton.Flyout>
+						<MenuFlyout Opening="MindMapTimelinePlacementMenu_Opening" Placement="Bottom">
+							<RadioMenuFlyoutItem
+								x:Name="MindMapTimelineTopItem"
+								Click="MindMapTimelinePlacementItem_Click"
+								GroupName="MindMapTimelinePlacement"
+								Tag="Top"
+								Text="{helpers:ResourceString Name=MindMapTimelineTop}" />
+							<RadioMenuFlyoutItem
+								x:Name="MindMapTimelineBottomItem"
+								Click="MindMapTimelinePlacementItem_Click"
+								GroupName="MindMapTimelinePlacement"
+								Tag="Bottom"
+								Text="{helpers:ResourceString Name=MindMapTimelineBottom}" />
+							<RadioMenuFlyoutItem
+								x:Name="MindMapTimelineBothItem"
+								Click="MindMapTimelinePlacementItem_Click"
+								GroupName="MindMapTimelinePlacement"
+								Tag="Both"
+								Text="{helpers:ResourceString Name=MindMapTimelineBoth}" />
 						</MenuFlyout>
 					</AppBarButton.Flyout>
 				</AppBarButton>

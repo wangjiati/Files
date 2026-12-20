@@ -123,6 +123,10 @@ namespace Files.App.ViewModels.UserControls
 		// Only the mind map structure follows the direction
 		public bool IsMindMapDirectionEnabled
 			=> IsMindMapLayout && UserSettingsService.LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap;
+
+		// Only the timeline structure has a time, an orientation, a flow and a placement of its own
+		public bool IsMindMapTimeline
+			=> IsMindMapLayout && UserSettingsService.LayoutSettingsService.MindMapStructure is MindMapStructure.Timeline;
 		public bool IsLayoutSizeCompact =>
 			(IsDetailsLayout && UserSettingsService.LayoutSettingsService.DetailsViewSize == DetailsViewSizeKind.Compact) ||
 			(IsListLayout && UserSettingsService.LayoutSettingsService.ListViewSize == ListViewSizeKind.Compact) ||
@@ -465,6 +469,7 @@ namespace Files.App.ViewModels.UserControls
 					break;
 				case nameof(UserSettingsService.LayoutSettingsService.MindMapStructure):
 					OnPropertyChanged(nameof(IsMindMapDirectionEnabled));
+					OnPropertyChanged(nameof(IsMindMapTimeline));
 					break;
 			}
 		}
@@ -1615,6 +1620,7 @@ namespace Files.App.ViewModels.UserControls
 					OnPropertyChanged(nameof(IsListLayout));
 					OnPropertyChanged(nameof(IsMindMapLayout));
 					OnPropertyChanged(nameof(IsMindMapDirectionEnabled));
+					OnPropertyChanged(nameof(IsMindMapTimeline));
 					OnPropertyChanged(nameof(IsColumnLayout));
 					OnPropertyChanged(nameof(IsGridLayout));
 					OnPropertyChanged(nameof(IsDetailsLayout));

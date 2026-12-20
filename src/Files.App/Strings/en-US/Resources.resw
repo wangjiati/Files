@@ -6113,6 +6113,60 @@
   <data name="MindMapStructureBracket" xml:space="preserve">
     <value>Bracket</value>
   </data>
+  <data name="MindMapStructureTimeline" xml:space="preserve">
+    <value>Timeline</value>
+  </data>
+  <data name="MindMapTimeAxis" xml:space="preserve">
+    <value>Time</value>
+  </data>
+  <data name="MindMapTimeAxisModified" xml:space="preserve">
+    <value>Modified</value>
+  </data>
+  <data name="MindMapTimeAxisCreated" xml:space="preserve">
+    <value>Created</value>
+  </data>
+  <data name="MindMapTimelineOrientation" xml:space="preserve">
+    <value>Orientation</value>
+  </data>
+  <data name="MindMapTimelineHorizontal" xml:space="preserve">
+    <value>Horizontal</value>
+  </data>
+  <data name="MindMapTimelineVertical" xml:space="preserve">
+    <value>Vertical</value>
+  </data>
+  <data name="MindMapTimelineFlow" xml:space="preserve">
+    <value>Flow</value>
+  </data>
+  <data name="MindMapTimelineFlowForward" xml:space="preserve">
+    <value>Left to right</value>
+  </data>
+  <data name="MindMapTimelineFlowBackward" xml:space="preserve">
+    <value>Right to left</value>
+  </data>
+  <data name="MindMapTimelineFlowDown" xml:space="preserve">
+    <value>Top to bottom</value>
+  </data>
+  <data name="MindMapTimelineFlowUp" xml:space="preserve">
+    <value>Bottom to top</value>
+  </data>
+  <data name="MindMapTimelinePlacement" xml:space="preserve">
+    <value>Placement</value>
+  </data>
+  <data name="MindMapTimelineTop" xml:space="preserve">
+    <value>Top</value>
+  </data>
+  <data name="MindMapTimelineBottom" xml:space="preserve">
+    <value>Bottom</value>
+  </data>
+  <data name="MindMapTimelineBoth" xml:space="preserve">
+    <value>Both sides</value>
+  </data>
+  <data name="MindMapTimelineRight" xml:space="preserve">
+    <value>Right</value>
+  </data>
+  <data name="MindMapTimelineLeft" xml:space="preserve">
+    <value>Left</value>
+  </data>
   <data name="MindMapDirection" xml:space="preserve">
     <value>Direction</value>
   </data>

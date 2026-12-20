@@ -188,6 +188,27 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(MindMapGrowthDirection.Left, LoadSettings().MindMapDirection);
 		}
 
+		[TestMethod]
+		public void MindMapTimelineSettings_DefaultAndAreKept()
+		{
+			var settings = LoadSettings();
+			Assert.AreEqual(MindMapTimeAxis.Modified, settings.MindMapTimeAxis);
+			Assert.AreEqual(MindMapTimelineOrientation.Horizontal, settings.MindMapTimelineOrientation);
+			Assert.AreEqual(MindMapTimelineFlow.Forward, settings.MindMapTimelineFlow);
+			Assert.AreEqual(MindMapTimelinePlacement.Both, settings.MindMapTimelinePlacement);
+
+			settings.MindMapTimeAxis = MindMapTimeAxis.Created;
+			settings.MindMapTimelineOrientation = MindMapTimelineOrientation.Vertical;
+			settings.MindMapTimelineFlow = MindMapTimelineFlow.Backward;
+			settings.MindMapTimelinePlacement = MindMapTimelinePlacement.Top;
+
+			var loaded = LoadSettings();
+			Assert.AreEqual(MindMapTimeAxis.Created, loaded.MindMapTimeAxis);
+			Assert.AreEqual(MindMapTimelineOrientation.Vertical, loaded.MindMapTimelineOrientation);
+			Assert.AreEqual(MindMapTimelineFlow.Backward, loaded.MindMapTimelineFlow);
+			Assert.AreEqual(MindMapTimelinePlacement.Top, loaded.MindMapTimelinePlacement);
+		}
+
 		private sealed class TemporaryDirectory : IDisposable
 		{
 			public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"Files.Tests.{Guid.NewGuid():N}");

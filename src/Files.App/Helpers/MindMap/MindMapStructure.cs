@@ -32,5 +32,11 @@ namespace Files.App.Helpers
 		/// The root at the left, every group of children behind a brace.
 		/// </summary>
 		Bracket,
+
+		/// <summary>
+		/// The children of the root along an axis, the newest first, each with its time; what a child shows hangs
+		/// beside it the way a mind map does.
+		/// </summary>
+		Timeline,
 	}
 }

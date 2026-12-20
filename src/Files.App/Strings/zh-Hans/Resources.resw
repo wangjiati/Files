@@ -5985,6 +5985,60 @@
   <data name="MindMapStructureBracket" xml:space="preserve">
     <value>括号图</value>
   </data>
+  <data name="MindMapStructureTimeline" xml:space="preserve">
+    <value>时间轴</value>
+  </data>
+  <data name="MindMapTimeAxis" xml:space="preserve">
+    <value>时间</value>
+  </data>
+  <data name="MindMapTimeAxisModified" xml:space="preserve">
+    <value>修改时间</value>
+  </data>
+  <data name="MindMapTimeAxisCreated" xml:space="preserve">
+    <value>创建时间</value>
+  </data>
+  <data name="MindMapTimelineOrientation" xml:space="preserve">
+    <value>横竖</value>
+  </data>
+  <data name="MindMapTimelineHorizontal" xml:space="preserve">
+    <value>横向</value>
+  </data>
+  <data name="MindMapTimelineVertical" xml:space="preserve">
+    <value>竖向</value>
+  </data>
+  <data name="MindMapTimelineFlow" xml:space="preserve">
+    <value>走向</value>
+  </data>
+  <data name="MindMapTimelineFlowForward" xml:space="preserve">
+    <value>从左到右</value>
+  </data>
+  <data name="MindMapTimelineFlowBackward" xml:space="preserve">
+    <value>从右到左</value>
+  </data>
+  <data name="MindMapTimelineFlowDown" xml:space="preserve">
+    <value>从上到下</value>
+  </data>
+  <data name="MindMapTimelineFlowUp" xml:space="preserve">
+    <value>从下到上</value>
+  </data>
+  <data name="MindMapTimelinePlacement" xml:space="preserve">
+    <value>位置</value>
+  </data>
+  <data name="MindMapTimelineTop" xml:space="preserve">
+    <value>上侧</value>
+  </data>
+  <data name="MindMapTimelineBottom" xml:space="preserve">
+    <value>下侧</value>
+  </data>
+  <data name="MindMapTimelineBoth" xml:space="preserve">
+    <value>两侧</value>
+  </data>
+  <data name="MindMapTimelineRight" xml:space="preserve">
+    <value>右侧</value>
+  </data>
+  <data name="MindMapTimelineLeft" xml:space="preserve">
+    <value>左侧</value>
+  </data>
   <data name="MindMapDirection" xml:space="preserve">
     <value>方向</value>
   </data>
