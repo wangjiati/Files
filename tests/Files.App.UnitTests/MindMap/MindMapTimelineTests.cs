@@ -89,6 +89,17 @@ namespace Files.App.UnitTests.MindMap
 			return tree;
 		}
 
+		// Root (100) → A (folder, 100) → a1, a2 and B (folder, 100) → b1 … b8, all files 100; both are expanded
+		private static MindMapTree TwoBlocks()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			tree.SetChildren(tree.Root, [Folder(@"C:\Root\A"), Folder(@"C:\Root\B")]);
+			tree.SetChildren(tree.Root.Children![0], [File(@"C:\Root\A\a1"), File(@"C:\Root\A\a2")]);
+			tree.SetChildren(tree.Root.Children[1], Enumerable.Range(1, 8).Select(i => File($@"C:\Root\B\b{i}")).ToList());
+			tree.ExpandLoadedFolders(2);
+			return tree;
+		}
+
 		// The narrow cards carry a wide time and the wide ones a narrow one
 		private static bool IsNarrow(MindMapNode node)
 			=> node.Name is "f1.txt" or "f3.txt" or "f5.txt";
@@ -168,6 +179,18 @@ namespace Files.App.UnitTests.MindMap
 		// Whether the label and the rectangle share more than an edge
 		private static bool Touches(MindMapLabel label, double x, double y, double width, double height)
 			=> label.X < x + width && label.X + label.Width > x && label.Y < y + height && label.Y + label.Height > y;
+
+		// Whether two cards of the map lie on each other: the names of the first pair that does, or nothing
+		private static string CardsOnEachOther(MindMapLayoutResult result)
+		{
+			foreach (var (first, second) in result.Nodes.SelectMany(first => result.Nodes.Where(second => second.Node.Index > first.Node.Index), (first, second) => (first, second)))
+			{
+				if (first.X < second.X + second.Width && first.X + first.Width > second.X && first.Y < second.Y + second.Height && first.Y + first.Height > second.Y)
+					return $"{first.Node.Name} lies on {second.Node.Name}";
+			}
+
+			return string.Empty;
+		}
 
 		// Whether a straight piece of a line runs through the label; one along an edge of it stays outside
 		private static bool Crosses(MindMapLabel label, double x1, double y1, double x2, double y2)
@@ -335,51 +358,57 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
-		public void TimelineSides_AlternateFromTheFirstSide()
+		public void IsLeftBranch_TakesTurnsBetweenTheSidesOfAnUprightAxis()
 		{
 			var tree = ThreeFiles();
+			var files = tree.Root.Children!;
 
-			// The first side is the top of a horizontal axis and the right of an upright one
-			CollectionAssert.AreEqual(new[] { false, true, false }, MindMapLayout.TimelineSides(tree, Horizontal, Both, Forward).ToArray());
-			CollectionAssert.AreEqual(new[] { false, true, false }, MindMapLayout.TimelineSides(tree, Vertical, Both, Forward).ToArray());
+			// The first side is the right of an upright axis, and time that runs from the bottom to the
+			// top changes nothing about the sides
+			foreach (var flow in new[] { Forward, Backward })
+				CollectionAssert.AreEqual(new[] { false, true, false }, files.Select(file => MindMapLayout.IsLeftBranch(tree, file, Vertical, Both, flow)).ToArray());
+
+			// On an axis that runs from side to side every block grows the way the axis runs
+			Assert.IsTrue(files.All(file => !MindMapLayout.IsLeftBranch(tree, file, Horizontal, Both, Forward)));
 		}
 
 		[TestMethod]
-		public void TimelineSides_PutEverythingOnTheSecondSideForBottom()
+		public void IsLeftBranch_PutsEveryBranchOnTheLeftWhereTheItemsStandOnTheLeftOfAnUprightAxis()
 		{
 			var tree = ThreeFiles();
 
-			foreach (var orientation in new[] { Horizontal, Vertical })
-			{
-				CollectionAssert.AreEqual(new[] { true, true, true }, MindMapLayout.TimelineSides(tree, orientation, Bottom, Forward).ToArray());
-				CollectionAssert.AreEqual(new[] { false, false, false }, MindMapLayout.TimelineSides(tree, orientation, Top, Forward).ToArray());
-			}
+			// The second side of an upright axis is the left, which takes every item where that is asked
+			Assert.IsTrue(tree.Root.Children!.All(file => MindMapLayout.IsLeftBranch(tree, file, Vertical, Bottom, Forward)));
+			Assert.IsTrue(MindMapLayout.IsLeftBranch(tree, tree.Root, Vertical, Bottom, Forward));
+			Assert.IsTrue(tree.Root.Children!.All(file => !MindMapLayout.IsLeftBranch(tree, file, Vertical, Top, Forward)));
+			Assert.IsFalse(MindMapLayout.IsLeftBranch(tree, tree.Root, Vertical, Top, Forward));
+
+			// The second side of an axis that runs from side to side is below it, where the blocks grow to the right
+			Assert.IsTrue(tree.Root.Children!.All(file => !MindMapLayout.IsLeftBranch(tree, file, Horizontal, Bottom, Forward)));
+			Assert.IsFalse(MindMapLayout.IsLeftBranch(tree, tree.Root, Horizontal, Bottom, Forward));
 		}
 
 		[TestMethod]
-		public void TimelineSides_AreAllLeftForHorizontalBackward()
+		public void IsLeftBranch_PutsEveryBranchOnTheLeftWhereTimeRunsFromTheRightToLeft()
 		{
 			var tree = ThreeFiles();
 
 			foreach (var placement in new[] { Top, Bottom, Both })
-				Assert.IsTrue(MindMapLayout.TimelineSides(tree, Horizontal, placement, Backward).SequenceEqual(new[] { true, true, true }));
+				Assert.IsTrue(tree.Root.Children!.All(file => MindMapLayout.IsLeftBranch(tree, file, Horizontal, placement, Backward)), $"{placement}");
 
-			// An upright axis that runs from the bottom to the top keeps its sides
-			CollectionAssert.AreEqual(new[] { false, true, false }, MindMapLayout.TimelineSides(tree, Vertical, Both, Backward).ToArray());
+			Assert.IsTrue(MindMapLayout.IsLeftBranch(tree, tree.Root, Horizontal, Both, Backward));
 		}
 
 		[TestMethod]
-		public void TimelineSides_GiveTheShowMoreRowTheSideOfTheLastRealItem()
+		public void IsLeftBranch_GivesTheShowMoreRowTheSideOfTheLastRealItem()
 		{
 			var tree = NineFiles();
 			var shown = tree.GetShownChildren(tree.Root);
-			var sides = MindMapLayout.TimelineSides(tree, Horizontal, Both, Forward);
 
-			Assert.AreEqual(shown.Count, sides.Count);
-			Assert.IsTrue(sides[7], "the eighth file takes the second side");
-			Assert.AreEqual(sides[7], sides[^1]);
-
-			Assert.IsTrue(MindMapLayout.TimelineSides(tree, Horizontal, Top, Forward).All(side => !side));
+			// The eighth file takes the left of an upright axis, and the row that shows more goes with it
+			Assert.IsTrue(MindMapLayout.IsLeftBranch(tree, shown[7], Vertical, Both, Forward));
+			Assert.IsTrue(MindMapLayout.IsLeftBranch(tree, shown[^1], Vertical, Both, Forward));
+			Assert.IsTrue(shown.All(node => !MindMapLayout.IsLeftBranch(tree, node, Vertical, Top, Forward)));
 		}
 
 		[TestMethod]
@@ -548,8 +577,10 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(296, toD2.X2);
 			Assert.AreEqual(72, toD2.Y2);
 
-			// The connector of D ends a stem above the axis, at the edge of its block
-			AssertLine(result, "D", 190, 112, 190, 88);
+			// The connector of D runs from the axis to the edge of its card that faces it, between the rows
+			// of its children; the time lies beside it
+			AssertLine(result, "D", 190, 112, 190, 70);
+			AssertTimesAreClear(result);
 
 			// Only D, the item on the axis, has a time
 			Assert.AreEqual(1, result.Labels!.Count);
@@ -591,6 +622,7 @@ namespace Files.App.UnitTests.MindMap
 			Assert.IsTrue(d1.CenterY < d.CenterY && d.CenterY < d2.CenterY);
 			Assert.AreEqual(AxisOf(result).Points![0] - 24, d.X + d.Width);
 			Assert.AreEqual(16, d.Y - d1.Y);
+			AssertTimesAreClear(result);
 		}
 
 		[TestMethod]
@@ -622,6 +654,36 @@ namespace Files.App.UnitTests.MindMap
 
 			foreach (var name in names)
 				Assert.IsTrue(cards[name].X >= axisX + 24, $"{name} reaches across the axis");
+		}
+
+		[TestMethod]
+		public void Arrange_Timeline_Vertical_KeepsTheBlocksOfASideApartAndInsideTheMap()
+		{
+			// Both folders stand on the right of an upright axis. The card of a folder that shows children
+			// lies between their rows, so its block reaches as far above the card as below it
+			var result = Arrange(TwoBlocks(), Vertical, Top, Forward, _ => 100);
+			var cards = Cards(result);
+
+			// The first block starts below the room of a label, and the second one a sibling gap below the first
+			Assert.AreEqual(78, cards["a1"].Y);
+			Assert.AreEqual(94, cards["A"].Y);
+			Assert.AreEqual(166, cards["b1"].Y);
+			Assert.AreEqual(278, cards["B"].Y);
+			Assert.AreEqual(444, result.Height);    // 420 + 24
+
+			// On either side, mirrored or not, and whichever way time runs: no card lies on another or
+			// outside the map, and the times stay clear
+			foreach (var placement in new[] { Top, Bottom, Both })
+			{
+				foreach (var flow in new[] { Forward, Backward })
+				{
+					result = Arrange(TwoBlocks(), Vertical, placement, flow, _ => 100);
+
+					Assert.AreEqual(string.Empty, CardsOnEachOther(result), $"{placement} {flow}");
+					Assert.IsTrue(result.Nodes.All(node => node.Y >= 0 && node.Y + node.Height <= result.Height), $"{placement} {flow}: a card reaches outside the map");
+					AssertTimesAreClear(result);
+				}
+			}
 		}
 	}
 }

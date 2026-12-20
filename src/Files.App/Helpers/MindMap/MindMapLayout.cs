@@ -168,25 +168,6 @@ namespace Files.App.Helpers
 		};
 
 		/// <summary>
-		/// The side of every child the root shows in a timeline, in the order of
-		/// <see cref="MindMapTree.GetShownChildren(MindMapNode)"/> for the root: false for the first side,
-		/// the top of an axis that runs from side to side and the right of an upright one, and true for
-		/// the second. Every real item takes the side <paramref name="placement"/> picks, taking turns
-		/// from the first one where that is both, and a show-more row goes with the real child shown
-		/// before it. An axis that runs from the right to the left counts every child as on the second
-		/// side, and one that runs from the bottom to the top changes nothing.
-		/// </summary>
-		public static IReadOnlyList<bool> TimelineSides(MindMapTree tree, MindMapTimelineOrientation orientation, MindMapTimelinePlacement placement, MindMapTimelineFlow flow)
-		{
-			var sides = SidesAlong(tree, placement);
-
-			if (orientation == MindMapTimelineOrientation.Horizontal && flow == MindMapTimelineFlow.Backward)
-				Array.Fill(sides, true);
-
-			return sides;
-		}
-
-		/// <summary>
 		/// Whether the children of the node lie to the left of it in a timeline, which is where the Left
 		/// key enters and where the node has its handle. On an axis that runs from side to side every
 		/// block grows the way the axis runs: to the left where it runs from the right to the left. On an
@@ -1027,8 +1008,10 @@ namespace Files.App.Helpers
 			{
 				nodes[0] = Place(visible[0], axis - rootWidth / 2, zoom.Padding + rootHeight / 2, rootWidth, rootHeight);
 
-				// The first card starts below the root and the room of a label; every card after it clears
-				// its side and stays a stagger below the tick before
+				// The first block starts below the root and the room of a label; every block after it clears
+				// its side and stays a stagger below the tick before. The tick is the middle row of the card
+				// of the item, which is the middle of the rows of its block where the item shows children,
+				// so the block is placed by that row and its whole height clears what lies before it
 				var start = zoom.Padding + rootHeight + labelHeight + 2 * LabelGap;
 				var cursor = new[] { start, start };
 				var bottom = zoom.Padding + rootHeight;
@@ -1040,12 +1023,14 @@ namespace Files.App.Helpers
 					var cardHeight = heights[item.Index];
 
 					ticks[i] = i == 0
-						? start + cardHeight / 2
-						: Math.Max(cursor[side] + cardHeight / 2, ticks[i - 1] + Math.Max(MinTickSpacing, (heights[items[i - 1].Node.Index] + cardHeight) / 4 + SiblingGap / 2));
+						? start + block.CenterY[item.Index]
+						: Math.Max(cursor[side] + block.CenterY[item.Index], ticks[i - 1] + Math.Max(MinTickSpacing, (heights[items[i - 1].Node.Index] + cardHeight) / 4 + SiblingGap / 2));
 
-					// The card of the item is the first column and row of its block, which stands a stem from the axis
+					var blockTop = ticks[i] - block.CenterY[item.Index];
+
+					// The card of the item is the first column of its block, which stands a stem from the axis
 					var stem = second ? axis - Stem : axis + Stem;
-					PlaceBlock(block, second ? stem - block.Width : stem, ticks[i] - block.CenterY[item.Index], mirrored: second);
+					PlaceBlock(block, second ? stem - block.Width : stem, blockTop, mirrored: second);
 
 					var cardTop = ticks[i] - cardHeight / 2;
 
@@ -1055,8 +1040,8 @@ namespace Files.App.Helpers
 
 					edges.Add(new MindMapEdge(item, axis, ticks[i], stem, ticks[i], MindMapEdgeKind.Polyline, [axis, ticks[i], stem, ticks[i]]));
 
-					cursor[side] = cardTop + block.Height + Math.Max(SiblingGap, labelHeight + 2 * LabelGap);
-					bottom = Math.Max(bottom, Math.Max(cardTop + block.Height, ticks[i]));
+					cursor[side] = blockTop + block.Height + Math.Max(SiblingGap, labelHeight + 2 * LabelGap);
+					bottom = Math.Max(bottom, Math.Max(blockTop + block.Height, ticks[i]));
 				}
 
 				if (items.Count > 0)
@@ -1108,8 +1093,12 @@ namespace Files.App.Helpers
 					if (label > 0)
 						labels.Add(new MindMapLabel(item, ticks[i] + LabelGap, second ? axis + LabelGap : axis - LabelGap - labelHeight, label, labelHeight, AlignEnd: false));
 
-					var stem = second ? axis + Stem : axis - Stem;
-					edges.Add(new MindMapEdge(item, ticks[i], axis, ticks[i], stem, MindMapEdgeKind.Polyline, [ticks[i], axis, ticks[i], stem]));
+					// The connector runs from the tick to the edge of the card that faces the axis, which lies in
+					// the middle of the rows of its block where the item shows children
+					var card = nodes[item.Index];
+					var facing = second ? card.Y : card.Y + card.Height;
+
+					edges.Add(new MindMapEdge(item, ticks[i], axis, ticks[i], facing, MindMapEdgeKind.Polyline, [ticks[i], axis, ticks[i], facing]));
 
 					cursor[side] = Math.Max(cardLeft + block.Width + SiblingGap, ticks[i] + LabelGap + label + LabelGap);
 					right = Math.Max(right, Math.Max(cardLeft + block.Width, ticks[i] + LabelGap + label));
