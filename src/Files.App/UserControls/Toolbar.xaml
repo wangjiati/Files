@@ -212,151 +212,6 @@
 					</AppBarButton.Flyout>
 				</AppBarButton>
 				<AppBarButton
-					x:Name="MindMapDirectionButton"
-					Width="Auto"
-					MinWidth="46"
-					AutomationProperties.Name="{helpers:ResourceString Name=MindMapDirection}"
-					IsEnabled="{x:Bind ViewModel.IsMindMapDirectionEnabled, Mode=OneWay}"
-					Label="{helpers:ResourceString Name=MindMapDirection}"
-					LabelPosition="Collapsed"
-					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
-					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapDirection}">
-					<FontIcon FontSize="16" Glyph="&#xE8AB;" />
-					<AppBarButton.Flyout>
-						<MenuFlyout Opening="MindMapDirectionMenu_Opening" Placement="Bottom">
-							<RadioMenuFlyoutItem
-								Click="MindMapDirectionItem_Click"
-								GroupName="MindMapDirection"
-								Tag="Right"
-								Text="{helpers:ResourceString Name=MindMapDirectionRight}" />
-							<RadioMenuFlyoutItem
-								Click="MindMapDirectionItem_Click"
-								GroupName="MindMapDirection"
-								Tag="Left"
-								Text="{helpers:ResourceString Name=MindMapDirectionLeft}" />
-							<RadioMenuFlyoutItem
-								Click="MindMapDirectionItem_Click"
-								GroupName="MindMapDirection"
-								Tag="Both"
-								Text="{helpers:ResourceString Name=MindMapDirectionBoth}" />
-						</MenuFlyout>
-					</AppBarButton.Flyout>
-				</AppBarButton>
-				<AppBarButton
-					x:Name="MindMapTimeAxisButton"
-					Width="Auto"
-					MinWidth="46"
-					x:Load="{x:Bind ViewModel.IsMindMapTimeline, Mode=OneWay}"
-					AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimeAxis}"
-					Label="{helpers:ResourceString Name=MindMapTimeAxis}"
-					LabelPosition="Collapsed"
-					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
-					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapTimeAxis}">
-					<FontIcon FontSize="16" Glyph="&#xE823;" />
-					<AppBarButton.Flyout>
-						<MenuFlyout Opening="MindMapTimeAxisMenu_Opening" Placement="Bottom">
-							<RadioMenuFlyoutItem
-								Click="MindMapTimeAxisItem_Click"
-								GroupName="MindMapTimeAxis"
-								Tag="Modified"
-								Text="{helpers:ResourceString Name=MindMapTimeAxisModified}" />
-							<RadioMenuFlyoutItem
-								Click="MindMapTimeAxisItem_Click"
-								GroupName="MindMapTimeAxis"
-								Tag="Created"
-								Text="{helpers:ResourceString Name=MindMapTimeAxisCreated}" />
-						</MenuFlyout>
-					</AppBarButton.Flyout>
-				</AppBarButton>
-				<AppBarButton
-					x:Name="MindMapTimelineOrientationButton"
-					Width="Auto"
-					MinWidth="46"
-					x:Load="{x:Bind ViewModel.IsMindMapTimeline, Mode=OneWay}"
-					AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimelineOrientation}"
-					Label="{helpers:ResourceString Name=MindMapTimelineOrientation}"
-					LabelPosition="Collapsed"
-					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
-					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapTimelineOrientation}">
-					<FontIcon FontSize="16" Glyph="&#xE8AE;" />
-					<AppBarButton.Flyout>
-						<MenuFlyout Opening="MindMapTimelineOrientationMenu_Opening" Placement="Bottom">
-							<RadioMenuFlyoutItem
-								Click="MindMapTimelineOrientationItem_Click"
-								GroupName="MindMapTimelineOrientation"
-								Tag="Horizontal"
-								Text="{helpers:ResourceString Name=MindMapTimelineHorizontal}" />
-							<RadioMenuFlyoutItem
-								Click="MindMapTimelineOrientationItem_Click"
-								GroupName="MindMapTimelineOrientation"
-								Tag="Vertical"
-								Text="{helpers:ResourceString Name=MindMapTimelineVertical}" />
-						</MenuFlyout>
-					</AppBarButton.Flyout>
-				</AppBarButton>
-				<AppBarButton
-					x:Name="MindMapTimelineFlowButton"
-					Width="Auto"
-					MinWidth="46"
-					x:Load="{x:Bind ViewModel.IsMindMapTimeline, Mode=OneWay}"
-					AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimelineFlow}"
-					Label="{helpers:ResourceString Name=MindMapTimelineFlow}"
-					LabelPosition="Collapsed"
-					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
-					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapTimelineFlow}">
-					<FontIcon FontSize="16" Glyph="&#xE8B6;" />
-					<AppBarButton.Flyout>
-						<MenuFlyout Opening="MindMapTimelineFlowMenu_Opening" Placement="Bottom">
-							<RadioMenuFlyoutItem
-								x:Name="MindMapTimelineFlowForwardItem"
-								Click="MindMapTimelineFlowItem_Click"
-								GroupName="MindMapTimelineFlow"
-								Tag="Forward"
-								Text="{helpers:ResourceString Name=MindMapTimelineFlowForward}" />
-							<RadioMenuFlyoutItem
-								x:Name="MindMapTimelineFlowBackwardItem"
-								Click="MindMapTimelineFlowItem_Click"
-								GroupName="MindMapTimelineFlow"
-								Tag="Backward"
-								Text="{helpers:ResourceString Name=MindMapTimelineFlowBackward}" />
-						</MenuFlyout>
-					</AppBarButton.Flyout>
-				</AppBarButton>
-				<AppBarButton
-					x:Name="MindMapTimelinePlacementButton"
-					Width="Auto"
-					MinWidth="46"
-					x:Load="{x:Bind ViewModel.IsMindMapTimeline, Mode=OneWay}"
-					AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimelinePlacement}"
-					Label="{helpers:ResourceString Name=MindMapTimelinePlacement}"
-					LabelPosition="Collapsed"
-					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
-					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapTimelinePlacement}">
-					<FontIcon FontSize="16" Glyph="&#xE7C2;" />
-					<AppBarButton.Flyout>
-						<MenuFlyout Opening="MindMapTimelinePlacementMenu_Opening" Placement="Bottom">
-							<RadioMenuFlyoutItem
-								x:Name="MindMapTimelineTopItem"
-								Click="MindMapTimelinePlacementItem_Click"
-								GroupName="MindMapTimelinePlacement"
-								Tag="Top"
-								Text="{helpers:ResourceString Name=MindMapTimelineTop}" />
-							<RadioMenuFlyoutItem
-								x:Name="MindMapTimelineBottomItem"
-								Click="MindMapTimelinePlacementItem_Click"
-								GroupName="MindMapTimelinePlacement"
-								Tag="Bottom"
-								Text="{helpers:ResourceString Name=MindMapTimelineBottom}" />
-							<RadioMenuFlyoutItem
-								x:Name="MindMapTimelineBothItem"
-								Click="MindMapTimelinePlacementItem_Click"
-								GroupName="MindMapTimelinePlacement"
-								Tag="Both"
-								Text="{helpers:ResourceString Name=MindMapTimelineBoth}" />
-						</MenuFlyout>
-					</AppBarButton.Flyout>
-				</AppBarButton>
-				<AppBarButton
 					x:Name="MindMapThemeButton"
 					Width="Auto"
 					MinWidth="46"
@@ -401,27 +256,162 @@
 						</MenuFlyout>
 					</AppBarButton.Flyout>
 				</AppBarButton>
+				<!--  The flyout holds boxes, which take the focus when used: an app bar button keeps its flyout from that by default  -->
 				<AppBarButton
-					x:Name="MindMapStyleButton"
+					x:Name="MindMapSettingsButton"
 					Width="Auto"
 					MinWidth="46"
-					AutomationProperties.Name="{helpers:ResourceString Name=MindMapStyle}"
-					Label="{helpers:ResourceString Name=MindMapStyle}"
+					AllowFocusOnInteraction="True"
+					AutomationProperties.Name="{helpers:ResourceString Name=MindMapSettings}"
+					Label="{helpers:ResourceString Name=MindMapSettings}"
 					LabelPosition="Collapsed"
 					Style="{StaticResource ToolBarAppBarButtonFlyoutStyle}"
-					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapStyle}">
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapSettings}">
 					<FontIcon FontSize="16" Glyph="&#xE713;" />
 					<AppBarButton.Flyout>
-						<Flyout Placement="Bottom">
+						<Flyout Opening="MindMapSettingsFlyout_Opening" Placement="Bottom">
 							<Flyout.FlyoutPresenterStyle>
 								<Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
 									<Setter Property="MaxWidth" Value="360" />
+									<Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+									<Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
 								</Style>
 							</Flyout.FlyoutPresenterStyle>
-							<StackPanel MinWidth="260" Spacing="4">
+							<!--  The panel has its width given, so nothing runs sideways and the text wraps; a flyout taller than the screen scrolls  -->
+							<StackPanel Width="320" Spacing="4">
 
-								<!--  The limits are those of MindMapStyle  -->
-								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapCornerRadius}" />
+								<!--  Timeline: only the timeline structure has a time, an orientation, a flow and a placement of its own  -->
+								<StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsMindMapTimeline, Mode=OneWay}">
+									<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapStructureTimeline}" />
+									<Grid ColumnSpacing="12">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="Auto" />
+											<ColumnDefinition Width="*" />
+										</Grid.ColumnDefinitions>
+										<TextBlock VerticalAlignment="Center" Text="{helpers:ResourceString Name=MindMapTimeAxis}" />
+										<ComboBox
+											x:Name="MindMapTimeAxisBox"
+											Grid.Column="1"
+											HorizontalAlignment="Stretch"
+											AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimeAxis}"
+											SelectionChanged="MindMapTimeAxisBox_SelectionChanged" />
+									</Grid>
+									<Grid ColumnSpacing="12">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="Auto" />
+											<ColumnDefinition Width="*" />
+										</Grid.ColumnDefinitions>
+										<TextBlock VerticalAlignment="Center" Text="{helpers:ResourceString Name=MindMapTimelineOrientation}" />
+										<ComboBox
+											x:Name="MindMapTimelineOrientationBox"
+											Grid.Column="1"
+											HorizontalAlignment="Stretch"
+											AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimelineOrientation}"
+											SelectionChanged="MindMapTimelineOrientationBox_SelectionChanged" />
+									</Grid>
+									<Grid ColumnSpacing="12">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="Auto" />
+											<ColumnDefinition Width="*" />
+										</Grid.ColumnDefinitions>
+										<TextBlock VerticalAlignment="Center" Text="{helpers:ResourceString Name=MindMapTimelineFlow}" />
+										<ComboBox
+											x:Name="MindMapTimelineFlowBox"
+											Grid.Column="1"
+											HorizontalAlignment="Stretch"
+											AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimelineFlow}"
+											SelectionChanged="MindMapTimelineFlowBox_SelectionChanged" />
+									</Grid>
+									<Grid ColumnSpacing="12">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="Auto" />
+											<ColumnDefinition Width="*" />
+										</Grid.ColumnDefinitions>
+										<TextBlock VerticalAlignment="Center" Text="{helpers:ResourceString Name=MindMapTimelinePlacement}" />
+										<ComboBox
+											x:Name="MindMapTimelinePlacementBox"
+											Grid.Column="1"
+											HorizontalAlignment="Stretch"
+											AutomationProperties.Name="{helpers:ResourceString Name=MindMapTimelinePlacement}"
+											SelectionChanged="MindMapTimelinePlacementBox_SelectionChanged" />
+									</Grid>
+								</StackPanel>
+
+								<!--  Mind map: only the mind map structure follows the direction  -->
+								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapStructureMindMap}" />
+								<Grid ColumnSpacing="12">
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="Auto" />
+										<ColumnDefinition Width="*" />
+									</Grid.ColumnDefinitions>
+									<TextBlock VerticalAlignment="Center" Text="{helpers:ResourceString Name=MindMapDirection}" />
+									<ComboBox
+										x:Name="MindMapDirectionBox"
+										Grid.Column="1"
+										HorizontalAlignment="Stretch"
+										AutomationProperties.Name="{helpers:ResourceString Name=MindMapDirection}"
+										IsEnabled="{x:Bind ViewModel.IsMindMapDirectionEnabled, Mode=OneWay}"
+										SelectionChanged="MindMapDirectionBox_SelectionChanged" />
+								</Grid>
+
+								<!--  (Divider)  -->
+								<Border
+									Margin="0,8,0,4"
+									BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+									BorderThickness=".5" />
+
+								<!--  What the map shows of the tree  -->
+								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapDisplay}" />
+								<TextBlock Text="{helpers:ResourceString Name=MindMapDepth}" />
+								<Slider
+									x:Name="MindMapDepthSlider"
+									Padding="4,0,4,0"
+									Maximum="16"
+									Minimum="1"
+									SnapsTo="Ticks"
+									TickFrequency="1"
+									TickPlacement="BottomRight"
+									Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapInitialDepth, Mode=TwoWay}" />
+								<TextBlock Text="{helpers:ResourceString Name=MindMapMaxFileRows}" />
+								<TextBlock
+									FontSize="12"
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									Text="{helpers:ResourceString Name=MindMapMaxFileRowsDescription}"
+									TextWrapping="Wrap" />
+								<Slider
+									x:Name="MindMapMaxFileRowsSlider"
+									Padding="4,0,4,0"
+									Maximum="100"
+									Minimum="1"
+									SnapsTo="Ticks"
+									TickFrequency="1"
+									TickPlacement="BottomRight"
+									Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapMaxFileRows, Mode=TwoWay}" />
+								<TextBlock Text="{helpers:ResourceString Name=MindMapMaxFolderRows}" />
+								<TextBlock
+									FontSize="12"
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									Text="{helpers:ResourceString Name=MindMapMaxFolderRowsDescription}"
+									TextWrapping="Wrap" />
+								<Slider
+									x:Name="MindMapMaxFolderRowsSlider"
+									Padding="4,0,4,0"
+									Maximum="100"
+									Minimum="1"
+									SnapsTo="Ticks"
+									TickFrequency="1"
+									TickPlacement="BottomRight"
+									Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapMaxFolderRows, Mode=TwoWay}" />
+
+								<!--  (Divider)  -->
+								<Border
+									Margin="0,8,0,4"
+									BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+									BorderThickness=".5" />
+
+								<!--  Style: the limits are those of MindMapStyle  -->
+								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapStyle}" />
+								<TextBlock Text="{helpers:ResourceString Name=MindMapCornerRadius}" />
 								<Slider
 									Padding="4,0,4,0"
 									Maximum="16"
@@ -430,8 +420,7 @@
 									TickFrequency="1"
 									TickPlacement="BottomRight"
 									Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapCornerRadius, Mode=TwoWay}" />
-
-								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapConnectorWidth}" />
+								<TextBlock Text="{helpers:ResourceString Name=MindMapConnectorWidth}" />
 								<Slider
 									Padding="4,0,4,0"
 									Maximum="6"
@@ -440,8 +429,7 @@
 									TickFrequency="0.5"
 									TickPlacement="BottomRight"
 									Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapConnectorWidth, Mode=TwoWay}" />
-
-								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapBorderWidth}" />
+								<TextBlock Text="{helpers:ResourceString Name=MindMapBorderWidth}" />
 								<Slider
 									Padding="4,0,4,0"
 									Maximum="4"
@@ -450,8 +438,7 @@
 									TickFrequency="0.5"
 									TickPlacement="BottomRight"
 									Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapBorderWidth, Mode=TwoWay}" />
-
-								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapMaxNodeWidth}" />
+								<TextBlock Text="{helpers:ResourceString Name=MindMapMaxNodeWidth}" />
 								<Slider
 									Padding="4,0,4,0"
 									Maximum="1200"
@@ -474,16 +461,23 @@
 					ToolTipService.ToolTip="{helpers:ResourceString Name=MindMapExportDescription}">
 					<FontIcon FontSize="16" Glyph="&#xE8E5;" />
 					<AppBarButton.Flyout>
+						<!--  The one export button of a mind map layout: what it shows, or the listing of the folder  -->
 						<MenuFlyout Placement="Bottom">
+							<MenuFlyoutSubItem Text="{helpers:ResourceString Name=MindMapExportMindMap}">
+								<MenuFlyoutItem
+									Command="{x:Bind Commands.MindMapExport}"
+									Text="{x:Bind Commands.MindMapExport.Label}" />
+								<MenuFlyoutItem
+									Command="{x:Bind Commands.MindMapExportPng}"
+									Text="{x:Bind Commands.MindMapExportPng.Label}" />
+								<MenuFlyoutItem
+									Command="{x:Bind Commands.MindMapExportSvg}"
+									Text="{x:Bind Commands.MindMapExportSvg.Label}" />
+							</MenuFlyoutSubItem>
 							<MenuFlyoutItem
-								Command="{x:Bind Commands.MindMapExport}"
-								Text="{x:Bind Commands.MindMapExport.Label}" />
-							<MenuFlyoutItem
-								Command="{x:Bind Commands.MindMapExportPng}"
-								Text="{x:Bind Commands.MindMapExportPng.Label}" />
-							<MenuFlyoutItem
-								Command="{x:Bind Commands.MindMapExportSvg}"
-								Text="{x:Bind Commands.MindMapExportSvg.Label}" />
+								Command="{x:Bind Commands.ExportFileList}"
+								IsEnabled="{x:Bind Commands.ExportFileList.IsExecutable, Mode=OneWay}"
+								Text="{x:Bind Commands.ExportFileList.Label}" />
 						</MenuFlyout>
 					</AppBarButton.Flyout>
 				</AppBarButton>
@@ -541,7 +535,7 @@
 				x:Name="ExportFileListButton"
 				Width="Auto"
 				MinWidth="46"
-				x:Load="{x:Bind ViewModel.InstanceViewModel.IsPageTypeNotHome, Mode=OneWay}"
+				x:Load="{x:Bind ShowsFileListExport(ViewModel.InstanceViewModel.IsPageTypeNotHome, ViewModel.IsMindMapLayout), Mode=OneWay}"
 				AutomationProperties.Name="{x:Bind Commands.ExportFileList.AutomationName}"
 				Command="{x:Bind Commands.ExportFileList}"
 				IsEnabled="{x:Bind Commands.ExportFileList.IsExecutable, Mode=OneWay}"
@@ -1209,53 +1203,6 @@
 											IsFilled="{x:Bind ViewModel.IsLayoutSizeExtraLarge, Mode=OneWay}"
 											Style="{StaticResource App.ThemedIcons.IconSize.ExtraLarge.28}" />
 									</Grid>
-								</StackPanel>
-
-								<!--  Mind Map  -->
-								<StackPanel
-									x:Name="MindMapLevels"
-									Spacing="4"
-									Visibility="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}">
-									<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapDepth}" />
-									<Slider
-										x:Name="MindMapDepthSlider"
-										Padding="4,0,4,0"
-										Maximum="16"
-										Minimum="1"
-										SnapsTo="Ticks"
-										TickFrequency="1"
-										TickPlacement="BottomRight"
-										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapInitialDepth, Mode=TwoWay}" />
-									<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapMaxFileRows}" />
-									<TextBlock
-										FontSize="12"
-										Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-										Text="{helpers:ResourceString Name=MindMapMaxFileRowsDescription}"
-										TextWrapping="Wrap" />
-									<Slider
-										x:Name="MindMapMaxFileRowsSlider"
-										Padding="4,0,4,0"
-										Maximum="100"
-										Minimum="1"
-										SnapsTo="Ticks"
-										TickFrequency="1"
-										TickPlacement="BottomRight"
-										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapMaxFileRows, Mode=TwoWay}" />
-									<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapMaxFolderRows}" />
-									<TextBlock
-										FontSize="12"
-										Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-										Text="{helpers:ResourceString Name=MindMapMaxFolderRowsDescription}"
-										TextWrapping="Wrap" />
-									<Slider
-										x:Name="MindMapMaxFolderRowsSlider"
-										Padding="4,0,4,0"
-										Maximum="100"
-										Minimum="1"
-										SnapsTo="Ticks"
-										TickFrequency="1"
-										TickPlacement="BottomRight"
-										Value="{x:Bind UserSettingsService.LayoutSettingsService.MindMapMaxFolderRows, Mode=TwoWay}" />
 								</StackPanel>
 
 							</Grid>

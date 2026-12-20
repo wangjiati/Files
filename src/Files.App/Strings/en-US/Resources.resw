@@ -6081,7 +6081,10 @@
     <value>Export</value>
   </data>
   <data name="MindMapExportDescription" xml:space="preserve">
-    <value>Export what the mind map shows as Markdown</value>
+    <value>Export the mind map or the file list</value>
+  </data>
+  <data name="MindMapExportMindMap" xml:space="preserve">
+    <value>Export mind map</value>
   </data>
   <data name="MindMapSearch" xml:space="preserve">
     <value>Search this mind map</value>
@@ -6202,6 +6205,12 @@
   </data>
   <data name="MindMapStyle" xml:space="preserve">
     <value>Style</value>
+  </data>
+  <data name="MindMapSettings" xml:space="preserve">
+    <value>Mind map settings</value>
+  </data>
+  <data name="MindMapDisplay" xml:space="preserve">
+    <value>Display</value>
   </data>
   <data name="MindMapMaxNodeWidth" xml:space="preserve">
     <value>Widest node</value>
