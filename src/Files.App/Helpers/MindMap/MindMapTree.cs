@@ -426,9 +426,9 @@ namespace Files.App.Helpers
 
 		/// <summary>
 		/// Every loaded node, collapsed or not, whose name contains the trimmed query regardless of
-		/// case, in pre-order.
+		/// case, or that <paramref name="extraMatch"/> takes, in pre-order.
 		/// </summary>
-		public IReadOnlyList<MindMapNode> FindAll(string? query)
+		public IReadOnlyList<MindMapNode> FindAll(string? query, Func<MindMapNode, bool>? extraMatch = null)
 		{
 			if (string.IsNullOrWhiteSpace(query))
 				return [];
@@ -438,7 +438,7 @@ namespace Files.App.Helpers
 
 			foreach (var node in EnumerateAll())
 			{
-				if (node.Name.Contains(value, StringComparison.OrdinalIgnoreCase))
+				if (node.Name.Contains(value, StringComparison.OrdinalIgnoreCase) || extraMatch?.Invoke(node) == true)
 					matches.Add(node);
 			}
 

@@ -25,7 +25,7 @@ namespace Files.App.Views.Layouts
 	/// Represents the browser page of Mind Map View
 	/// </summary>
 	[WinRT.GeneratedBindableCustomProperty([], [])]
-	public sealed partial class MindMapLayoutPage : WebViewLayoutPage
+	public sealed partial class MindMapLayoutPage : WebViewLayoutPage, IAiItemSource
 	{
 		// Fields
 
@@ -38,7 +38,7 @@ namespace Files.App.Views.Layouts
 		private bool isLoadingLevels;
 		private int loadingSession;
 
-		// How many folders are listed at the same time, and how often the map is drawn while they arrive
+		// How many folders are listed at the same time, and how often the map is drawn while folders or AI lines arrive
 		private const int MaxFolderLoadsAtOnce = 8;
 		private const double FillInRedrawIntervalMilliseconds = 120;
 
@@ -50,6 +50,17 @@ namespace Files.App.Views.Layouts
 		// The nodes of the map that was sent last, which the numbers of the messages refer to, and where they were put
 		private IReadOnlyList<MindMapNode> sentNodes = [];
 		private MindMapLayoutResult? sentLayout;
+
+		// The items of the nodes that are drawn, which a translation session follows. The session reads the
+		// list on its own thread, so it is replaced as a whole and never changed in place.
+		private IReadOnlyList<ListedItem> drawnItems = [];
+
+		// The items that are drawn, each with the handler that watches it for the translation and the summary
+		// lines a session writes; whether such a line changed since the map was drawn; and the timer that
+		// draws the changes together
+		private readonly Dictionary<ListedItem, PropertyChangedEventHandler> aiWatched = [];
+		private bool aiDirty;
+		private Microsoft.UI.Dispatching.DispatcherQueueTimer? aiRedrawTimer;
 
 		// The whole message that was sent last, which the exports draw from
 		private MapMessage? sentMessage;
@@ -68,8 +79,8 @@ namespace Files.App.Views.Layouts
 		// The sizes the map is laid out at: the zoom scales what the page draws, not the layout
 		private static readonly MindMapZoomMetrics zoomMetrics = MindMapZoomMetrics.Natural;
 
-		// The width of a name at a size, which every layout asks for again
-		private readonly Dictionary<(string Text, int Weight, double Size), double> nameWidths = [];
+		// The width of a line at a size and in a font, which every layout asks for again
+		private readonly Dictionary<(string Text, int Weight, double Size, string Family), double> nameWidths = [];
 
 		// The icons the page has: what was asked for, and the address the page draws it from
 		private readonly HashSet<string> requestedIcons = [];
@@ -77,6 +88,14 @@ namespace Files.App.Views.Layouts
 
 		// A map that is waiting for a rename to end
 		private bool redrawPending;
+
+		// A layout switch that came with a running translation, which the map takes over once the shell
+		// page names it as its content
+		private bool takesOverTranslation;
+
+		// Whether the page is navigated to, from arriving until it is left or disposed. A page that is not
+		// watches no items, so a drawing or a change that comes in late takes up none again.
+		private bool isNavigatedTo;
 
 		private readonly Brush rootBackgroundBrush;
 		private readonly Brush rootForegroundBrush;
@@ -120,6 +139,10 @@ namespace Files.App.Views.Layouts
 		/// The text the map is searched for, or an empty string while it is not.
 		/// </summary>
 		internal string SearchQuery => searchQuery;
+
+		internal bool ShowsAiLines => LayoutSettingsService.MindMapStructure is MindMapStructure.MindMap or MindMapStructure.Tree or MindMapStructure.Bracket;
+
+		public event EventHandler? ItemsChanged;
 
 		// Overridden members of the base class
 
@@ -165,22 +188,32 @@ namespace Files.App.Views.Layouts
 
 		protected override void OnNavigatedTo(NavigationEventArgs eventArgs)
 		{
+			// Set first: a web view that is ready at once draws in the base class
+			isNavigatedTo = true;
+
 			base.OnNavigatedTo(eventArgs);
 
-			var shellViewModel = (ParentShellPageInstance
-				?? throw new InvalidOperationException("The mind map layout must be associated with a shell page."))
-				.GetRequiredShellViewModel();
+			var shellPage = ParentShellPageInstance
+				?? throw new InvalidOperationException("The mind map layout must be associated with a shell page.");
+			var shellViewModel = shellPage.GetRequiredShellViewModel();
 
 			shellViewModel.ItemLoadStatusChanged += ShellViewModel_ItemLoadStatusChanged;
 			shellViewModel.DirectoryInfoUpdated += ShellViewModel_DirectoryInfoUpdated;
 			LayoutSettingsService.PropertyChanged += LayoutSettingsService_PropertyChanged;
+			shellPage.PropertyChanged += ShellPage_PropertyChanged;
 
 			// A preset has a palette of its own for a light and for a dark app
 			ActualThemeChanged += Page_ActualThemeChanged;
 
 			// Switching layouts in place keeps the list that is already loaded
 			if (eventArgs.Parameter is NavigationArguments { IsLayoutSwitch: true })
+			{
 				StartSession();
+
+				// The translation service takes the content page of the shell page as the source of a
+				// session, and the shell page names this layout as its content only once navigation yields
+				takesOverTranslation = true;
+			}
 		}
 
 		protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
@@ -189,6 +222,10 @@ namespace Files.App.Views.Layouts
 			loadCts.Cancel();
 			redrawPending = false;
 			CancelExports();
+
+			// The map that a translation follows is being left, so its run ends here
+			StopTranslation();
+
 			Unsubscribe();
 
 			base.OnNavigatingFrom(e);
@@ -202,8 +239,54 @@ namespace Files.App.Views.Layouts
 			redrawPending = false;
 			CancelExports();
 
+			StopTranslation();
+
 			Unsubscribe();
 			base.Dispose();
+		}
+
+		// Ends a translation that follows the map. A session of the details view ends on its own, and one
+		// of a page that changes its folder or refreshes is ended by the service.
+		private void StopTranslation()
+		{
+			if (ParentShellPageInstance is not { } shellPage)
+				return;
+
+			// A failure here must not keep the page from the rest of its cleanup
+			try
+			{
+				Ioc.Default.GetRequiredService<IAiTranslationService>().Stop(shellPage);
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not stop its translation.", ex);
+			}
+		}
+
+		// The shell page names this layout as its content once navigation yields. A translation that ran in
+		// the layout that was left goes on with the nodes the map draws; what it got already is in the cache.
+		// A session that only summarizes goes on by itself: nobody asked for a translation here.
+		private void ShellPage_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (!takesOverTranslation
+				|| e.PropertyName != nameof(IShellPage.SlimContentPage)
+				|| ParentShellPageInstance is not { } shellPage
+				|| !ReferenceEquals(shellPage.SlimContentPage, this))
+				return;
+
+			takesOverTranslation = false;
+
+			try
+			{
+				var service = Ioc.Default.GetRequiredService<IAiTranslationService>();
+
+				if (service.IsTranslating(shellPage))
+					_ = LogFailureAsync(service.StartAsync(shellPage));
+			}
+			catch (Exception ex)
+			{
+				LogFailure("The mind map could not take over the running translation.", ex);
+			}
 		}
 
 		// Unsubscribing twice is harmless: a page can be disposed without navigating away
@@ -215,8 +298,24 @@ namespace Files.App.Views.Layouts
 				shellViewModel.DirectoryInfoUpdated -= ShellViewModel_DirectoryInfoUpdated;
 			}
 
+			if (ParentShellPageInstance is { } shellPage)
+				shellPage.PropertyChanged -= ShellPage_PropertyChanged;
+
 			LayoutSettingsService.PropertyChanged -= LayoutSettingsService_PropertyChanged;
 			ActualThemeChanged -= Page_ActualThemeChanged;
+
+			// What the page held while it was shown is let go: the translation it was to take over, and
+			// the items it watched for the lines a session writes, with the timer that drew them together
+			takesOverTranslation = false;
+			isNavigatedTo = false;
+
+			aiRedrawTimer?.Stop();
+			aiDirty = false;
+
+			foreach (var (item, handler) in aiWatched)
+				item.PropertyChanged -= handler;
+
+			aiWatched.Clear();
 		}
 
 		private void Page_ActualThemeChanged(FrameworkElement sender, object args)
@@ -1174,9 +1273,10 @@ namespace Files.App.Views.Layouts
 		internal void ScrollToRoot()
 			=> ScrollToTop();
 
-		// Searches the drawn map for the query and draws it again. The nodes whose name holds the query
-		// stay as they are and the other drawn nodes are dimmed, all of them when nothing matches.
-		// A hit below a collapsed folder is revealed for the new query; the folders fold freely afterwards.
+		// Searches the drawn map for the query and draws it again. The nodes whose name or AI lines
+		// hold the query stay as they are and the other drawn nodes are dimmed, all of them when
+		// nothing matches. A hit below a collapsed folder is revealed for the new query; the folders
+		// fold freely afterwards.
 		internal void SetSearch(string? query)
 		{
 			try
@@ -1184,7 +1284,7 @@ namespace Files.App.Views.Layouts
 				searchQuery = query?.Trim() ?? string.Empty;
 
 				if (Tree is { } tree)
-					tree.Reveal(tree.FindAll(searchQuery));
+					tree.Reveal(tree.FindAll(searchQuery, ShowsAiLines ? MatchesAiText : null));
 
 				RenderMap();
 			}
@@ -1193,6 +1293,10 @@ namespace Files.App.Views.Layouts
 				LogFailure("The mind map could not be searched.", ex);
 			}
 		}
+
+		// Whether one of the AI lines drawn below a node's name holds the query
+		private bool MatchesAiText(MindMapNode node)
+			=> MindMapAiLines.MatchesQuery(node.Item, node.IsMore, searchQuery);
 
 		// Selects the hit after or before the selected one, going round at the ends, and scrolls it
 		// into view. The focus stays where it is, so the search box keeps receiving the keys.
@@ -1534,6 +1638,8 @@ namespace Files.App.Views.Layouts
 
 		// The drawing
 
+		public IReadOnlyList<ListedItem> GetItems() => drawnItems;
+
 		// What a failure of the page is written to. The file logger writes an exception in place of the
 		// message, so the exception is put into the message here to keep both.
 		private static void LogFailure(string what, Exception error)
@@ -1570,7 +1676,7 @@ namespace Files.App.Views.Layouts
 			}
 
 			// The hits only say which drawn nodes a query dims: the map stays folded as the user left it
-			searchHits = tree.FindAll(searchQuery);
+			searchHits = tree.FindAll(searchQuery, ShowsAiLines ? MatchesAiText : null);
 
 			// Nothing is dimmed without a query; a query without a single hit dims everything that is drawn
 			dimmed = [];
@@ -1586,9 +1692,33 @@ namespace Files.App.Views.Layouts
 
 			// The organization chart writes its names upright, which gives its cards a size of their own
 			var upright = structure is MindMapStructure.OrgChart;
-			var layout = MindMapLayout.Arrange(tree, NaturalWidth, metrics, structure, rootAtTop: true, upright ? UprightCardSize : null);
+			var layout = MindMapLayout.Arrange(
+				tree, NaturalWidth, metrics, structure, rootAtTop: true, upright ? UprightCardSize : null,
+				nodeHeight: ShowsAiLines ? NodeHeightOf : null);
+
+			double NodeHeightOf(MindMapNode node)
+				=> MindMapAiLines.NodeHeight(metrics, MindMapAiLines.LineCount(node.Item, node.IsMore));
 			sentNodes = tree.Visible;
 			sentLayout = layout;
+
+			// The root and every drawn node, each once. A structure that draws no AI lines offers nothing.
+			ListedItem[] items = ShowsAiLines
+				? tree.Visible.Where(node => !node.IsMore).Select(node => node.Item).Distinct<ListedItem>(ReferenceEqualityComparer.Instance).ToArray()
+				: Array.Empty<ListedItem>();
+
+			// The watches follow the drawn items on every drawing, so that a page shown again watches its items
+			// although they did not change. They are lined up before the session hears of a new list, because
+			// the session fills what the cache holds as soon as it does.
+			if (isNavigatedTo)
+				WatchAiLines(items);
+
+			// A session reads the list on its own thread, so it is told only after the list was replaced.
+			if (!drawnItems.SequenceEqual<ListedItem>(items, ReferenceEqualityComparer.Instance))
+			{
+				drawnItems = items;
+
+				ItemsChanged?.Invoke(this, EventArgs.Empty);
+			}
 
 			var palette = ResolvePalette();
 			var selected = Selection.ToHashSet();
@@ -1626,7 +1756,8 @@ namespace Files.App.Views.Layouts
 				FontFamily,
 				palette,
 				nodes,
-				edges);
+				edges,
+				TranslationFont: $"{MindMapStyle.TranslationFontFamily}, {FontFamily}");
 
 			sentMessage = message;
 			Send(message, WebViewMessageContext.Default.MapMessage);
@@ -1638,11 +1769,103 @@ namespace Files.App.Views.Layouts
 			EnqueueIconLoads();
 		}
 
+		// Watches the items the map draws for the lines a session writes, and lets go of the ones it
+		// stopped drawing
+		private void WatchAiLines(ListedItem[] items)
+		{
+			if (aiWatched.Count > 0)
+			{
+				var drawn = new HashSet<ListedItem>(items, ReferenceEqualityComparer.Instance);
+
+				foreach (var watched in aiWatched.Keys.Where(watched => !drawn.Contains(watched)).ToArray())
+				{
+					watched.PropertyChanged -= aiWatched[watched];
+					aiWatched.Remove(watched);
+				}
+			}
+
+			foreach (var item in items)
+			{
+				if (aiWatched.ContainsKey(item))
+					continue;
+
+				PropertyChangedEventHandler handler = WatchedItem_PropertyChanged;
+
+				item.PropertyChanged += handler;
+				aiWatched.Add(item, handler);
+			}
+		}
+
+		// A translation or a summary of a drawn item arrived, or failed to. The session writes on its own
+		// thread, so the change is handed to the thread of the page, which draws it together with the
+		// ones that arrive until the timer ticks.
+		private void WatchedItem_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName is not (
+				nameof(ListedItem.TranslatedName) or nameof(ListedItem.AiSummary)
+				or nameof(ListedItem.TranslatedNameError) or nameof(ListedItem.AiSummaryError)))
+			{
+				return;
+			}
+
+			DispatcherQueue.TryEnqueue(() =>
+			{
+				// A change that was on its way while the page was left has nothing left to draw
+				if (!isNavigatedTo)
+					return;
+
+				aiDirty = true;
+				StartAiRedrawTimer();
+			});
+		}
+
+		// The timer is made when a line changes for the first time. One that counts already goes on
+		// counting, so that a session which writes without a pause is still drawn from time to time.
+		private void StartAiRedrawTimer()
+		{
+			if (aiRedrawTimer is null)
+			{
+				aiRedrawTimer = DispatcherQueue.CreateTimer();
+				aiRedrawTimer.Interval = TimeSpan.FromMilliseconds(FillInRedrawIntervalMilliseconds);
+				aiRedrawTimer.IsRepeating = true;
+				aiRedrawTimer.Tick += AiRedrawTimer_Tick;
+			}
+
+			if (!aiRedrawTimer.IsRunning)
+				aiRedrawTimer.Start();
+		}
+
+		// The timer runs while lines keep changing and stops at a tick that finds none. A rename that is
+		// under way holds the drawing back until it ends.
+		private void AiRedrawTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+		{
+			if (!aiDirty)
+			{
+				sender.Stop();
+				return;
+			}
+
+			aiDirty = false;
+			RenderMap();
+		}
+
 		// The width of a row: the card padding, three column gaps, the icon, the name and the
 		// handle, and two pixels so that a name that just fits is not trimmed by rounding
 		private double NaturalWidth(MindMapNode node)
 		{
 			var name = NameWidth(node);
+
+			if (ShowsAiLines)
+			{
+				var item = node.Item;
+
+				if (MindMapAiLines.ShowsTranslation(item, node.IsMore))
+					name = Math.Max(name, MeasureName(item.TranslatedName!, FontWeights.Normal, zoomMetrics.FontSize, MindMapStyle.TranslationFontFamily));
+
+				if (MindMapAiLines.ShowsSummary(item, node.IsMore))
+					name = Math.Max(name, MeasureName(item.AiSummary!, FontWeights.Normal, zoomMetrics.FontSize - 2));
+			}
+
 			var handle = node.IsExpandable ? 22 : 0;
 
 			return 20 + 21 + zoomMetrics.IconSize + name + handle + 2;
@@ -1661,13 +1884,15 @@ namespace Files.App.Views.Layouts
 		private static Windows.UI.Text.FontWeight FontWeightOf(int level, bool isFolder)
 			=> level == 1 ? FontWeights.Bold : isFolder ? FontWeights.SemiBold : FontWeights.Normal;
 
-		private double MeasureName(string text, Windows.UI.Text.FontWeight weight, double size)
+		private double MeasureName(string text, Windows.UI.Text.FontWeight weight, double size, string? family = null)
 		{
-			var key = (text, weight.Weight, size);
+			var key = (text, weight.Weight, size, family ?? string.Empty);
 
 			if (!nameWidths.TryGetValue(key, out var width))
 			{
-				width = UIHelpers.MeasureTextWidth(text, weight, size);
+				width = family is null
+					? UIHelpers.MeasureTextWidth(text, weight, size)
+					: UIHelpers.MeasureTextWidth(text, weight, size, new FontFamily($"{family}, {FontFamily}"));
 				nameWidths[key] = width;
 			}
 
@@ -1726,7 +1951,7 @@ namespace Files.App.Views.Layouts
 			else
 			{
 				iconX = place.X + 10;
-				iconY = place.Y + place.Height / 2 - zoomMetrics.IconSize / 2;
+				iconY = place.Y + zoomMetrics.NodeHeight / 2 - zoomMetrics.IconSize / 2;
 				nameX = place.X + 10 + zoomMetrics.IconSize + 7;
 				nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - handleWidth);
 				nameY = place.Y;
@@ -1735,7 +1960,7 @@ namespace Files.App.Views.Layouts
 				handleY = place.Y + place.Height / 2 - 11;
 			}
 
-			return new MapNode(
+			var mapNode = new MapNode(
 				node.Index,
 				node.Parent is { Index: >= 0 } parent ? parent.Index : -1,
 				place.X,
@@ -1770,6 +1995,23 @@ namespace Files.App.Views.Layouts
 				nameH,
 				handleX,
 				handleY);
+
+			if (!ShowsAiLines || node.IsMore)
+				return mapNode;
+
+			var item = node.Item;
+			var firstLineCenter = place.Y + zoomMetrics.NodeHeight / 2;
+			var (translationOffset, summaryOffset) = MindMapAiLines.LineOffsets(zoomMetrics, item, node.IsMore);
+
+			return mapNode with
+			{
+				Translation = MindMapAiLines.ShowsTranslation(item, node.IsMore) ? item.TranslatedName : null,
+				Summary = MindMapAiLines.ShowsSummary(item, node.IsMore) ? item.AiSummary : null,
+				TranslationError = string.IsNullOrEmpty(item.TranslatedNameError) ? null : item.TranslatedNameError,
+				SummaryError = string.IsNullOrEmpty(item.AiSummaryError) ? null : item.AiSummaryError,
+				TranslationY = firstLineCenter + translationOffset,
+				SummaryY = firstLineCenter + summaryOffset,
+			};
 		}
 
 		// The color of the lines that belong to a node
@@ -1857,7 +2099,7 @@ namespace Files.App.Views.Layouts
 		/// The SVG of the map that was drawn last, or null before the first drawing.
 		/// </summary>
 		internal string? ExportSvg()
-			=> sentMessage is { } message ? MindMapSvgExporter.Export(message, iconUrls, FitName) : null;
+			=> sentMessage is { } message ? MindMapSvgExporter.Export(message, iconUrls, FitName, FitTranslation, FitSummary) : null;
 
 		/// <summary>
 		/// Asks the page for a picture of the whole map and returns its bytes, or null when the page
@@ -1909,17 +2151,27 @@ namespace Files.App.Views.Layouts
 			pendingExports.Clear();
 		}
 
-		// The name of a node as it is drawn: the whole name when it fits the room it has, cut off otherwise
+		// A line of text as it is drawn: the whole text when it fits the room it has, cut off otherwise
 		private string FitName(MapNode node)
 		{
 			var weight = FontWeightOf(node.Level, node.Folder);
 			var size = zoomMetrics.FontSize + (node.Level == 1 ? 1 : 0);
 
-			if (MeasureName(node.Name, weight, size) <= node.NameW)
-				return node.Name;
+			return FitText(node.Name, weight, size, null, node.NameW);
+		}
 
-			var text = node.Name;
-			while (text.Length > 1 && MeasureName(text + "…", weight, size) > node.NameW)
+		private string FitTranslation(MapNode node)
+			=> FitText(node.Translation ?? string.Empty, FontWeights.Normal, zoomMetrics.FontSize, MindMapStyle.TranslationFontFamily, node.NameW);
+
+		private string FitSummary(MapNode node)
+			=> FitText(node.Summary ?? string.Empty, FontWeights.Normal, zoomMetrics.FontSize - 2, null, node.NameW);
+
+		private string FitText(string text, Windows.UI.Text.FontWeight weight, double size, string? family, double room)
+		{
+			if (MeasureName(text, weight, size, family) <= room)
+				return text;
+
+			while (text.Length > 1 && MeasureName(text + "…", weight, size, family) > room)
 				text = text[..^1];
 
 			return text + "…";

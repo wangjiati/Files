@@ -43,8 +43,9 @@ namespace Files.App.Actions
 		public bool IsExecutable
 			=> IsOn || (serviceResolver.IsAvailable(AiServiceSlot.Translation)
 				&& context.PageType is ContentPageTypes.Folder or ContentPageTypes.Library
-				// The results are only visible in the details view, so no other layout may start a run.
-				&& context.PageLayoutType == typeof(DetailsLayoutPage));
+				// The results are only visible in the details view and in the mind map structures that draw AI lines
+				&& (context.PageLayoutType == typeof(DetailsLayoutPage)
+					|| context.ShellPage?.SlimContentPage is MindMapLayoutPage { ShowsAiLines: true }));
 
 		public TranslateNamesAction()
 		{
@@ -56,6 +57,7 @@ namespace Files.App.Actions
 			context.PropertyChanged += Context_PropertyChanged;
 			settingsService.PropertyChanged += SettingsService_PropertyChanged;
 			translationService.SessionChanged += TranslationService_SessionChanged;
+			Ioc.Default.GetRequiredService<IUserSettingsService>().LayoutSettingsService.PropertyChanged += LayoutSettingsService_PropertyChanged;
 		}
 
 		public async Task ExecuteAsync(object? parameter = null)
@@ -84,6 +86,13 @@ namespace Files.App.Actions
 		private void SettingsService_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
 			RefreshState();
+		}
+
+		// The structure of the mind map decides whether the map draws AI lines and may start a run
+		private void LayoutSettingsService_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == nameof(ILayoutSettingsService.MindMapStructure))
+				RefreshState();
 		}
 
 		private void TranslationService_SessionChanged(object? sender, IShellPage page)

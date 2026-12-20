@@ -15,9 +15,12 @@ namespace Files.App.Helpers
 		/// <summary>
 		/// The Markdown of the nodes the tree draws. The root is a level-one heading and every level
 		/// below it adds a heading level; nodes deeper than six headings are list items indented by
-		/// two spaces per level. Lines end with a line feed, the last one included.
+		/// two spaces per level. With <paramref name="includeAiLines"/>, a node that shows a
+		/// translated name or an AI summary gets a quote line for each below its own line, at the
+		/// left margin under a heading and lined up with the text of a list item. Lines end with a
+		/// line feed, the last one included.
 		/// </summary>
-		public static string ExportMarkdown(MindMapTree tree)
+		public static string ExportMarkdown(MindMapTree tree, bool includeAiLines = false)
 		{
 			var builder = new StringBuilder();
 
@@ -28,6 +31,15 @@ namespace Files.App.Helpers
 
 				builder.Append(FormatLine(node));
 				builder.Append('\n');
+
+				if (!includeAiLines)
+					continue;
+
+				if (MindMapAiLines.ShowsTranslation(node.Item, node.IsMore))
+					builder.Append(FormatQuoteLine(node, node.Item.TranslatedName)).Append('\n');
+
+				if (MindMapAiLines.ShowsSummary(node.Item, node.IsMore))
+					builder.Append(FormatQuoteLine(node, node.Item.AiSummary)).Append('\n');
 			}
 
 			return builder.ToString();
@@ -37,5 +49,17 @@ namespace Files.App.Helpers
 			=> node.Level <= MaxHeadingLevel
 				? $"{new string('#', node.Level)} {node.Name}"
 				: $"{new string(' ', (node.Level - MaxHeadingLevel) * 2)}- {node.Name}";
+
+		// A quote line starts at the left margin under a heading, and under a list item it starts
+		// where the text of the item does: the indent of the item and the two characters of its dash
+		private static string FormatQuoteLine(MindMapNode node, string? text)
+		{
+			// A line break of the text would end the quote line here and drop what follows out of the list
+			text = text?.Replace('\r', ' ').Replace('\n', ' ');
+
+			return node.Level <= MaxHeadingLevel
+				? $"> {text}"
+				: $"{new string(' ', (node.Level - MaxHeadingLevel) * 2 + 2)}> {text}";
+		}
 	}
 }

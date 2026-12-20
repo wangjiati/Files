@@ -39,6 +39,14 @@ namespace Files.App.Services
 			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.IsRunning;
 
 		/// <inheritdoc/>
+		public bool IsTranslating(IShellPage page)
+			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.IsTranslating;
+
+		/// <inheritdoc/>
+		public bool QueuesSummaries(IShellPage page)
+			=> _sessions.TryGetValue(page, out var pageSession) && pageSession.Session.QueuesSummaries;
+
+		/// <inheritdoc/>
 		public (int Done, int Total) GetProgress(IShellPage page)
 			=> _sessions.TryGetValue(page, out var pageSession) ? (pageSession.Session.Done, pageSession.Session.Total) : (0, 0);
 
@@ -121,15 +129,22 @@ namespace Files.App.Services
 		private PageSession CreateSession(IShellPage page, WeakReference<IShellPage> weakPage)
 		{
 			string folderPath = page.ShellViewModel?.CurrentFolder?.ItemPath ?? string.Empty;
+			var source = page.SlimContentPage as IAiItemSource;
+
+			// The source is part of the page, so the session must not keep the page alive through it.
+			WeakReference<IAiItemSource>? weakSource = source is null ? null : new(source);
 
 			var session = new AiTranslationSession(
-				page.ShellViewModel?.GetFullItemListSnapshot() ?? [],
+				source?.GetItems() ?? page.ShellViewModel?.GetFullItemListSnapshot() ?? [],
 				_clientFactory(AiServiceSlot.Translation),
 				CanSummarize ? _clientFactory(AiServiceSlot.Summary) : null,
 				_cache,
 				_settings.ResolveTargetLanguage(),
 				// A page that cannot be reached anymore is no longer the target of the session.
-				() => weakPage.TryGetTarget(out var target) && target.ShellViewModel?.CurrentFolder?.ItemPath == folderPath);
+				() => weakPage.TryGetTarget(out var target)
+					&& target.ShellViewModel?.CurrentFolder?.ItemPath == folderPath
+					&& (weakSource is null || (weakSource.TryGetTarget(out var current) && ReferenceEquals(target.SlimContentPage, current))),
+				source);
 
 			return new PageSession(this, page, weakPage, session);
 		}
@@ -167,9 +182,11 @@ namespace Files.App.Services
 			private readonly AiTranslationService _service;
 			private readonly WeakReference<IShellPage> _weakPage;
 			private readonly WeakReference<ShellViewModel>? _weakViewModel;
+			private readonly WeakReference<IAiItemSource>? _weakSource;
 			private readonly string _workingDirectory;
 			private readonly ShellViewModel.WorkingDirectoryModifiedEventHandler _workingDirectoryModified;
 			private readonly ShellViewModel.ItemLoadStatusChangedEventHandler _itemLoadStatusChanged;
+			private readonly EventHandler _itemsChanged;
 			private readonly object _lock = new();
 
 			private int _runs;
@@ -188,10 +205,12 @@ namespace Files.App.Services
 				// The path the session started in; only a different one leaves the session's items behind.
 				_workingDirectory = viewModel?.WorkingDirectory ?? string.Empty;
 				_weakViewModel = viewModel is null ? null : new WeakReference<ShellViewModel>(viewModel);
+				_weakSource = page.SlimContentPage is IAiItemSource source ? new WeakReference<IAiItemSource>(source) : null;
 
 				// The handlers are kept, so that the subscription can be removed again.
 				_workingDirectoryModified = OnWorkingDirectoryModified;
 				_itemLoadStatusChanged = OnItemLoadStatusChanged;
+				_itemsChanged = OnItemsChanged;
 			}
 
 			/// <summary>
@@ -233,6 +252,10 @@ namespace Files.App.Services
 
 				viewModel.WorkingDirectoryModified += _workingDirectoryModified;
 				viewModel.ItemLoadStatusChanged += _itemLoadStatusChanged;
+
+				if (_weakSource is not null && _weakSource.TryGetTarget(out var source))
+					source.ItemsChanged += _itemsChanged;
+
 				_attached = true;
 			}
 
@@ -243,12 +266,18 @@ namespace Files.App.Services
 
 				_attached = false;
 
+				if (_weakSource is not null && _weakSource.TryGetTarget(out var source))
+					source.ItemsChanged -= _itemsChanged;
+
 				if (_weakViewModel is null || !_weakViewModel.TryGetTarget(out var viewModel))
 					return;
 
 				viewModel.WorkingDirectoryModified -= _workingDirectoryModified;
 				viewModel.ItemLoadStatusChanged -= _itemLoadStatusChanged;
 			}
+
+			private void OnItemsChanged(object? sender, EventArgs e)
+				=> Session.SourceChanged();
 
 			private void OnWorkingDirectoryModified(object? sender, WorkingDirectoryModifiedEventArgs e)
 			{

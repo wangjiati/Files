@@ -80,5 +80,75 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(10, lines.Length); // root + 8 shown files + trailing empty line
 			Assert.IsFalse(lines.Any(line => line.Contains("Show more", System.StringComparison.OrdinalIgnoreCase)));
 		}
+
+		// A node that shows a translation and an AI summary writes a quote line for each below its heading
+		[TestMethod]
+		public void ExportMarkdown_WritesTheTranslationAndTheSummaryAsQuoteLines()
+		{
+			var tree = ThreeLevelTree();
+			tree.Root.Item.TranslatedName = "译文";
+			tree.Root.Item.AiSummary = "摘要";
+
+			var text = MindMapExporter.ExportMarkdown(tree, includeAiLines: true);
+
+			Assert.AreEqual("# Root\n> 译文\n> 摘要\n## A\n### a1\n### a2\n## b\n", text);
+		}
+
+		// Without the AI lines the Markdown holds the names alone, whatever the items carry
+		[TestMethod]
+		public void ExportMarkdown_WithoutAiLines_WritesTheNameOnly()
+		{
+			var tree = ThreeLevelTree();
+			tree.Root.Item.TranslatedName = "译文";
+			tree.Root.Item.AiSummary = "摘要";
+
+			Assert.AreEqual("# Root\n## A\n### a1\n### a2\n## b\n", MindMapExporter.ExportMarkdown(tree));
+		}
+
+		// A node deeper than six levels is a list item, and the quote lines below it line up with its text
+		[TestMethod]
+		public void ExportMarkdown_IndentsTheQuoteLinesUnderAListItem()
+		{
+			var tree = new MindMapTree(Folder(@"C:\L1"));
+			var node = tree.Root;
+			for (var level = 2; level <= 7; level++)
+			{
+				tree.SetChildren(node, [Folder($@"C:\L{level}")]);
+				tree.ExpandAfterLoad(node);
+				node = node.Children![0];
+			}
+
+			node.Item.TranslatedName = "译文";
+			node.Item.AiSummary = "摘要";
+
+			var quotes = MindMapExporter.ExportMarkdown(tree, includeAiLines: true)
+				.Split('\n')
+				.Where(line => line.Contains('>'))
+				.ToList();
+
+			// The item of a level seven node is indented by two spaces and its text begins two further on
+			Assert.AreEqual(2, quotes.Count);
+			Assert.IsTrue(quotes.All(line => line.StartsWith("    > ", System.StringComparison.Ordinal)));
+		}
+
+		// A summary with line breaks stays on one quote line, so that none of it falls out of the list
+		[TestMethod]
+		public void ExportMarkdown_WritesASummaryWithLineBreaksOnOneQuoteLine()
+		{
+			var tree = new MindMapTree(Folder(@"C:\L1"));
+			var node = tree.Root;
+			for (var level = 2; level <= 7; level++)
+			{
+				tree.SetChildren(node, [Folder($@"C:\L{level}")]);
+				tree.ExpandAfterLoad(node);
+				node = node.Children![0];
+			}
+
+			node.Item.AiSummary = "第一行\r\n第二行\n第三行\r末行";
+
+			Assert.AreEqual(
+				"# L1\n## L2\n### L3\n#### L4\n##### L5\n###### L6\n  - L7\n    > 第一行  第二行 第三行 末行\n",
+				MindMapExporter.ExportMarkdown(tree, includeAiLines: true));
+		}
 	}
 }

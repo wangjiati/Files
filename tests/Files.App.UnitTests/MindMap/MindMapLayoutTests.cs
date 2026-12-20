@@ -151,5 +151,61 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual(1, result.LeafCount);
 			Assert.IsEmpty(result.Edges);
 		}
+
+		[TestMethod]
+		public void Arrange_WithHeights_RowsAreAsTallAsTheTallestNodePlusFour()
+		{
+			var result = MindMapLayout.Arrange(
+				ThreeLevelTree(), _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
+				node => node.Name switch { "Root" => 64, "A" => 46, _ => 28 });
+			var nodes = result.Nodes.ToDictionary(n => n.Node.Name);
+
+			Assert.AreEqual(44, nodes["a1"].Y);     // Center 58
+			Assert.AreEqual(112, nodes["a2"].Y);    // Center 126
+			Assert.AreEqual(180, nodes["b"].Y);     // Center 194
+			Assert.AreEqual(69, nodes["A"].Y);      // Center 92, height 46
+			Assert.AreEqual(111, nodes["Root"].Y);  // Center 143, height 64
+			Assert.AreEqual(64, nodes["Root"].Height);
+			Assert.AreEqual(46, nodes["A"].Height);
+			Assert.AreEqual(460, result.Width);
+			Assert.AreEqual(252, result.Height);    // 24 × 2 + 3 × 68
+			Assert.AreEqual(3, result.LeafCount);
+		}
+
+		[TestMethod]
+		public void Arrange_WithHeights_KeepsTheEdgesBetweenTheCenters()
+		{
+			var result = MindMapLayout.Arrange(
+				ThreeLevelTree(), _ => 100, Zoom100, MindMapStructure.MindMap, rootAtTop: false, null,
+				node => node.Name switch { "Root" => 64, "A" => 46, _ => 28 });
+			var rootEdge = result.Edges.Single(e => e.Child.Name == "A");
+			var childEdge = result.Edges.Single(e => e.Child.Name == "a1");
+
+			Assert.AreEqual(124, rootEdge.X1);
+			Assert.AreEqual(143, rootEdge.Y1);
+			Assert.AreEqual(180, rootEdge.X2);
+			Assert.AreEqual(92, rootEdge.Y2);
+			Assert.AreEqual(280, childEdge.X1);
+			Assert.AreEqual(92, childEdge.Y1);
+			Assert.AreEqual(336, childEdge.X2);
+			Assert.AreEqual(58, childEdge.Y2);
+		}
+
+		[TestMethod]
+		public void Arrange_WithHeights_OrgChartAndFishboneStaySingleLine()
+		{
+			var tree = ThreeLevelTree();
+			var orgChart = MindMapLayout.Arrange(tree, _ => 100, Zoom100, MindMapStructure.OrgChart, false, null);
+			var orgChartWithHeights = MindMapLayout.Arrange(tree, _ => 100, Zoom100, MindMapStructure.OrgChart, false, null, _ => 64);
+			var fishbone = MindMapLayout.Arrange(tree, _ => 100, Zoom100, MindMapStructure.Fishbone, false, null);
+			var fishboneWithHeights = MindMapLayout.Arrange(tree, _ => 100, Zoom100, MindMapStructure.Fishbone, false, null, _ => 64);
+
+			Assert.IsTrue(orgChartWithHeights.Nodes.All(n => n.Height == 28));
+			Assert.AreEqual(orgChart.Width, orgChartWithHeights.Width);
+			Assert.AreEqual(orgChart.Height, orgChartWithHeights.Height);
+			Assert.IsTrue(fishboneWithHeights.Nodes.All(n => n.Height == 28));
+			Assert.AreEqual(fishbone.Width, fishboneWithHeights.Width);
+			Assert.AreEqual(fishbone.Height, fishboneWithHeights.Height);
+		}
 	}
 }
