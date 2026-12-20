@@ -256,10 +256,12 @@
 						</MenuFlyout>
 					</AppBarButton.Flyout>
 				</AppBarButton>
+				<!--  The flyout holds boxes, which take the focus when used: an app bar button keeps its flyout from that by default  -->
 				<AppBarButton
 					x:Name="MindMapSettingsButton"
 					Width="Auto"
 					MinWidth="46"
+					AllowFocusOnInteraction="True"
 					AutomationProperties.Name="{helpers:ResourceString Name=MindMapSettings}"
 					Label="{helpers:ResourceString Name=MindMapSettings}"
 					LabelPosition="Collapsed"
@@ -271,10 +273,12 @@
 							<Flyout.FlyoutPresenterStyle>
 								<Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
 									<Setter Property="MaxWidth" Value="360" />
+									<Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+									<Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
 								</Style>
 							</Flyout.FlyoutPresenterStyle>
-							<!--  The settings of the view in groups; a flyout taller than the screen scrolls  -->
-							<StackPanel MinWidth="260" Spacing="4">
+							<!--  The panel has its width given, so nothing runs sideways and the text wraps; a flyout taller than the screen scrolls  -->
+							<StackPanel Width="320" Spacing="4">
 
 								<!--  Timeline: only the timeline structure has a time, an orientation, a flow and a placement of its own  -->
 								<StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsMindMapTimeline, Mode=OneWay}">

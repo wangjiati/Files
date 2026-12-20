@@ -4,8 +4,10 @@
 namespace Files.App.Helpers
 {
 	/// <summary>
-	/// What the toolbar of the mind map shows: the choices of the settings of its structures, which a box of
-	/// its settings flyout lists, and which of the commands the other layouts share it keeps to itself.
+	/// What the toolbar of the mind map shows. The choices of a setting of a structure are listed in the order
+	/// of its values, so that the index of a choice is the value it stands for, and each choice is the key of
+	/// the string that names it. A mind map offers the export of the file list in its own menu, so the base bar
+	/// shows its own button for it everywhere else.
 	/// </summary>
 	public static class MindMapToolbar
 	{
