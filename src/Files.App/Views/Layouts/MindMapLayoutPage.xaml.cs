@@ -76,8 +76,8 @@ namespace Files.App.Views.Layouts
 		private IReadOnlyList<ListedItem> drawnItems = [];
 
 		// The items that are drawn, each with the handler that watches it for the translation and the summary
-		// lines a session writes; whether such a line changed since the map was drawn; and the timer that
-		// draws the changes together
+		// lines a session writes and for the time a timeline writes on its axis; whether such a line or
+		// time changed since the map was drawn; and the timer that draws the changes together
 		private readonly Dictionary<ListedItem, PropertyChangedEventHandler> aiWatched = [];
 		private bool aiDirty;
 		private Microsoft.UI.Dispatching.DispatcherQueueTimer? aiRedrawTimer;
@@ -1186,7 +1186,10 @@ namespace Files.App.Views.Layouts
 				changed = true;
 			}
 
-			if (!changed)
+			// Every other structure keeps its tree where the listing shows the same items. A timeline goes on
+			// all the same: the shell may hold other items of the same paths and times now, which its nodes
+			// are to take, and the map is drawn again with the times as they are
+			if (!changed && !IsTimeline)
 				return;
 
 			// A timeline only puts the items on its axis in the order of their times again, which keeps
@@ -1333,27 +1336,17 @@ namespace Files.App.Views.Layouts
 				? MindMapTimelineOrder.Order(OrderChildren(items), LayoutSettingsService.MindMapTimeAxis)
 				: OrderChildren(items);
 
-		// Whether the rows under the root would come out other than the ones the tree shows, or whether
-		// a timeline shows a time of one of them that is not the time of the listing
+		// Whether the rows under the root would come out other than the ones the tree shows
 		private bool HasRootContentChanged(ShellViewModel shellViewModel)
 		{
-			var shown = Tree?.Root.Children;
+			var shownPaths = Tree?.Root.Children?.Select(node => node.Item.ItemPath);
 
-			if (shown is null)
+			if (shownPaths is null)
 				return true;
 
-			var items = OrderRootChildren(Snapshot(shellViewModel));
-
-			if (!items.Select(item => item.ItemPath).SequenceEqual(shown.Select(node => node.Item.ItemPath)))
-				return true;
-
-			if (!IsTimeline)
-				return false;
-
-			// The paths are the same in the same order, so each item lies where the node of its path does
-			var axis = LayoutSettingsService.MindMapTimeAxis;
-
-			return items.Zip(shown).Any(pair => MindMapTimelineOrder.TimeOf(pair.First, axis) != MindMapTimelineOrder.TimeOf(pair.Second.Item, axis));
+			return !OrderRootChildren(Snapshot(shellViewModel))
+				.Select(item => item.ItemPath)
+				.SequenceEqual(shownPaths);
 		}
 
 		// The items the shell shows, read one by one. Taking them all at once reads how many there are
@@ -2023,16 +2016,21 @@ namespace Files.App.Views.Layouts
 			sentLayout = layout;
 			drawnStructure = structure;
 
-			// The root and every drawn node, each once. A structure that draws no AI lines offers nothing.
-			ListedItem[] items = ShowsAiLines
+			// The root and every drawn node, each once, for a structure that draws AI lines, and for a
+			// timeline, which writes the time of its items on its axis
+			ListedItem[] watched = ShowsAiLines || structure is MindMapStructure.Timeline
 				? tree.Visible.Where(node => !node.IsMore).Select(node => node.Item).Distinct<ListedItem>(ReferenceEqualityComparer.Instance).ToArray()
-				: Array.Empty<ListedItem>();
+				: [];
+
+			// A structure that draws no AI lines offers the session nothing
+			ListedItem[] items = ShowsAiLines ? watched : [];
 
 			// The watches follow the drawn items on every drawing, so that a page shown again watches its items
 			// although they did not change. They are lined up before the session hears of a new list, because
-			// the session fills what the cache holds as soon as it does.
+			// the session fills what the cache holds as soon as it does. A timeline is watched for the time of
+			// its items too, which the shell changes in place without telling the page
 			if (isNavigatedTo)
-				WatchAiLines(items);
+				WatchAiLines(watched);
 
 			// A session reads the list on its own thread, so it is told only after the list was replaced.
 			if (!drawnItems.SequenceEqual<ListedItem>(items, ReferenceEqualityComparer.Instance))
@@ -2116,8 +2114,8 @@ namespace Files.App.Views.Layouts
 			EnqueueIconLoads();
 		}
 
-		// Watches the items the map draws for the lines a session writes, and lets go of the ones it
-		// stopped drawing
+		// Watches the items the map draws for the lines a session writes and, in a timeline, for the time
+		// of an item, and lets go of the ones it stopped drawing
 		private void WatchAiLines(ListedItem[] items)
 		{
 			if (aiWatched.Count > 0)
@@ -2143,14 +2141,16 @@ namespace Files.App.Views.Layouts
 			}
 		}
 
-		// A translation or a summary of a drawn item arrived, or failed to. The session writes on its own
-		// thread, so the change is handed to the thread of the page, which draws it together with the
-		// ones that arrive until the timer ticks.
+		// A translation or a summary of a drawn item arrived, or failed to, or the time of an item changed,
+		// which the shell does in place without a word to the page. A session writes on its own thread, so
+		// the change is handed to the thread of the page, which draws it together with the ones that arrive
+		// until the timer ticks.
 		private void WatchedItem_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
 			if (e.PropertyName is not (
 				nameof(ListedItem.TranslatedName) or nameof(ListedItem.AiSummary)
-				or nameof(ListedItem.TranslatedNameError) or nameof(ListedItem.AiSummaryError)))
+				or nameof(ListedItem.TranslatedNameError) or nameof(ListedItem.AiSummaryError)
+				or nameof(ListedItem.ItemDateModified) or nameof(ListedItem.ItemDateCreated)))
 			{
 				return;
 			}
@@ -2159,6 +2159,10 @@ namespace Files.App.Views.Layouts
 			{
 				// A change that was on its way while the page was left has nothing left to draw
 				if (!isNavigatedTo)
+					return;
+
+				// A time is drawn on the axis of a timeline alone
+				if (!IsTimeline && e.PropertyName is (nameof(ListedItem.ItemDateModified) or nameof(ListedItem.ItemDateCreated)))
 					return;
 
 				aiDirty = true;
