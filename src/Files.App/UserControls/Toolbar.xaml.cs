@@ -808,7 +808,7 @@ namespace Files.App.UserControls
 				box.Text = query;
 		}
 
-		// The structure, the direction and the theme of the mind map. The items carry the name of the value
+		// The structure and the theme of the mind map. The items carry the name of the value
 		// they set, and the menu that opens shows the value the settings hold.
 		private void MindMapStructureMenu_Opening(object sender, object e)
 			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapStructure.ToString());
@@ -822,95 +822,93 @@ namespace Files.App.UserControls
 				UserSettingsService.LayoutSettingsService.MindMapStructure = structure;
 		}
 
-		private void MindMapDirectionMenu_Opening(object sender, object e)
-			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapDirection.ToString());
-
-		private void MindMapDirectionItem_Click(object sender, RoutedEventArgs e)
-		{
-			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapGrowthDirection>(tag, out var direction))
-				UserSettingsService.LayoutSettingsService.MindMapDirection = direction;
-		}
-
 		private void MindMapThemeItem_Click(object sender, RoutedEventArgs e)
 		{
 			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapThemePreset>(tag, out var preset))
 				UserSettingsService.LayoutSettingsService.MindMapThemePreset = preset;
 		}
 
-		// The time, the orientation, the flow and the placement of the timeline. The flow and the placement
-		// name their items by the way the axis runs, which is why their text is set as the menu opens.
-		private void MindMapTimeAxisMenu_Opening(object sender, object e)
-			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapTimeAxis.ToString());
-
-		private void MindMapTimeAxisItem_Click(object sender, RoutedEventArgs e)
+		// The settings of the structures of the mind map, in one flyout. A box lists the choices of its setting
+		// and shows the value the settings hold. The choices of the flow and the placement follow the way the
+		// axis runs, so they are shown again when the orientation changes.
+		private void MindMapSettingsFlyout_Opening(object sender, object e)
 		{
-			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapTimeAxis>(tag, out var axis))
-				UserSettingsService.LayoutSettingsService.MindMapTimeAxis = axis;
+			var settings = UserSettingsService.LayoutSettingsService;
+			var orientation = settings.MindMapTimelineOrientation;
+
+			ShowChoices(MindMapTimeAxisBox, MindMapToolbar.TimeAxisChoices, (int)settings.MindMapTimeAxis);
+			ShowChoices(MindMapTimelineOrientationBox, MindMapToolbar.OrientationChoices, (int)orientation);
+			ShowChoices(MindMapTimelineFlowBox, MindMapToolbar.FlowChoices(orientation), (int)settings.MindMapTimelineFlow);
+			ShowChoices(MindMapTimelinePlacementBox, MindMapToolbar.PlacementChoices(orientation), (int)settings.MindMapTimelinePlacement);
+			ShowChoices(MindMapDirectionBox, MindMapToolbar.DirectionChoices, (int)settings.MindMapDirection);
 		}
 
-		private void MindMapTimelineOrientationMenu_Opening(object sender, object e)
-			=> CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapTimelineOrientation.ToString());
-
-		private void MindMapTimelineOrientationItem_Click(object sender, RoutedEventArgs e)
+		// The box shows the text of each choice. A box that gets its items loses its selection first; a value
+		// the choices no longer have leaves it empty
+		private static void ShowChoices(ComboBox box, IReadOnlyList<string> choices, int selected)
 		{
-			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapTimelineOrientation>(tag, out var orientation))
-				UserSettingsService.LayoutSettingsService.MindMapTimelineOrientation = orientation;
+			box.ItemsSource = choices.Select(choice => choice.GetLocalizedResource()).ToArray();
+
+			if (selected >= 0 && selected < choices.Count)
+				box.SelectedIndex = selected;
 		}
 
-		private void MindMapTimelineFlowMenu_Opening(object sender, object e)
+		private void MindMapTimeAxisBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
 		{
-			CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapTimelineFlow.ToString());
+			var settings = UserSettingsService.LayoutSettingsService;
 
-			// Time runs from the left to the right along a horizontal axis, from the top to the bottom along an upright one
-			if (UserSettingsService.LayoutSettingsService.MindMapTimelineOrientation is MindMapTimelineOrientation.Horizontal)
-			{
-				SetText(MindMapTimelineFlowForwardItem, Strings.MindMapTimelineFlowForward.GetLocalizedResource());
-				SetText(MindMapTimelineFlowBackwardItem, Strings.MindMapTimelineFlowBackward.GetLocalizedResource());
-			}
-			else
-			{
-				SetText(MindMapTimelineFlowForwardItem, Strings.MindMapTimelineFlowDown.GetLocalizedResource());
-				SetText(MindMapTimelineFlowBackwardItem, Strings.MindMapTimelineFlowUp.GetLocalizedResource());
-			}
+			SetSetting(MindMapTimeAxisBox, MindMapToolbar.TimeAxisChoices, settings.MindMapTimeAxis, value => settings.MindMapTimeAxis = value);
 		}
 
-		private void MindMapTimelineFlowItem_Click(object sender, RoutedEventArgs e)
+		private void MindMapTimelineOrientationBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
 		{
-			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapTimelineFlow>(tag, out var flow))
-				UserSettingsService.LayoutSettingsService.MindMapTimelineFlow = flow;
+			var settings = UserSettingsService.LayoutSettingsService;
+
+			if (!SetSetting(MindMapTimelineOrientationBox, MindMapToolbar.OrientationChoices, settings.MindMapTimelineOrientation, value => settings.MindMapTimelineOrientation = value))
+				return;
+
+			// The flow and the placement name their choices by the way the axis runs
+			ShowChoices(MindMapTimelineFlowBox, MindMapToolbar.FlowChoices(settings.MindMapTimelineOrientation), (int)settings.MindMapTimelineFlow);
+			ShowChoices(MindMapTimelinePlacementBox, MindMapToolbar.PlacementChoices(settings.MindMapTimelineOrientation), (int)settings.MindMapTimelinePlacement);
 		}
 
-		private void MindMapTimelinePlacementMenu_Opening(object sender, object e)
+		private void MindMapTimelineFlowBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
 		{
-			CheckMenuItems(sender, UserSettingsService.LayoutSettingsService.MindMapTimelinePlacement.ToString());
+			var settings = UserSettingsService.LayoutSettingsService;
 
-			// The first side is the top of a horizontal axis and the right of an upright one
-			if (UserSettingsService.LayoutSettingsService.MindMapTimelineOrientation is MindMapTimelineOrientation.Horizontal)
-			{
-				SetText(MindMapTimelineTopItem, Strings.MindMapTimelineTop.GetLocalizedResource());
-				SetText(MindMapTimelineBottomItem, Strings.MindMapTimelineBottom.GetLocalizedResource());
-			}
-			else
-			{
-				SetText(MindMapTimelineTopItem, Strings.MindMapTimelineRight.GetLocalizedResource());
-				SetText(MindMapTimelineBottomItem, Strings.MindMapTimelineLeft.GetLocalizedResource());
-			}
-
-			SetText(MindMapTimelineBothItem, Strings.MindMapTimelineBoth.GetLocalizedResource());
+			SetSetting(MindMapTimelineFlowBox, MindMapToolbar.FlowChoices(settings.MindMapTimelineOrientation), settings.MindMapTimelineFlow, value => settings.MindMapTimelineFlow = value);
 		}
 
-		private void MindMapTimelinePlacementItem_Click(object sender, RoutedEventArgs e)
+		private void MindMapTimelinePlacementBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
 		{
-			if (sender is RadioMenuFlyoutItem { Tag: string tag } && Enum.TryParse<MindMapTimelinePlacement>(tag, out var placement))
-				UserSettingsService.LayoutSettingsService.MindMapTimelinePlacement = placement;
+			var settings = UserSettingsService.LayoutSettingsService;
+
+			SetSetting(MindMapTimelinePlacementBox, MindMapToolbar.PlacementChoices(settings.MindMapTimelineOrientation), settings.MindMapTimelinePlacement, value => settings.MindMapTimelinePlacement = value);
 		}
 
-		// The text of an item of a menu that only exists while the timeline does
-		private static void SetText(RadioMenuFlyoutItem? item, string text)
+		private void MindMapDirectionBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
 		{
-			if (item is not null)
-				item.Text = text;
+			var settings = UserSettingsService.LayoutSettingsService;
+
+			SetSetting(MindMapDirectionBox, MindMapToolbar.DirectionChoices, settings.MindMapDirection, value => settings.MindMapDirection = value);
 		}
+
+		// Sets the setting to the choice of its box once the user picks one the settings do not hold. Showing
+		// the choices as the flyout opens selects the value they hold already, which is nothing to set.
+		private static bool SetSetting<T>(ComboBox box, IReadOnlyList<string> choices, T current, Action<T> set)
+			where T : struct, Enum
+		{
+			if (MindMapToolbar.ValueAt<T>(choices, box.SelectedIndex) is not { } value || value.Equals(current))
+				return false;
+
+			set(value);
+
+			return true;
+		}
+
+		// The mind map offers the file list in its own export menu, so the base bar keeps its button to the other layouts
+		private bool ShowsFileListExport(bool isNotHome, bool isMindMapLayout)
+			=> MindMapToolbar.ShowsFileListExport(isNotHome, isMindMapLayout);
 
 		// Checks the item of a menu whose tag is the value the settings hold
 		private static void CheckMenuItems(object sender, string value)

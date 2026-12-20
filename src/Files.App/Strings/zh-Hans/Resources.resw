@@ -5953,7 +5953,10 @@
     <value>导出</value>
   </data>
   <data name="MindMapExportDescription" xml:space="preserve">
-    <value>把思维导图当前显示的内容导出为 Markdown</value>
+    <value>导出思维导图或文件列表</value>
+  </data>
+  <data name="MindMapExportMindMap" xml:space="preserve">
+    <value>导出思维导图</value>
   </data>
   <data name="MindMapSearch" xml:space="preserve">
     <value>搜索此思维导图</value>
@@ -6074,6 +6077,12 @@
   </data>
   <data name="MindMapStyle" xml:space="preserve">
     <value>样式</value>
+  </data>
+  <data name="MindMapSettings" xml:space="preserve">
+    <value>思维导图设置</value>
+  </data>
+  <data name="MindMapDisplay" xml:space="preserve">
+    <value>显示</value>
   </data>
   <data name="MindMapMaxNodeWidth" xml:space="preserve">
     <value>节点最大宽度</value>
