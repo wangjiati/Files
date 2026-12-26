@@ -67,6 +67,8 @@ namespace Files.App.Views.Layouts
 
 		protected NavigationArguments? navigationArguments;
 
+		private bool isTabListEmpty;
+
 		private CancellationTokenSource? shellContextMenuItemCancellationToken;
 		private CancellationTokenSource? groupingCancellationToken;
 
@@ -531,7 +533,7 @@ namespace Files.App.Views.Layouts
 						IsSearchResultPage = args.IsSearchResultPage,
 						SearchPathParam = args.SearchPathParam,
 						SearchQuery = args.SearchQuery,
-						IsLayoutSwitch = true,
+						IsLayoutSwitch = !isTabListEmpty,
 						AssociatedTabInstance = parentShellPage,
 						DirectoryFilter = shellViewModel.DirectoryFilter.IsEmpty ? null : shellViewModel.DirectoryFilter,
 						ViewOverrides = folderSettings.GetTransientOverrides() is { IsEmpty: false } viewOverrides ? viewOverrides : null,
@@ -667,11 +669,23 @@ namespace Files.App.Views.Layouts
 
 				if (!args.IsLayoutSwitch || previousDir != workingDir)
 				{
-					shellViewModel.RefreshItems(previousDir, SetSelectedItemsOnNavigation);
-					PerformanceTrace.Mark("layout-refresh-items-requested");
+					if (this is ColumnsLayoutPage)
+					{
+						isTabListEmpty = true;
+						shellViewModel.CancelLoadAndClearFiles();
+					}
+					else
+					{
+						isTabListEmpty = false;
+						shellViewModel.RefreshItems(previousDir, SetSelectedItemsOnNavigation);
+						PerformanceTrace.Mark("layout-refresh-items-requested");
+					}
 				}
 				else
+				{
+					isTabListEmpty = false;
 					parentShellPage.ToolbarViewModel.CanGoForward = false;
+				}
 			}
 			else
 			{
@@ -1530,30 +1544,36 @@ namespace Files.App.Views.Layouts
 			scrollSettleTimer.Start();
 		}
 
+		private static class RowInputHandlers
+		{
+			// Marks containers whose input handlers are attached, on the row itself so it survives wrapper recreation
+			public static readonly DependencyProperty AreAttachedProperty =
+				DependencyProperty.RegisterAttached("AreAttached", typeof(bool), typeof(RowInputHandlers), new PropertyMetadata(false));
+		}
+
 		private void RefreshContainer(SelectorItem container, bool inRecycleQueue)
 		{
 			container.Loaded -= FileListItem_Loaded;
-			container.PointerPressed -= FileListItem_PointerPressed;
-			container.PointerEntered -= FileListItem_PointerEntered;
-			container.PointerExited -= FileListItem_PointerExited;
-			container.Tapped -= FileListItem_Tapped;
-			container.DoubleTapped -= FileListItem_DoubleTapped;
-			container.RightTapped -= FileListItem_RightTapped;
 
 			if (inRecycleQueue)
 			{
 				UninitializeDrag(container);
+				return;
 			}
-			else
-			{
-				container.Loaded += FileListItem_Loaded;
-				container.PointerPressed += FileListItem_PointerPressed;
-				container.PointerEntered += FileListItem_PointerEntered;
-				container.PointerExited += FileListItem_PointerExited;
-				container.Tapped += FileListItem_Tapped;
-				container.DoubleTapped += FileListItem_DoubleTapped;
-				container.RightTapped += FileListItem_RightTapped;
-			}
+
+			container.Loaded += FileListItem_Loaded;
+
+			// Recycled containers are out of view and get no input, so these stay attached for the container's lifetime
+			if ((bool)container.GetValue(RowInputHandlers.AreAttachedProperty))
+				return;
+
+			container.SetValue(RowInputHandlers.AreAttachedProperty, true);
+			container.PointerPressed += FileListItem_PointerPressed;
+			container.PointerEntered += FileListItem_PointerEntered;
+			container.PointerExited += FileListItem_PointerExited;
+			container.Tapped += FileListItem_Tapped;
+			container.DoubleTapped += FileListItem_DoubleTapped;
+			container.RightTapped += FileListItem_RightTapped;
 		}
 
 		private static int firstRealizedRowMarked;

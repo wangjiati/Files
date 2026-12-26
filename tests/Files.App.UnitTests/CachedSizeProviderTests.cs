@@ -26,12 +26,13 @@ namespace Files.App.UnitTests
 			await File.WriteAllBytesAsync(Path.Combine(root, "b.bin"), payloadB, CancellationToken.None);
 
 			var provider = new CachedSizeProvider();
+			var cache = GetSizesCache(provider);
+
+			// An entry older than the scanned folder, so CleanAsync has an oldest half to drop
+			cache.Set(Path.Combine(root, "stale"), 1UL);
 			await provider.UpdateAsync(root, CancellationToken.None);
 
-			// Cached entries: the scanned root plus the empty path written by file iterations
-			// at level <= 3 (existing behavior). The empty path is always inserted first, and
-			// reads refresh recency, so only the root is probed before CleanAsync runs.
-			var cache = GetSizesCache(provider);
+			// Only the scanned folder is cached; the file iterations no longer write an empty path
 			Assert.AreEqual(2, cache.Count);
 			Assert.IsTrue(provider.TryGetSize(root, out var size));
 			Assert.AreEqual((ulong)(payloadA.Length + payloadB.Length), size);
@@ -39,7 +40,7 @@ namespace Files.App.UnitTests
 			// CleanAsync drops the oldest half; the freshly read root entry survives.
 			await provider.CleanAsync();
 			Assert.AreEqual(1, cache.Count);
-			Assert.IsFalse(provider.TryGetSize(string.Empty, out _), "The oldest half must be evicted");
+			Assert.IsFalse(provider.TryGetSize(Path.Combine(root, "stale"), out _), "The oldest half must be evicted");
 			Assert.IsTrue(provider.TryGetSize(root, out var kept));
 			Assert.AreEqual((ulong)(payloadA.Length + payloadB.Length), kept);
 

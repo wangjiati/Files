@@ -24,7 +24,8 @@ namespace Files.App.Utils.Storage
 			int countLimit,
 			uint iconSize,
 			Func<List<ListedItem>, Task> intermediateAction,
-			Dictionary<string, BitmapImage>? defaultIconPairs = null)
+			Dictionary<string, BitmapImage>? defaultIconPairs = null,
+			CancellationToken folderSizesToken = default)
 		{
 			var sampler = new IntervalSampler(500);
 			var hasFlushedFirstBatch = false;
@@ -112,7 +113,7 @@ namespace Files.App.Utils.Storage
 										folder.FileSize = size.ToSizeString();
 									}
 
-									_ = folderSizeProvider.UpdateAsync(folderPath, cancellationToken);
+									_ = folderSizeProvider.UpdateAsync(folderPath, folderSizesToken);
 								}
 							}
 						}

@@ -169,6 +169,9 @@ GetModuleHandle
 LoadLibrary
 FreeLibrary
 LoadString
+LCMapStringEx
+LCMAP_SORTKEY
+CompareStringEx
 SHEmptyRecycleBin
 SHFileOperation
 SHGetFolderPath
@@ -456,3 +459,5 @@ SHCOLSTATE
 SHELLDETAILS
 StrRetToBuf
 CoInternetCreateSecurityManager
+SetThreadPriority
+GetCurrentThread

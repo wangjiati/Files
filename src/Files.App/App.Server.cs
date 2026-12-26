@@ -3,6 +3,7 @@
 
 #if DISTRIBUTION_MSIX
 using Files.App.Helpers.Application;
+using Microsoft.Extensions.Logging;
 using System.Runtime.InteropServices;
 
 namespace Files.App;
@@ -109,7 +110,22 @@ public partial class App
 			serverSession = null;
 			ServerFactoryCache.Clear();
 		}
-		(sender as Process)?.Dispose();
+		if (sender is Process exited)
+		{
+			SafetyExtensions.IgnoreExceptions(() =>
+			{
+				var exitCode = $"0x{exited.ExitCode:X8}";
+				var uptime = (exited.ExitTime - exited.StartTime).TotalSeconds;
+				Logger.LogWarning("The server exited with code {ExitCode} after {Uptime:F0} s.", exitCode, uptime);
+				Sentry.SentrySdk.CaptureMessage($"The server exited with code {exitCode}", scope =>
+				{
+					scope.User.Id = Ioc.Default.GetService<IGeneralSettingsService>()?.UserId;
+					scope.SetTag("exit_code", exitCode);
+					scope.SetExtra("uptime_seconds", (long)uptime);
+				}, Sentry.SentryLevel.Warning);
+			}, Logger);
+			exited.Dispose();
+		}
 		_ = SafetyExtensions.IgnoreExceptions(async () =>
 		{
 			var session = await ServerSession.ConfigureAwait(false);

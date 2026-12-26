@@ -380,6 +380,8 @@ namespace Files.App.Helpers
 				tabLocationHeader = Strings.ThisPC.GetLocalizedResource();
 			else if (currentPath.Equals(Constants.UserEnvironmentPaths.NetworkFolderPath, StringComparison.OrdinalIgnoreCase))
 				tabLocationHeader = Strings.Network.GetLocalizedResource();
+			else if (currentPath.Equals(Constants.UserEnvironmentPaths.LibrariesFolderPath, StringComparison.OrdinalIgnoreCase))
+				tabLocationHeader = Strings.SidebarLibraries.GetLocalizedResource();
 			else if (App.LibraryManager.TryGetLibrary(currentPath, out var library))
 			{
 				var libraryName = System.IO.Path.GetFileNameWithoutExtension(library.Path)

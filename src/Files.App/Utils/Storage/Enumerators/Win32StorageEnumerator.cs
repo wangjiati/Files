@@ -14,6 +14,9 @@ namespace Files.App.Utils.Storage
 {
 	public static class Win32StorageEnumerator
 	{
+		// About a screen of rows in the default Details size
+		private const int FirstBatchSize = 100;
+
 		private static readonly ISizeProvider folderSizeProvider = Ioc.Default.GetRequiredService<ISizeProvider>();
 		private static readonly IStorageCacheService fileListCache = Ioc.Default.GetRequiredService<IStorageCacheService>();
 
@@ -29,12 +32,14 @@ namespace Files.App.Utils.Storage
 			int countLimit,
 			uint iconSize,
 			Func<List<ListedItem>, Task> intermediateAction,
-			bool? isGitRepository = null
+			bool? isGitRepository = null,
+			CancellationToken folderSizesToken = default
 		)
 		{
 			var sampler = new IntervalSampler(500);
-			// Intermediate flushes merge in sorted, so an early first paint costs no reshuffle later
-			var firstBatchSampler = new IntervalSampler(25);
+			// Intermediate flushes merge in sorted, so an early first paint costs no reshuffle later.
+			// The first one waits for about a screen of rows, or 50 ms in slow folders.
+			var firstBatchSampler = new IntervalSampler(50);
 			var hasFlushedFirstBatch = false;
 			var tempList = new List<ListedItem>();
 			var count = 0;
@@ -99,7 +104,7 @@ namespace Files.App.Utils.Storage
 											folder.FileSize = size.ToSizeString();
 										}
 
-										_ = folderSizeProvider.UpdateAsync(folderPath, cancellationToken);
+										_ = folderSizeProvider.UpdateAsync(folderPath, folderSizesToken);
 									}
 								}
 							}
@@ -112,8 +117,11 @@ namespace Files.App.Utils.Storage
 					if (intermediateAction is not null &&
 						(hasFlushedFirstBatch
 							? sampler.CheckNow()
-							: tempList.Count > 0 && firstBatchSampler.CheckNow()))
+							: tempList.Count >= FirstBatchSize || (tempList.Count > 0 && firstBatchSampler.CheckNow())))
 					{
+						if (!hasFlushedFirstBatch)
+							sampler.Reset();
+
 						hasFlushedFirstBatch = true;
 						await intermediateAction(tempList);
 
