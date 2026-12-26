@@ -203,11 +203,14 @@ namespace Files.App.UserControls
 
 			try
 			{
-				BuildDepthItems();
+				EnsureDepthItems();
 
-				DepthCombo.SelectedItem = DepthCombo.Items
+				var selected = DepthCombo.Items
 					.OfType<ComboBoxItem>()
 					.FirstOrDefault(item => item.Tag is int depth && depth == viewModel.RecursiveDepth);
+
+				if (!ReferenceEquals(DepthCombo.SelectedItem, selected))
+					DepthCombo.SelectedItem = selected;
 			}
 			finally
 			{
@@ -215,27 +218,26 @@ namespace Files.App.UserControls
 			}
 		}
 
-		private void BuildDepthItems()
+		private void EnsureDepthItems()
 		{
-			DepthCombo.Items.Clear();
-
-			var depths = DepthPresets.ToList();
-
-			if (!depths.Contains(viewModel.RecursiveDepth))
+			// Keep item instances alive: clearing Items from SelectionChanged destroys the item the
+			// native ComboBox is still closing over and faults with 0x80070490.
+			if (DepthCombo.Items.Count == 0)
 			{
-				depths.Add(viewModel.RecursiveDepth);
-				depths.Sort();
+				foreach (var depth in DepthPresets)
+					DepthCombo.Items.Add(CreateDepthItem(depth));
 			}
 
-			foreach (var depth in depths)
-			{
-				DepthCombo.Items.Add(new ComboBoxItem
-				{
-					Content = FormatDepth(depth),
-					Tag = depth,
-				});
-			}
+			if (DepthCombo.Items.OfType<ComboBoxItem>().All(item => item.Tag is not int depth || depth != viewModel.RecursiveDepth))
+				DepthCombo.Items.Add(CreateDepthItem(viewModel.RecursiveDepth));
 		}
+
+		private static ComboBoxItem CreateDepthItem(int depth)
+			=> new()
+			{
+				Content = FormatDepth(depth),
+				Tag = depth,
+			};
 
 		private static string FormatDepth(int depth)
 			=> depth >= 64
