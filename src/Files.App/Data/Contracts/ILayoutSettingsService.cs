@@ -273,6 +273,12 @@ namespace Files.App.Data.Contracts
 		/// </summary>
 		bool MindMapBranchColors { get; set; }
 
+		/// <summary>The selected node properties in display order, including per-property position overrides.</summary>
+		List<string>? MindMapProperties { get; set; }
+
+		/// <summary>The position of node properties without an override.</summary>
+		MindMapPropertyPosition MindMapPropertyPosition { get; set; }
+
 		/// <summary>
 		/// Gets or sets a value indicating the shape the mind map is drawn in.
 		/// </summary>

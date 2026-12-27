@@ -45,6 +45,12 @@ namespace Files.App.Utils.Shell
 			return _cache.GetOrAdd(source, ReadAsync);
 		}
 
+		// Extensions can offer extra properties at the actual location, even on a regular drive.
+		internal static Task<IReadOnlyList<ShellFolderColumn>> GetAllAsync(string? path)
+			=> string.IsNullOrEmpty(path)
+				? Task.FromResult<IReadOnlyList<ShellFolderColumn>>([])
+				: STATask.RunPooled(() => Read(path, includeAll: true), App.Logger);
+
 		/// <summary>
 		/// Gets whether the specified location is a regular folder.
 		/// </summary>
@@ -63,7 +69,7 @@ namespace Files.App.Utils.Shell
 			}, TaskScheduler.Default);
 		}
 
-		private static IReadOnlyList<ShellFolderColumn> Read(string path)
+		private static IReadOnlyList<ShellFolderColumn> Read(string path, bool includeAll = false)
 		{
 			var columns = new List<ShellFolderColumn>();
 			try
@@ -80,12 +86,18 @@ namespace Files.App.Utils.Shell
 					if (folder.GetDetailsOf(null, index, &details).Failed)
 						break;
 
-					if (folder.MapColumnToSCID(index, out var propertyKey).Failed ||
-						folder.GetDefaultColumnState(index, out var state).Failed ||
-						state.HasFlag(SHCOLSTATE.SHCOLSTATE_HIDDEN) ||
-						GetPropertyName(propertyKey) is not { } id)
+					if (folder.MapColumnToSCID(index, out var propertyKey).Failed)
 						continue;
 
+					SHCOLSTATE state = default;
+					if (!includeAll && (folder.GetDefaultColumnState(index, out state).Failed || state.HasFlag(SHCOLSTATE.SHCOLSTATE_HIDDEN)))
+						continue;
+
+					var id = GetPropertyName(propertyKey);
+					if (id is null && !includeAll)
+						continue;
+
+					id ??= ShellPropertyCatalog.FormatKey(propertyKey);
 					header.Clear();
 					var displayName = PInvoke.StrRetToBuf(ref details.str, null, header).Succeeded ? header.ToString().TrimEnd('\0') : string.Empty;
 					columns.Add(new(

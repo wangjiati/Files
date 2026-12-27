@@ -6087,6 +6087,42 @@
   <data name="MindMapSettings" xml:space="preserve">
     <value>思维导图设置</value>
   </data>
+  <data name="MindMapProperties" xml:space="preserve">
+    <value>节点属性</value>
+  </data>
+  <data name="MindMapPropertiesCount" xml:space="preserve">
+    <value>节点属性（已选 {0} 项）</value>
+  </data>
+  <data name="MindMapPropertiesUnavailable" xml:space="preserve">
+    <value>切换到思维导图、树状图或括号图即可显示节点属性。</value>
+  </data>
+  <data name="MindMapPropertySearch" xml:space="preserve">
+    <value>搜索属性名称或系统属性名</value>
+  </data>
+  <data name="MindMapPropertyDefaultPosition" xml:space="preserve">
+    <value>默认位置</value>
+  </data>
+  <data name="MindMapPropertyFollowDefault" xml:space="preserve">
+    <value>跟随默认</value>
+  </data>
+  <data name="MindMapPropertyPosition" xml:space="preserve">
+    <value>显示位置</value>
+  </data>
+  <data name="MindMapPropertySelectedOnly" xml:space="preserve">
+    <value>只看已选</value>
+  </data>
+  <data name="MindMapPropertySelection" xml:space="preserve">
+    <value>已选属性（{0}）</value>
+  </data>
+  <data name="MindMapPropertyReorder" xml:space="preserve">
+    <value>拖动已选属性或按 Alt + ↑、Alt + ↓ 调整顺序。</value>
+  </data>
+  <data name="MindMapPropertyEmpty" xml:space="preserve">
+    <value>勾选要在节点上显示的属性。</value>
+  </data>
+  <data name="MindMapPropertyLoadFailed" xml:space="preserve">
+    <value>无法加载系统属性。请重新打开此窗口重试。</value>
+  </data>
   <data name="MindMapDisplay" xml:space="preserve">
     <value>显示</value>
   </data>

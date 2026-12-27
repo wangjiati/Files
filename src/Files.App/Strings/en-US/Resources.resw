@@ -6209,6 +6209,42 @@
   <data name="MindMapSettings" xml:space="preserve">
     <value>Mind map settings</value>
   </data>
+  <data name="MindMapProperties" xml:space="preserve">
+    <value>Node properties</value>
+  </data>
+  <data name="MindMapPropertiesCount" xml:space="preserve">
+    <value>Node properties ({0})</value>
+  </data>
+  <data name="MindMapPropertiesUnavailable" xml:space="preserve">
+    <value>Switch to a mind map, tree or bracket diagram to show node properties.</value>
+  </data>
+  <data name="MindMapPropertySearch" xml:space="preserve">
+    <value>Search by display name or system property name</value>
+  </data>
+  <data name="MindMapPropertyDefaultPosition" xml:space="preserve">
+    <value>Default position</value>
+  </data>
+  <data name="MindMapPropertyFollowDefault" xml:space="preserve">
+    <value>Use default</value>
+  </data>
+  <data name="MindMapPropertyPosition" xml:space="preserve">
+    <value>Position</value>
+  </data>
+  <data name="MindMapPropertySelectedOnly" xml:space="preserve">
+    <value>Selected only</value>
+  </data>
+  <data name="MindMapPropertySelection" xml:space="preserve">
+    <value>Selected properties ({0})</value>
+  </data>
+  <data name="MindMapPropertyReorder" xml:space="preserve">
+    <value>Drag to reorder, or press Alt + ↑ or Alt + ↓.</value>
+  </data>
+  <data name="MindMapPropertyEmpty" xml:space="preserve">
+    <value>Select properties to show on each node.</value>
+  </data>
+  <data name="MindMapPropertyLoadFailed" xml:space="preserve">
+    <value>Couldn’t load the system properties. Reopen this window to try again.</value>
+  </data>
   <data name="MindMapDisplay" xml:space="preserve">
     <value>Display</value>
   </data>

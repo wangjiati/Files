@@ -29,20 +29,42 @@ namespace Files.App.Utils.Shell
 			{
 				var values = new Dictionary<string, ShellPropertyValue>?[paths.Count];
 				for (var i = 0; i < paths.Count && !token.IsCancellationRequested; i++)
-					values[i] = Read(paths[i], propertyNames);
+					values[i] = Read(paths[i], propertyNames, token);
 
 				return values;
 			}, App.Logger);
 		}
 
-		private static Dictionary<string, ShellPropertyValue> Read(string path, IReadOnlyList<string> propertyNames)
+		private static Dictionary<string, ShellPropertyValue> Read(string path, IReadOnlyList<string> propertyNames, CancellationToken token = default)
 		{
 			var values = new Dictionary<string, ShellPropertyValue>(propertyNames.Count);
 			try
 			{
 				using var shellItem = new ShellItem(path);
 				foreach (var name in propertyNames)
-					values[name] = new(shellItem.Properties.GetPropertyString(name), Normalize(shellItem.Properties[name]));
+				{
+					if (token.IsCancellationRequested)
+						break;
+
+					try
+					{
+						var properties = shellItem.Properties;
+						if (ShellPropertyCatalog.TryParseKey(name, out var key))
+						{
+							properties.TryGetValue<object>(key, out var value);
+							values[name] = new(properties.GetPropertyString(key), Normalize(value));
+						}
+						else
+						{
+							values[name] = new(properties.GetPropertyString(name), Normalize(properties[name]));
+						}
+					}
+					catch (Exception ex)
+					{
+						App.Logger.LogDebug(ex, "Failed to read shell property {Property}.", name);
+						values[name] = default;
+					}
+				}
 			}
 			catch (Exception ex)
 			{

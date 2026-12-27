@@ -17,19 +17,22 @@ namespace Files.App.Utils.Shell
 		/// <summary>
 		/// Loads the specified properties of the item that it doesn't have yet.
 		/// </summary>
-		public static async Task LoadAsync(ListedItem item, IReadOnlyList<string> propertyIds)
+		public static Task LoadAsync(ListedItem item, IReadOnlyList<string> propertyIds)
+			=> LoadAsync(item, propertyIds, CancellationToken.None);
+
+		private static async Task LoadAsync(ListedItem item, IReadOnlyList<string> propertyIds, CancellationToken token)
 		{
 			if (propertyIds.Count == 0 || item.ItemPath is not { Length: > 0 } path)
 				return;
 
 			// The second pass reads properties another caller's load left out
-			for (var pass = 0; pass < 2; pass++)
+			for (var pass = 0; pass < 2 && !token.IsCancellationRequested; pass++)
 			{
 				var missing = propertyIds.Where(id => item.ShellPropertyValues?.ContainsKey(id) is not true).ToArray();
 				if (missing.Length == 0)
 					return;
 
-				var load = _loads.GetOrAdd(item, _ => ReadAsync(item, path, missing));
+				var load = _loads.GetOrAdd(item, _ => ReadAsync(item, path, missing, token));
 				try
 				{
 					await load;
@@ -65,7 +68,7 @@ namespace Files.App.Utils.Shell
 
 			// Reads properties the other callers' loads left out
 			if (!token.IsCancellationRequested && loadedByOthers.Count > 0)
-				await Task.WhenAll(loadedByOthers.Select(item => LoadAsync(item, propertyIds)));
+				await Task.WhenAll(loadedByOthers.Select(item => LoadAsync(item, propertyIds, token)));
 		}
 
 		private static async Task ReadBatchAsync(List<ListedItem> items, IReadOnlyList<string> propertyIds, TaskCompletionSource completion, CancellationToken token)
@@ -74,7 +77,7 @@ namespace Files.App.Utils.Shell
 			{
 				var paths = items.Select(item => item.ItemPath!).ToArray();
 				var values = await ShellPropertyReader.ReadAsync(paths, propertyIds, token);
-				for (var i = 0; i < items.Count; i++)
+				for (var i = 0; i < items.Count && !token.IsCancellationRequested; i++)
 				{
 					if (values[i] is { } itemValues)
 						SetValues(items[i], paths[i], itemValues);
@@ -97,13 +100,14 @@ namespace Files.App.Utils.Shell
 				return;
 
 			var values = await ShellPropertyReader.ReadAsync(path, current.Keys.ToArray());
-			if (IsCurrentPath(item, path))
-				item.ShellPropertyValues = values;
+			SetValues(item, path, values);
 		}
 
-		private static async Task ReadAsync(ListedItem item, string path, string[] propertyIds)
+		private static async Task ReadAsync(ListedItem item, string path, string[] propertyIds, CancellationToken token)
 		{
-			SetValues(item, path, await ShellPropertyReader.ReadAsync(path, propertyIds));
+			var values = await ShellPropertyReader.ReadAsync(path, propertyIds);
+			if (!token.IsCancellationRequested)
+				SetValues(item, path, values);
 		}
 
 		private static void SetValues(ListedItem item, string path, Dictionary<string, ShellPropertyValue> values)

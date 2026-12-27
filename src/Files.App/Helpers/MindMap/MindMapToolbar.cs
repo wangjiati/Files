@@ -14,6 +14,9 @@ namespace Files.App.Helpers
 		// The choices of a setting stand in the order of its values, so that the index of a choice is the value
 		// it stands for. Each choice is the key of the string that names it.
 
+		public static IReadOnlyList<string> PropertyPositionChoices { get; } =
+			[Strings.MindMapTimelineBottom, Strings.MindMapTimelineTop, Strings.MindMapTimelineLeft, Strings.MindMapTimelineRight];
+
 		/// <summary>The times a timeline sorts its items by.</summary>
 		public static IReadOnlyList<string> TimeAxisChoices { get; } = [Strings.MindMapTimeAxisModified, Strings.MindMapTimeAxisCreated];
 

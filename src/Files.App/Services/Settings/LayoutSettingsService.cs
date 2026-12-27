@@ -385,6 +385,24 @@ namespace Files.App.Services.Settings
 			set => Set(value);
 		}
 
+		public List<string>? MindMapProperties
+		{
+			get => Get<List<string>>(null);
+			set => Set(value);
+		}
+
+		public MindMapPropertyPosition MindMapPropertyPosition
+		{
+			get => (MindMapPropertyPosition)Get((long)MindMapPropertyPosition.Bottom) switch
+			{
+				MindMapPropertyPosition.Top => MindMapPropertyPosition.Top,
+				MindMapPropertyPosition.Left => MindMapPropertyPosition.Left,
+				MindMapPropertyPosition.Right => MindMapPropertyPosition.Right,
+				_ => MindMapPropertyPosition.Bottom,
+			};
+			set => Set((long)value);
+		}
+
 		public MindMapStructure MindMapStructure
 		{
 			get => (MindMapStructure)Get((long)MindMapStructure.MindMap);

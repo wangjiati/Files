@@ -3,6 +3,8 @@
 
 using CommunityToolkit.WinUI;
 using Files.App.Helpers.ContextFlyouts;
+using Files.App.ViewModels.Settings;
+using Files.App.Views.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -841,6 +843,17 @@ namespace Files.App.UserControls
 			ShowChoices(MindMapTimelineFlowBox, MindMapToolbar.FlowChoices(orientation), (int)settings.MindMapTimelineFlow);
 			ShowChoices(MindMapTimelinePlacementBox, MindMapToolbar.PlacementChoices(orientation), (int)settings.MindMapTimelinePlacement);
 			ShowChoices(MindMapDirectionBox, MindMapToolbar.DirectionChoices, (int)settings.MindMapDirection);
+
+			var supported = MindMapPropertySettings.Supports(settings.MindMapStructure);
+			MindMapPropertiesButton.IsEnabled = supported;
+			MindMapPropertiesButton.Content = string.Format(Strings.MindMapPropertiesCount.GetLocalizedResource(), MindMapPropertySettings.Decode(settings.MindMapProperties).Count);
+			MindMapPropertiesUnavailable.Visibility = supported ? Visibility.Collapsed : Visibility.Visible;
+		}
+
+		private void MindMapPropertiesButton_Click(object sender, RoutedEventArgs e)
+		{
+			MindMapSettingsButton.Flyout?.Hide();
+			ColumnCustomizationWindow.Show(new MindMapPropertiesViewModel(UserSettingsService.LayoutSettingsService, PageContext.ShellPage?.ShellViewModel?.WorkingDirectory));
 		}
 
 		// The box shows the text of each choice. A box that gets its items loses its selection first; a value

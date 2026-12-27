@@ -200,6 +200,37 @@ namespace Files.App.UnitTests.MindMap
 			Assert.IsFalse(name.Contains("y=\"59\""));
 		}
 
+		[TestMethod]
+		public void Export_UsesShiftedNameAndIndividualPropertyPositionsAndWidths()
+		{
+			var node = RootNode() with
+			{
+				W = 280,
+				H = 64,
+				NameY = 44,
+				Summary = "摘要",
+				SummaryY = 76,
+				Properties =
+				[
+					new("Size 0 B", 145, 58, 60),
+					new("Author <A & B>", 34, 40, 260),
+				],
+			};
+
+			var svg = MindMapSvgExporter.Export(Map([node], []), new Dictionary<string, string>(), n => n.Name,
+				fitProperty: line => line.Width == 60 ? "Size…" : line.Text);
+			var texts = svg.Split('\n').Where(line => line.Contains("<text")).ToList();
+
+			Assert.AreEqual(4, texts.Count);
+			StringAssert.Contains(texts[0], "x=\"57\" y=\"59\"");
+			StringAssert.Contains(texts[1], "y=\"77\"");
+			StringAssert.Contains(texts[2], "x=\"145\" y=\"59\"");
+			StringAssert.Contains(texts[2], "font-size=\"12\"");
+			StringAssert.Contains(texts[2], ">Size…</text>");
+			StringAssert.Contains(texts[3], "x=\"34\" y=\"41\"");
+			StringAssert.Contains(texts[3], ">Author &lt;A &amp; B&gt;</text>");
+		}
+
 		// An upright card writes its name one character below the other and nothing below that
 		[TestMethod]
 		public void Export_LeavesOutTheLinesOfAnUprightCard()

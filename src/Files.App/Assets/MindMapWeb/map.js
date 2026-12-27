@@ -75,10 +75,16 @@
     if (target.measureText(text).width <= room) {
       value = text;
     } else {
-      value = text;
-      while (value.length > 1 && target.measureText(value + '…').width > room)
-        value = value.slice(0, -1);
-      value += '…';
+      // Find the longest prefix of a long property value without splitting a surrogate pair.
+      let low = 0, high = text.length;
+      while (low < high) {
+        const middle = (low + high + 1) >>> 1;
+        const length = /[\uD800-\uDBFF]/.test(text[middle - 1]) ? middle - 1 : middle;
+        if (target.measureText(text.slice(0, length) + '…').width <= room) low = middle;
+        else high = middle - 1;
+      }
+      if (low > 0 && /[\uD800-\uDBFF]/.test(text[low - 1])) low--;
+      value = text.slice(0, low) + '…';
     }
 
     trimmed.set(key, value);
@@ -131,9 +137,16 @@
         else if (mapY >= node.nameY && mapY < node.nameY + node.nameH) part = 'name';
         else if (mapY < node.nameY) part = 'icon';
       } else {
-        if (node.handle && mapX >= node.handleX) part = 'handle';
-        else if (node.handleLeft && mapX <= node.handleLeftX + 22) part = 'handle';
-        else if (mapX >= node.nameX && mapX < node.nameX + node.nameW) part = 'name';
+        const lineHeight = state.metrics.fontSize + 4;
+        const property = node.properties?.find(line =>
+          mapX >= line.x && mapX < line.x + line.width && mapY >= line.y - lineHeight / 2 && mapY < line.y + lineHeight / 2);
+        if (property) return { node, part: 'property', property };
+
+        const inHandle = !node.properties?.length || (mapY >= node.handleY && mapY < node.handleY + 22);
+        if (node.handle && inHandle && mapX >= node.handleX) part = 'handle';
+        else if (node.handleLeft && inHandle && mapX <= node.handleLeftX + 22) part = 'handle';
+        else if (mapX >= node.nameX && mapX < node.nameX + node.nameW &&
+          (!node.properties?.length || (mapY >= node.nameY && mapY < node.nameY + state.metrics.nodeHeight))) part = 'name';
         else if (mapX < node.nameX) part = 'icon';
       }
 
@@ -207,7 +220,7 @@
 
     // 2 draws every part, 1 leaves out the icons, 0 only the card
     const height = state.metrics.nodeHeight * scale;
-    const detail = height >= 22 ? 2 : height >= 7 ? 1 : 0;
+    const detail = height >= 22 ? 2 : height >= 7 || !options.cull ? 1 : 0;
 
     // The times of a timeline, in the font of the map two pixels smaller and fainter, each cut to the
     // box the host gave it and aligned to the right where it ends at the axis
@@ -326,8 +339,7 @@
     const theme = state.theme;
     const m = state.metrics;
     const style = state.style;
-    // The middle of the first line of the card; the lines below it lie where the host put them
-    const firstLine = node.y + m.nodeHeight / 2;
+    const nameCenter = node.nameY + m.nodeHeight / 2;
 
     target.globalAlpha = node.dimmed ? 0.4 : 1;
 
@@ -380,7 +392,7 @@
     target.fillStyle = node.textColor || theme.text;
     target.textBaseline = 'middle';
 
-    // The name is left out while it is edited in the box, which covers the first line alone
+    // The editor covers only the name.
     if (!node.renaming) {
       if (node.upright) {
         // One character below the other, the way a slip of bamboo is written
@@ -397,7 +409,7 @@
         }
         target.textAlign = 'start';
       } else {
-        target.fillText(trim(target, node.name, node.nameW, font), node.nameX, firstLine + 1);
+        target.fillText(trim(target, node.name, node.nameW, font), node.nameX, nameCenter + 1);
       }
     }
 
@@ -410,17 +422,21 @@
       target.fillText(trim(target, node.translation, node.nameW, font), node.nameX, node.translationY + 1);
     }
 
-    if (node.summary) {
+    if (node.summary || node.properties?.length) {
       const font = '400 ' + (m.fontSize - 2) + 'px ' + state.font;
       const alpha = target.globalAlpha;
       target.font = font;
       target.globalAlpha = alpha * 0.7;
-      target.fillText(trim(target, node.summary, node.nameW, font), node.nameX, node.summaryY + 1);
+      if (node.summary)
+        target.fillText(trim(target, node.summary, node.nameW, font), node.nameX, node.summaryY + 1);
+      if (node.properties) {
+        for (const line of node.properties)
+          target.fillText(trim(target, line.text, line.width, font), line.x, line.y + 1);
+      }
       target.globalAlpha = alpha;
     }
 
-    // A card that is renamed keeps its handles only when it has lines below the name
-    const keepsHandle = !node.renaming || node.translation || node.summary;
+    const keepsHandle = !node.renaming || node.translation || node.summary || node.properties?.length;
 
     if (node.handle && keepsHandle)
       drawHandle(target, node, node.handleX, false, hair);
@@ -487,7 +503,14 @@
 
     // Whether the card shows everything it has to tell: a card that writes its name upright has a line
     // per character, and a card that lies down cuts every line where its width ends
-    if (node.upright) {
+    if (found.property) {
+      // Show the full value under the pointer even when the card has more lines than fit on screen.
+      ctx.font = '400 ' + (state.metrics.fontSize - 2) + 'px ' + state.font;
+      if (ctx.measureText(found.property.text).width <= found.property.width) {
+        hideTip();
+        return;
+      }
+    } else if (node.upright) {
       const lines = Math.max(1, Math.floor(node.nameH / (state.metrics.fontSize + 4)));
       if (Array.from(node.name).length <= lines) {
         hideTip();
@@ -511,7 +534,8 @@
       }
     }
 
-    const lines = [node.name, node.translation, node.summary, node.translationError, node.summaryError].filter(Boolean);
+    const lines = found.property ? [found.property.text]
+      : [node.name, node.translation, node.summary, node.translationError, node.summaryError].filter(Boolean);
 
     const bounds = canvas.getBoundingClientRect();
     tip.textContent = lines.join('\n');
@@ -586,7 +610,12 @@
         row.style.top = node.y + 'px';
         row.style.width = node.w + 'px';
         row.style.height = node.h + 'px';
-        row.setAttribute('aria-label', [node.name, node.translation, node.summary].filter(Boolean).join(' '));
+        const names = [node.name];
+        if (node.properties) {
+          for (const line of node.properties) names.push(line.text);
+        }
+        names.push(node.translation, node.summary);
+        row.setAttribute('aria-label', names.filter(Boolean).join(' '));
         row.setAttribute('aria-selected', node.selected ? 'true' : 'false');
         row.setAttribute('aria-expanded', node.folder ? (node.expanded ? 'true' : 'false') : 'undefined');
         row.dataset.id = String(node.id);
@@ -653,6 +682,8 @@
   }
 
   function applyMap(message) {
+    // Discard cached property values when the host replaces the nodes.
+    if (state.nodes.some(node => node.properties?.length)) trimmed.clear();
     state.metrics = message.metrics || state.metrics;
     state.style = message.style || state.style;
     state.font = message.font || state.font;
@@ -746,6 +777,7 @@
   function placeEditor(node) {
     const scale = state.scale;
     editor.style.display = 'block';
+    editor.style.paddingInline = '';
 
     if (node.upright) {
       // The box takes the room of the name, which is written upright in the card
@@ -753,6 +785,13 @@
       editor.style.top = ((node.nameY - state.view.y) * scale) + 'px';
       editor.style.width = Math.max(120, node.w * scale) + 'px';
       editor.style.height = Math.max(22, node.nameH * scale) + 'px';
+    } else if (node.properties?.length) {
+      // A side column may start immediately after the name. Stay inside the name's own rectangle.
+      editor.style.paddingInline = '0';
+      editor.style.left = ((node.nameX - state.view.x) * scale) + 'px';
+      editor.style.top = ((node.nameY - state.view.y) * scale) + 'px';
+      editor.style.width = (node.nameW * scale) + 'px';
+      editor.style.height = (state.metrics.nodeHeight * scale) + 'px';
     } else {
       // The box takes the room of the name, which is the first line of the card: it starts 8 before the
       // name and ends 5 past the right edge of the card, behind the gap and the padding of the card and
@@ -764,7 +803,7 @@
       editor.style.height = Math.max(22, state.metrics.nodeHeight * scale) + 'px';
     }
 
-    editor.style.font = fontOf(node, Math.max(scale, 0.8));
+    editor.style.font = fontOf(node, node.properties?.length ? scale : Math.max(scale, 0.8));
   }
 
   function showEditor(message) {
@@ -902,7 +941,7 @@
     if (performance.now() < state.guardUntil) return;
     const map = toMap(event.clientX, event.clientY);
     const found = hit(map.x, map.y);
-    if (found) post({ type: 'dblclick', id: found.node.id });
+    if (found && !found.property) post({ type: 'dblclick', id: found.node.id });
   });
 
   canvas.addEventListener('contextmenu', (event) => {

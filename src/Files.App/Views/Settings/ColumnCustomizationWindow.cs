@@ -38,6 +38,9 @@ namespace Files.App.Views.Settings
 	{
 		private static WindowEx? _window;
 
+		public static void Show(MindMapPropertiesViewModel viewModel)
+			=> Show(typeof(MindMapPropertiesPage), Strings.MindMapProperties.GetLocalizedResource(), new(800, 600), new(660, 440), window => new MindMapPropertiesNavigationArguments(window, viewModel));
+
 		public static void Show(ColumnCustomizationViewModel viewModel)
 			=> Show(typeof(ColumnCustomizationPage), viewModel.Title, new(640, 560), new(560, 480), window => new ColumnCustomizationNavigationArguments(window, viewModel));
 

@@ -157,10 +157,10 @@ namespace Files.App.Actions
 
 		public async Task ExecuteAsync(object? parameter = null)
 		{
-			if (context.ShellPage?.SlimContentPage is not MindMapLayoutPage page || page.Tree is not { } tree)
+			if (await MindMapExportFile.GetReadyPageAsync(context) is not { Tree: { } tree } page)
 				return;
 
-			var text = MindMapExporter.ExportMarkdown(tree, page.ShowsAiLines);
+			var text = MindMapExporter.ExportMarkdown(tree, page.ShowsAiLines, page.GetPropertyTexts);
 
 			try
 			{
@@ -213,7 +213,7 @@ namespace Files.App.Actions
 
 		public async Task ExecuteAsync(object? parameter = null)
 		{
-			if (context.ShellPage?.SlimContentPage is not MindMapLayoutPage page)
+			if (await MindMapExportFile.GetReadyPageAsync(context) is not { Tree: { } tree } page)
 				return;
 
 			var text = page.ExportSvg();
@@ -223,7 +223,7 @@ namespace Files.App.Actions
 
 			try
 			{
-				var file = await MindMapExportFile.PickAsync(page.Tree?.Root.Name ?? string.Empty, "SVG", ".svg");
+				var file = await MindMapExportFile.PickAsync(tree.Root.Name, "SVG", ".svg");
 
 				if (file is null)
 					return;
@@ -271,18 +271,17 @@ namespace Files.App.Actions
 
 		public async Task ExecuteAsync(object? parameter = null)
 		{
-			if (context.ShellPage?.SlimContentPage is not MindMapLayoutPage page)
+			if (await MindMapExportFile.GetReadyPageAsync(context) is not { Tree: { } tree } page)
 				return;
 
 			var bytes = await page.ExportPngAsync();
 
-			// The page draws nothing when the web view could not answer
-			if (bytes is null)
+			if (bytes is null || context.ShellPage?.SlimContentPage != page || page.Tree != tree)
 				return;
 
 			try
 			{
-				var file = await MindMapExportFile.PickAsync(page.Tree?.Root.Name ?? string.Empty, "PNG", ".png");
+				var file = await MindMapExportFile.PickAsync(tree.Root.Name, "PNG", ".png");
 
 				if (file is null)
 					return;
@@ -305,6 +304,17 @@ namespace Files.App.Actions
 	// The file an export of a mind map is saved to
 	internal static class MindMapExportFile
 	{
+		public static async Task<MindMapLayoutPage?> GetReadyPageAsync(IContentPageContext context)
+		{
+			if (context.ShellPage?.SlimContentPage is not MindMapLayoutPage page || page.Tree is not { } tree)
+				return null;
+
+			if (!await page.EnsurePropertiesLoadedAsync() || context.ShellPage?.SlimContentPage != page || page.Tree != tree)
+				return null;
+
+			return page;
+		}
+
 		public static async Task<StorageFile?> PickAsync(string folderName, string kind, string extension)
 		{
 			var picker = new FileSavePicker();

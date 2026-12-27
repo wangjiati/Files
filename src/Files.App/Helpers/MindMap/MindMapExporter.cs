@@ -17,10 +17,11 @@ namespace Files.App.Helpers
 		/// below it adds a heading level; nodes deeper than six headings are list items indented by
 		/// two spaces per level. With <paramref name="includeAiLines"/>, a node that shows a
 		/// translated name or an AI summary gets a quote line for each below its own line, at the
-		/// left margin under a heading and lined up with the text of a list item. Lines end with a
-		/// line feed, the last one included.
+		/// left margin under a heading and lined up with the text of a list item. The complete
+		/// property values follow in selection order, independent of their positions on the card.
 		/// </summary>
-		public static string ExportMarkdown(MindMapTree tree, bool includeAiLines = false)
+		public static string ExportMarkdown(MindMapTree tree, bool includeAiLines = false,
+			Func<MindMapNode, IReadOnlyList<string>>? getPropertyTexts = null)
 		{
 			var builder = new StringBuilder();
 
@@ -32,17 +33,34 @@ namespace Files.App.Helpers
 				builder.Append(FormatLine(node));
 				builder.Append('\n');
 
-				if (!includeAiLines)
-					continue;
-
-				if (MindMapAiLines.ShowsTranslation(node.Item, node.IsMore))
+				if (includeAiLines && MindMapAiLines.ShowsTranslation(node.Item, node.IsMore))
 					builder.Append(FormatQuoteLine(node, node.Item.TranslatedName)).Append('\n');
 
-				if (MindMapAiLines.ShowsSummary(node.Item, node.IsMore))
+				if (includeAiLines && MindMapAiLines.ShowsSummary(node.Item, node.IsMore))
 					builder.Append(FormatQuoteLine(node, node.Item.AiSummary)).Append('\n');
+
+				if (getPropertyTexts is not null)
+				{
+					foreach (var text in getPropertyTexts(node))
+						builder.Append(FormatQuoteLine(node, EscapeProperty(text))).Append('\n');
+				}
 			}
 
 			return builder.ToString();
+		}
+
+		private static string EscapeProperty(string text)
+		{
+			var escaped = new StringBuilder(text.Length);
+			foreach (var c in text)
+			{
+				if (c is '\\' or '`' or '*' or '_' or '[' or ']' or '<' or '>' or '&' or '#' or '|' or '~')
+					escaped.Append('\\');
+
+				escaped.Append(c);
+			}
+
+			return escaped.ToString();
 		}
 
 		private static string FormatLine(MindMapNode node)

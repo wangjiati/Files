@@ -42,6 +42,21 @@ namespace Files.App.UnitTests.MindMap
 		}
 
 		[TestMethod]
+		public void NodePropertiesStartEmptyAndKeepOrderAndPosition()
+		{
+			var settings = LoadSettings();
+			Assert.AreEqual(0, MindMapPropertySettings.Decode(settings.MindMapProperties).Count);
+			Assert.AreEqual(MindMapPropertyPosition.Bottom, settings.MindMapPropertyPosition);
+
+			settings.MindMapProperties = ["System.Size|Right", "System.Author", "System.Photo.DateTaken|Top"];
+			settings.MindMapPropertyPosition = MindMapPropertyPosition.Left;
+
+			var loaded = LoadSettings();
+			CollectionAssert.AreEqual(settings.MindMapProperties, loaded.MindMapProperties);
+			Assert.AreEqual(MindMapPropertyPosition.Left, loaded.MindMapPropertyPosition);
+		}
+
+		[TestMethod]
 		public void MindMapInitialDepth_DefaultsToThree_AndIsClampedToOneThroughSixteen()
 		{
 			var settings = LoadSettings();

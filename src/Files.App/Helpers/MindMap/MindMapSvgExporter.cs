@@ -19,16 +19,15 @@ namespace Files.App.Helpers
 
 		/// <summary>
 		/// The SVG of a map. <paramref name="iconUrls"/> holds the icons by the key the nodes name
-		/// them with, <paramref name="fitName"/> gives the name of a node as it is drawn, and
-		/// <paramref name="fitTranslation"/> and <paramref name="fitSummary"/> do the same for the
-		/// lines below it.
+		/// them with, and the fitting callbacks trim each line to its own available width.
 		/// </summary>
 		public static string Export(
 			MapMessage map,
 			IReadOnlyDictionary<string, string> iconUrls,
 			Func<MapNode, string> fitName,
 			Func<MapNode, string>? fitTranslation = null,
-			Func<MapNode, string>? fitSummary = null)
+			Func<MapNode, string>? fitSummary = null,
+			Func<MapPropertyLine, string>? fitProperty = null)
 		{
 			var theme = map.Theme;
 			var style = map.Style;
@@ -112,7 +111,7 @@ namespace Files.App.Helpers
 				else
 				{
 					builder.Append("<text")
-						.Append($" x=\"{Number(node.NameX)}\" y=\"{Number(node.Y + metrics.NodeHeight / 2 + 1)}\"")
+						.Append($" x=\"{Number(node.NameX)}\" y=\"{Number(node.NameY + metrics.NodeHeight / 2 + 1)}\"")
 						.Append($" font-family=\"{Escape(map.Font)}\" font-size=\"{Number(size)}\" font-weight=\"{weight}\"")
 						.Append($" fill=\"{node.TextColor}\" dominant-baseline=\"middle\">")
 						.Append(Escape(fitName(node)))
@@ -131,11 +130,22 @@ namespace Files.App.Helpers
 
 					if (node.Summary is { Length: > 0 } summary)
 					{
+						AppendDetail(node.NameX, node.SummaryY, fitSummary?.Invoke(node) ?? summary);
+					}
+
+					if (node.Properties is { } properties)
+					{
+						foreach (var line in properties)
+							AppendDetail(line.X, line.Y, fitProperty?.Invoke(line) ?? line.Text);
+					}
+
+					void AppendDetail(double x, double y, string text)
+					{
 						builder.Append("<text")
-							.Append($" x=\"{Number(node.NameX)}\" y=\"{Number(node.SummaryY + 1)}\"")
+							.Append($" x=\"{Number(x)}\" y=\"{Number(y + 1)}\"")
 							.Append($" font-family=\"{Escape(map.Font)}\" font-size=\"{Number(metrics.FontSize - 2)}\" font-weight=\"400\"")
 							.Append($" fill=\"{node.TextColor}\" fill-opacity=\"0.7\" dominant-baseline=\"middle\">")
-							.Append(Escape(fitSummary?.Invoke(node) ?? summary))
+							.Append(Escape(text))
 							.Append("</text>\n");
 					}
 				}

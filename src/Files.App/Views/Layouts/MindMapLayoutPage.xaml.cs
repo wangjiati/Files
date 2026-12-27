@@ -213,6 +213,7 @@ namespace Files.App.Views.Layouts
 
 			base.OnNavigatedTo(eventArgs);
 
+			ReadPropertySettings();
 			var shellPage = ParentShellPageInstance
 				?? throw new InvalidOperationException("The mind map layout must be associated with a shell page.");
 			var shellViewModel = shellPage.GetRequiredShellViewModel();
@@ -329,6 +330,7 @@ namespace Files.App.Views.Layouts
 			// the show-more row the keyboard was on
 			takesOverTranslation = false;
 			isNavigatedTo = false;
+			StopPropertyLoads();
 			focusedMore = null;
 
 			aiRedrawTimer?.Stop();
@@ -658,9 +660,8 @@ namespace Files.App.Views.Layouts
 				SetSelection([node.Item]);
 			}
 
-			// The root is the folder that is open: it neither opens again nor starts a rename. A rename
-			// that is under way still ends on a tap on it, as it does on any other node
-			if (node == Tree?.Root)
+			// Clicking the current folder or its property text only selects the node.
+			if (node == Tree?.Root || part == "property")
 			{
 				if (IsRenamingItem)
 					await CommitRenameAsync();
@@ -1100,6 +1101,7 @@ namespace Files.App.Views.Layouts
 			}
 			else if (propertyName == nameof(ILayoutSettingsService.MindMapStructure))
 			{
+				ReadPropertySettings();
 				// The structure the map was drawn in, as the settings hold the new one already
 				var wasTimeline = drawnStructure == MindMapStructure.Timeline;
 
@@ -1143,7 +1145,13 @@ namespace Files.App.Views.Layouts
 			{
 				RenderMap();
 			}
+			else if (propertyName == nameof(ILayoutSettingsService.MindMapProperties))
+			{
+				ReadPropertySettings();
+				RenderMap();
+			}
 			else if (propertyName is nameof(ILayoutSettingsService.MindMapBranchColors)
+				or nameof(ILayoutSettingsService.MindMapPropertyPosition)
 				or nameof(ILayoutSettingsService.MindMapThemePreset)
 				or nameof(ILayoutSettingsService.MindMapMaxNodeWidth)
 				or nameof(ILayoutSettingsService.MindMapCornerRadius)
@@ -1190,7 +1198,15 @@ namespace Files.App.Views.Layouts
 			// all the same: the shell may hold other items of the same paths and times now, which its nodes
 			// are to take, and the map is drawn again with the times as they are
 			if (!changed && !IsTimeline)
+			{
+				if (propertyChoices.Count > 0 && Tree is { } currentTree)
+				{
+					var items = OrderRootChildren(Snapshot(shellViewModel));
+					if (RefreshPropertyItems(currentTree, currentTree.Root, items))
+						RenderMap();
+				}
 				return;
+			}
 
 			// A timeline only puts the items on its axis in the order of their times again, which keeps
 			// what the user opened below them; every other structure loads a session
@@ -1241,6 +1257,8 @@ namespace Files.App.Views.Layouts
 			generation++;
 			loadCts.Cancel();
 			loadCts = new CancellationTokenSource();
+			StopPropertyLoads();
+			propertyCatalog = null;
 
 			var rootItem = shellViewModel.CurrentFolder ?? CreateRootItem(shellViewModel);
 
@@ -1747,7 +1765,7 @@ namespace Files.App.Views.Layouts
 					if (tree.FindFolder(path) is not { IsLoading: false } current || current == tree.Root)
 						continue;
 
-					if (tree.RefreshChildren(current, OrderChildren(items)))
+					if (RefreshPropertyItems(tree, current, OrderChildren(items)))
 						changed = true;
 				}
 			}
@@ -2001,17 +2019,22 @@ namespace Files.App.Views.Layouts
 
 			// A map that grows both ways splits the branches of the root between its two sides, which the layout and the handles go by
 			leftBranches = growth is MindMapGrowthDirection.Both ? branchSides.Of(tree) : null;
+			var properties = MeasureProperties(tree, growth, metrics);
 
 			// A timeline runs along an axis by the options of its own, and shows no lines below the names
 			var layout = structure is MindMapStructure.Timeline
 				? MindMapLayout.Arrange(tree, node => NaturalWidth(node, growth), metrics, TimelineOrientation, TimelinePlacement, TimelineFlow, LabelWidth)
 				: MindMapLayout.Arrange(
-					tree, node => NaturalWidth(node, growth), metrics, structure, rootAtTop: true, upright ? UprightCardSize : null,
+					tree, WidthOf, metrics, structure, rootAtTop: true, upright ? UprightCardSize : null,
 					nodeHeight: ShowsAiLines ? NodeHeightOf : null,
 					growth: growth, leftBranches: leftBranches);
 
+			double WidthOf(MindMapNode node)
+				=> properties?[node.Index] is { } card ? card.Width + HorizontalPadding(node, growth) : NaturalWidth(node, growth);
+
 			double NodeHeightOf(MindMapNode node)
-				=> MindMapAiLines.NodeHeight(metrics, MindMapAiLines.LineCount(node.Item, node.IsMore));
+				=> properties?[node.Index]?.Height ?? MindMapAiLines.NodeHeight(metrics, MindMapAiLines.LineCount(node.Item, node.IsMore));
+
 			sentNodes = tree.Visible;
 			sentLayout = layout;
 			drawnStructure = structure;
@@ -2045,7 +2068,7 @@ namespace Files.App.Views.Layouts
 			var nodes = new MapNode[layout.Nodes.Count];
 
 			for (var i = 0; i < layout.Nodes.Count; i++)
-				nodes[i] = BuildNode(layout.Nodes[i], selected, palette, upright, growth);
+				nodes[i] = BuildNode(layout.Nodes[i], selected, palette, upright, growth, properties?[i]);
 
 			var edges = new MapEdge[layout.Edges.Count];
 
@@ -2112,6 +2135,7 @@ namespace Files.App.Views.Layouts
 
 			UpdateItemCount();
 			EnqueueIconLoads();
+			QueuePropertyLoads(watched, layout);
 		}
 
 		// Watches the items the map draws for the lines a session writes and, in a timeline, for the time
@@ -2147,10 +2171,13 @@ namespace Files.App.Views.Layouts
 		// until the timer ticks.
 		private void WatchedItem_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName is not (
-				nameof(ListedItem.TranslatedName) or nameof(ListedItem.AiSummary)
-				or nameof(ListedItem.TranslatedNameError) or nameof(ListedItem.AiSummaryError)
-				or nameof(ListedItem.ItemDateModified) or nameof(ListedItem.ItemDateCreated)))
+			var aiLine = e.PropertyName is nameof(ListedItem.TranslatedName) or nameof(ListedItem.AiSummary)
+				or nameof(ListedItem.TranslatedNameError) or nameof(ListedItem.AiSummaryError);
+			var time = e.PropertyName is nameof(ListedItem.ItemDateModified) or nameof(ListedItem.ItemDateCreated);
+			if (!aiLine && !time && e.PropertyName is not (nameof(ListedItem.ShellPropertyValues)
+				or nameof(ListedItem.FileSize) or nameof(ListedItem.IsCalculatingSize) or nameof(ListedItem.ItemType)
+				or nameof(ListedItem.ItemNameRaw) or nameof(ListedItem.Name) or nameof(ListedItem.ItemPath)
+				or nameof(ListedItem.SyncStatusString) or nameof(RecycleBinItem.ItemDateDeleted) or nameof(RecycleBinItem.ItemOriginalPath)))
 			{
 				return;
 			}
@@ -2161,9 +2188,11 @@ namespace Files.App.Views.Layouts
 				if (!isNavigatedTo)
 					return;
 
-				// A time is drawn on the axis of a timeline alone
-				if (!IsTimeline && e.PropertyName is (nameof(ListedItem.ItemDateModified) or nameof(ListedItem.ItemDateCreated)))
+				if (!aiLine && !(time && IsTimeline) && propertyChoices.Count == 0)
 					return;
+
+				if (e.PropertyName == nameof(ListedItem.ItemPath))
+					StopPropertyLoads();
 
 				aiDirty = true;
 				StartAiRedrawTimer();
@@ -2219,10 +2248,7 @@ namespace Files.App.Views.Layouts
 					name = Math.Max(name, MeasureName(item.AiSummary!, FontWeights.Normal, zoomMetrics.FontSize - 2));
 			}
 
-			var handle = HasRightHandle(node, growth) ? 22 : 0;
-			var leftHandle = HasLeftHandle(node, growth) ? 22 + 14 : 0;
-
-			return 20 + 21 + zoomMetrics.IconSize + name + handle + leftHandle + 2;
+			return HorizontalPadding(node, growth) + 7 + zoomMetrics.IconSize + name + 2;
 		}
 
 		// Whether the node has a handle at the left edge of its card: where the children of a mind map
@@ -2337,7 +2363,7 @@ namespace Files.App.Views.Layouts
 			return (UprightWidth, height);
 		}
 
-		private MapNode BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected, MindMapPalette palette, bool upright, MindMapGrowthDirection growth)
+		private MapNode BuildNode(MindMapNodeLayout place, HashSet<ListedItem> selected, MindMapPalette palette, bool upright, MindMapGrowthDirection growth, MindMapPropertyLayout? properties)
 		{
 			var node = place.Node;
 			var tree = Tree!;
@@ -2366,11 +2392,12 @@ namespace Files.App.Views.Layouts
 			}
 			else
 			{
-				iconX = place.X + 10 + leftHandleWidth;
-				iconY = place.Y + zoomMetrics.NodeHeight / 2 - zoomMetrics.IconSize / 2;
+				nameY = place.Y + (properties?.NameY ?? 0);
+				iconX = place.X + 10 + leftHandleWidth + (properties?.NameX ?? 0);
+				iconY = nameY + zoomMetrics.NodeHeight / 2 - zoomMetrics.IconSize / 2;
 				nameX = iconX + zoomMetrics.IconSize + 7;
-				nameW = Math.Max(0, place.Width - 20 - 21 - zoomMetrics.IconSize - handleWidth - leftHandleWidth);
-				nameY = place.Y;
+				var contentWidth = properties?.NameWidth ?? place.Width - 20 - 14 - handleWidth - leftHandleWidth;
+				nameW = Math.Max(0, contentWidth - zoomMetrics.IconSize - 7);
 				nameH = place.Height;
 				handleX = place.X + place.Width - 10 - handleWidth;
 				handleY = place.Y + place.Height / 2 - 11;
@@ -2414,13 +2441,18 @@ namespace Files.App.Views.Layouts
 				handleY,
 				HandleLeft: hasLeftHandle,
 				HandleLeftX: handleLeftX,
-				Focused: node == focusedMore);
+				Focused: node == focusedMore,
+				Properties: properties?.Lines.Select(line => line with
+				{
+					X = place.X + 10 + leftHandleWidth + line.X,
+					Y = place.Y + line.Y,
+				}).ToArray());
 
 			if (!ShowsAiLines || node.IsMore)
 				return mapNode;
 
 			var item = node.Item;
-			var firstLineCenter = place.Y + zoomMetrics.NodeHeight / 2;
+			var firstLineCenter = nameY + zoomMetrics.NodeHeight / 2;
 			var (translationOffset, summaryOffset) = MindMapAiLines.LineOffsets(zoomMetrics, item, node.IsMore);
 
 			return mapNode with
@@ -2519,7 +2551,7 @@ namespace Files.App.Views.Layouts
 		/// The SVG of the map that was drawn last, or null before the first drawing.
 		/// </summary>
 		internal string? ExportSvg()
-			=> sentMessage is { } message ? MindMapSvgExporter.Export(message, iconUrls, FitName, FitTranslation, FitSummary) : null;
+			=> sentMessage is { } message ? MindMapSvgExporter.Export(message, iconUrls, FitName, FitTranslation, FitSummary, FitProperty) : null;
 
 		/// <summary>
 		/// Asks the page for a picture of the whole map and returns its bytes, or null when the page
@@ -2586,15 +2618,30 @@ namespace Files.App.Views.Layouts
 		private string FitSummary(MapNode node)
 			=> FitText(node.Summary ?? string.Empty, FontWeights.Normal, zoomMetrics.FontSize - 2, null, node.NameW);
 
+		private string FitProperty(MapPropertyLine line)
+			=> FitText(line.Text, FontWeights.Normal, zoomMetrics.FontSize - 2, null, line.Width);
+
 		private string FitText(string text, Windows.UI.Text.FontWeight weight, double size, string? family, double room)
 		{
 			if (MeasureName(text, weight, size, family) <= room)
 				return text;
 
-			while (text.Length > 1 && MeasureName(text + "…", weight, size, family) > room)
-				text = text[..^1];
+			var start = 0;
+			var end = text.Length;
+			while (start < end)
+			{
+				var middle = (start + end + 1) / 2;
+				var length = char.IsHighSurrogate(text[middle - 1]) ? middle - 1 : middle;
+				if (MeasureName(text[..length] + "…", weight, size, family) <= room)
+					start = middle;
+				else
+					end = middle - 1;
+			}
 
-			return text + "…";
+			if (start > 0 && char.IsHighSurrogate(text[start - 1]))
+				start--;
+
+			return text[..start] + "…";
 		}
 
 		// The icons

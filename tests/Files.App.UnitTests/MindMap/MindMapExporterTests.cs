@@ -105,6 +105,34 @@ namespace Files.App.UnitTests.MindMap
 			Assert.AreEqual("# Root\n## A\n### a1\n### a2\n## b\n", MindMapExporter.ExportMarkdown(tree));
 		}
 
+		[TestMethod]
+		public void ExportMarkdown_WritesFullPropertiesAfterAiLinesInSelectionOrder()
+		{
+			var tree = ThreeLevelTree();
+			tree.Root.Item.TranslatedName = "译文";
+			tree.Root.Item.AiSummary = "摘要";
+
+			var text = MindMapExporter.ExportMarkdown(tree, includeAiLines: true,
+				getPropertyTexts: node => node == tree.Root ? ["大小 0 B", "备注 [原文](url)\n<标签> & *内容*"] : []);
+
+			Assert.AreEqual("# Root\n> 译文\n> 摘要\n> 大小 0 B\n> 备注 \\[原文\\](url) \\<标签\\> \\& \\*内容\\*\n## A\n### a1\n### a2\n## b\n", text);
+		}
+
+		[TestMethod]
+		public void ExportMarkdown_RequestsPropertiesOnlyForShownRealNodesWithoutAi()
+		{
+			var tree = new MindMapTree(Folder(@"C:\Root"));
+			tree.SetChildren(tree.Root, Enumerable.Range(1, 9).Select(i => File($@"C:\Root\f{i}.txt")).ToList());
+
+			var text = MindMapExporter.ExportMarkdown(tree, getPropertyTexts: node =>
+			{
+				Assert.IsFalse(node.IsMore);
+				return ["Size 0 B"];
+			});
+
+			Assert.AreEqual(9, text.Split('\n').Count(line => line == "> Size 0 B"));
+		}
+
 		// A node deeper than six levels is a list item, and the quote lines below it line up with its text
 		[TestMethod]
 		public void ExportMarkdown_IndentsTheQuoteLinesUnderAListItem()

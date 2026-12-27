@@ -362,6 +362,19 @@
 
 								<!--  What the map shows of the tree  -->
 								<TextBlock FontWeight="Medium" Text="{helpers:ResourceString Name=MindMapDisplay}" />
+								<Button
+									x:Name="MindMapPropertiesButton"
+									AutomationProperties.AutomationId="MindMapPropertiesButton"
+									HorizontalAlignment="Stretch"
+									HorizontalContentAlignment="Left"
+									Click="MindMapPropertiesButton_Click" />
+								<TextBlock
+									x:Name="MindMapPropertiesUnavailable"
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									Style="{StaticResource App.Theme.CaptionTextBlockStyle}"
+									Text="{helpers:ResourceString Name=MindMapPropertiesUnavailable}"
+									TextWrapping="WrapWholeWords"
+									Visibility="Collapsed" />
 								<TextBlock Text="{helpers:ResourceString Name=MindMapDepth}" />
 								<Slider
 									x:Name="MindMapDepthSlider"
