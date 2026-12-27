@@ -92,7 +92,7 @@
     }
 
     if (!currentId && window.scrollY < 240) {
-      currentId = 'overview';
+      currentId = 'mindmap';
     }
 
     if (currentId === lastActiveId) {

@@ -3,12 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Files 内部分支 · 功能差异说明</title>
-  <meta name="description" content="Files 内部分支相对上游 files-community/Files 的完整功能差异：AI 名称翻译与摘要、思维导图视图、便携分发、按目录时间格式、顶部常规/高级筛选栏、列头筛选与 LINQ 地址表达式、只读 SQL 工作台、导出文件列表、批量重命名、链接可视化。">
+  <title>Files Internal · 思维导图与翻译列</title>
+  <meta name="description" content="用思维导图浏览 Windows 文件夹，在节点上显示自选属性。用翻译列对照原名、译名与 AI 摘要，保留文件原名。查看实图、操作步骤和下载方式。">
   <meta name="theme-color" content="#f9b81f">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Files 内部分支 · 功能差异说明">
-  <meta property="og:description" content="逐项对照上游原版：AI 名称翻译与摘要、思维导图视图、分发形态、时间格式、筛选、SQL、导出、批量重命名与链接可视化。">
+  <meta property="og:title" content="Files Internal · 思维导图与翻译列">
+  <meta property="og:description" content="展开目录看层级，对照译名找文件。用同一个多语言项目演示 Files 的思维导图、翻译列和 AI 摘要。">
+  <meta property="og:image" content="https://wangjiati.github.io/Files/assets/fork/mind-map-translation.png">
+  <meta property="og:image:alt" content="Files 的思维导图在文件原名下方显示中文译名与摘要">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/styles.css">
   <script>
@@ -33,14 +35,14 @@
           <path d="M3.5 8.2A3.2 3.2 0 0 1 6.7 5h5.6c.9 0 1.7.3 2.3.9l1.6 1.6h9.1a3.2 3.2 0 0 1 3.2 3.2v12.1a3.2 3.2 0 0 1-3.2 3.2H6.7a3.2 3.2 0 0 1-3.2-3.2z" fill="#f9b81f"></path>
           <path d="M3.5 12.6h25v10.2a3.2 3.2 0 0 1-3.2 3.2H6.7a3.2 3.2 0 0 1-3.2-3.2z" fill="#fff" opacity=".22"></path>
         </svg>
-        <span>Files 内部分支<small>Feature differences</small></span>
+        <span>Files Internal<small>功能与使用指南</small></span>
       </a>
 
       <nav class="site-nav" aria-label="页面导航">
         <ul>
-          <li><a href="#ai">AI 翻译</a></li>
           <li><a href="#mindmap">思维导图</a></li>
-          <li><a href="#overview">概览</a></li>
+          <li><a href="#ai">翻译列</a></li>
+          <li><a href="#overview">更多功能</a></li>
           <li><a href="#matrix">差异表</a></li>
           <li><a href="#details-start">功能详解</a></li>
           <li><a href="#limits">已知边界</a></li>
@@ -61,25 +63,13 @@
 
   <main id="main">
     <section class="hero" id="top">
-      <div class="hero__inner hero__inner--split">
-        <div class="hero__text">
-          <p class="eyebrow">基于 files-community/Files 的独立分支</p>
-          <h1>
-            功能差异说明
-            <span class="thin">和上游原版放在一起，逐项看清楚</span>
-          </h1>
-          <p class="hero__lead">
-            在多标签和双栏视图之外，你可以把目录画成思维导图，在文件名旁显示修改时间、大小或其他系统属性。
-            用 AI 翻译文件名、生成摘要，再用组合筛选或只读 SQL 找出目标文件，导出清单或批量重命名。
-          </p>
-
-          <ul class="badges">
-            <li class="badge badge--accent">Windows 10 2004+ / x64</li>
-            <li class="badge">版本 <strong>4.4.2.1</strong></li>
-            <li class="badge">便携版 + MSIX</li>
-            <li class="badge">上游基线 <strong>d91275117</strong>（v4.4.2）</li>
-          </ul>
-
+      <div class="hero__inner">
+        <div class="hero__intro">
+          <div>
+            <p class="eyebrow">4.4.2.1 · Windows 10 2004+ / x64</p>
+            <h1>思维导图与翻译列</h1>
+            <p class="hero__lead">用<a href="#mindmap">思维导图</a>看目录层级，用<a href="#ai">翻译列</a>对照原名和译名。切换视图时保留译文，文件名不变。</p>
+          </div>
           <div class="hero__actions">
             <a class="button button--primary" href="https://github.com/wangjiati/Files/releases/latest">
               下载最新版本
@@ -87,41 +77,49 @@
                 <path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path>
               </svg>
             </a>
-            <a class="button button--ghost" href="#matrix">查看差异速览</a>
+            <a class="button button--ghost" href="#download">安装指南</a>
           </div>
-
-          <ul class="hero__meta">
-            <li><a href="#download">便携版与安装版使用指南</a></li>
-            <li><a href="https://github.com/wangjiati/Files/releases/tag/v4.4.2.1">本版变化与 SHA-256 校验值</a></li>
-          </ul>
         </div>
 
-        <aside class="spotlight" id="mindmap" aria-labelledby="mindmap-title">
-          <p class="eyebrow">4.4.2.1 新增节点属性</p>
-          <h2 id="mindmap-title">思维导图视图</h2>
-          <p class="spotlight__lead">
-            想同时看文件的修改时间和大小？可以把时间放在文件名下方，把大小放在右侧。
-          </p>
-
+        <section class="spotlight" id="mindmap" aria-labelledby="mindmap-title">
+          <div>
+            <p class="eyebrow">思维导图 · <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>7</kbd></p>
+            <h2 id="mindmap-title">展开目录，沿着分支找文件</h2>
+            <p class="spotlight__lead">想找车站素材？展开 <strong>Artwork</strong>，点击「开始翻译」，就能从三个西班牙语文件夹里认出 <strong>estaciones</strong>（车站）。点击文件夹旁的箭头，继续查看下一层。</p>
+            <ul class="spotlight__points">
+              <li><strong>选择属性</strong>　打开「思维导图设置 → 显示 → 节点属性」。输入「修改时间」或 <code>System.DateModified</code>，搜索并勾选系统或当前目录提供的属性。</li>
+              <li><strong>调整位置</strong>　可统一设置位置、调整顺序，也可把修改时间放在文件名下方，大小放在右侧。空值自动隐藏。</li>
+              <li><strong>导出</strong>　PNG 和 SVG 保留属性布局，Markdown 按选择顺序列出属性。</li>
+            </ul>
+            <p class="spotlight__meta">思维导图、树状图和括号图支持节点属性、译文与摘要。还可切换到组织架构图、鱼骨图或时间轴。导图需要 WebView2 运行时。</p>
+          </div>
           <figure class="shot">
-            <img src="assets/fork/mind-map-view.png" alt="Files 4.3.5.3 的思维导图布局：打开 C 盘，根节点在左，文件夹是描边卡片，文件是普通行，各一级分支用不同颜色" width="1426" height="753">
-            <figcaption>4.3.5.3：思维导图布局下的 C:\（虚拟机内实测截图）。</figcaption>
+            <a class="shot__focus shot__focus--map" href="assets/fork/mind-map-translation.png" aria-label="查看思维导图完整截图">
+              <img src="assets/fork/mind-map-translation.png" width="1920" height="1080" alt="桜鉄道制作资料目录展开游戏企划、美术素材和营销材料分支，各节点在外文原名下方显示中文译名与摘要">
+            </a>
+            <figcaption>同一分支上的车站、角色和列车素材，原名下方显示译文和摘要。<a href="assets/fork/mind-map-translation.png">查看完整导图界面</a></figcaption>
           </figure>
+        </section>
 
-          <ul class="spotlight__points">
-            <li>可选思维导图、树状图、括号图、组织架构图、鱼骨图和时间轴。</li>
-            <li>在前三种结构中，打开「思维导图设置 → 显示 → 节点属性」。按名称或 <code>System.DateModified</code> 这样的系统属性名搜索，勾选所需属性。</li>
-            <li>可选 Windows 系统属性和当前目录补充的属性。无值时自动隐藏。</li>
-            <li>调整顺序和默认位置，或将单项属性放到节点上、下、左、右。</li>
-            <li>PNG 和 SVG 保留属性布局，Markdown 按选择顺序列出属性。</li>
-            <li>五套主题可选，支持调整节点宽度、显示层级和缩放比例，支持搜索高亮。</li>
-          </ul>
-
-          <p class="spotlight__meta">
-            选中、右键菜单、重命名、拖放与预览沿用现有视图<br>
-            需要 WebView2 运行时 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>7</kbd> 进入
-          </p>
-        </aside>
+        <section class="spotlight" id="ai" aria-labelledby="translation-title">
+          <div>
+            <p class="eyebrow">翻译列 · <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>1</kbd> 进入详细信息</p>
+            <h2 id="translation-title">对照原名和译名，再看文件摘要</h2>
+            <p class="spotlight__lead">同一个项目里，<strong>Notas_de_entrega.md</strong> 的译名是「交付笔记.md」。查看旁边的摘要，就知道里面有交付说明和待办清单。</p>
+            <ul class="spotlight__points">
+              <li><strong>开始翻译</strong>　在「详细信息」中点击工具栏的「开始翻译」。列表自动显示「翻译名」和「AI 识别摘要」两列，结果逐行填入。点击「停止翻译」可保留已有结果。</li>
+              <li><strong>查看摘要</strong>　启用摘要服务后，文件夹会自动生成摘要。对单个文件，选中后右键选择「生成 AI 摘要」。</li>
+              <li><strong>换个视角</strong>　按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>7</kbd> 返回导图，已有译文和摘要会显示在对应节点上。</li>
+            </ul>
+            <p class="spotlight__meta">在线翻译会将条目名称发给所选服务。手动请求文本文件摘要时，还会发送文件开头的片段。<a href="#ai-settings">查看服务设置与数据范围</a></p>
+          </div>
+          <figure class="shot">
+            <a class="shot__focus shot__focus--columns" href="assets/fork/translation-columns.png" aria-label="查看翻译列完整截图">
+              <img src="assets/fork/translation-columns.png" width="1920" height="1080" alt="详细信息视图并排显示名称、翻译名、AI 识别摘要，选中的 Notas_de_entrega.md 显示译名交付笔记.md">
+            </a>
+            <figcaption>「名称」列保留原文。选中的文件已生成摘要，其余文件只显示译名。<a href="assets/fork/translation-columns.png">查看完整列表界面</a></figcaption>
+          </figure>
+        </section>
       </div>
     </section>
 
@@ -130,21 +128,11 @@
     <section class="section" id="overview">
       <div class="section-head">
         <p class="eyebrow">01 · 概览</p>
-        <h2>五条主线，其余都是细节</h2>
-        <p>
-          上游 Files 已经把「现代文件管理器」这件事做得不错。这个分支没有重做界面，而是把五类高频、上游又明显缺位的场景补齐，
-          并且尽量保持与上游一致的交互习惯，方便随时切回原版。
-        </p>
+        <h2>更多文件管理功能</h2>
+        <p>找到目标文件后，可以继续用筛选栏缩小范围、导出目录清单，或预览一批文件的重命名结果。</p>
       </div>
 
-      <div class="grid grid--3">
-        <article class="card">
-          <span class="card__label">AI</span>
-          <h3>名称翻译与摘要</h3>
-          <p>详细信息视图多出「翻译名」「AI 识别摘要」两列，文件名不变；结果流式显示，就绪一条显示一条。</p>
-          <p>翻译与摘要可以分别配置不同 API，自带腾讯混元示例密钥，也能填自己的密钥或接本地模型服务。</p>
-        </article>
-
+      <div class="grid grid--halves">
         <article class="card">
           <span class="card__label">分发</span>
           <h3>可随目录迁移的便携版</h3>
@@ -173,7 +161,9 @@
       </div>
 
       <ul class="pill-row" aria-label="功能章节快捷入口">
-        <li><a href="#ai">AI 翻译与摘要</a></li>
+        <li><a href="#mindmap">思维导图</a></li>
+        <li><a href="#ai">翻译列</a></li>
+        <li><a href="#ai-settings">翻译服务设置</a></li>
         <li><a href="#distribution">分发与运行形态</a></li>
         <li><a href="#time-format">时间格式</a></li>
         <li><a href="#filter">统一筛选</a></li>
@@ -1182,38 +1172,22 @@ F2      进入下一行的手动编辑
       </details>
     </section>
 
-    <section class="section" id="ai">
+    <section class="section" id="ai-settings">
       <div class="section-head">
-        <p class="eyebrow">12 · AI</p>
-        <h2>陌生的文件名先翻译一列，想知道里面是什么再要一列摘要</h2>
-        <p>
-          打开一个全是不认识的名字的文件夹时，上游只能靠猜。这里在详细信息视图里多出两列：
-          「翻译名」把名称翻译成目标语言，「AI 识别摘要」用一句话说明这个文件夹或文件大概是做什么的。
-          文件名本身不改，磁盘上什么都不动。
-        </p>
+        <p class="eyebrow">12 · 翻译与摘要</p>
+        <h2>设置目标语言，选择翻译与摘要服务</h2>
+        <p>打开「设置 → AI」，分别配置「名称翻译服务」和「摘要服务」。在<a href="#ai">翻译列</a>或<a href="#mindmap">思维导图</a>中启动翻译时，这些设置都会生效。</p>
       </div>
 
-      <div class="grid grid--3">
-        <article class="card">
-          <span class="card__label">入口</span>
-          <h3>两个动作，两列结果</h3>
-          <ul>
-            <li>工具栏「开始翻译 / 停止翻译」：翻译当前文件夹的名称，并为其中的文件夹生成摘要；进度显示在按钮上。</li>
-            <li>右键「生成 AI 摘要」：只对选中的文件生效，由用户自己触发，平时不主动识别。</li>
-            <li>翻译结果流式显示，就绪一条显示一条，不必等整批完成。</li>
-            <li>两列都可以在列设置里开关，列宽可调。</li>
-          </ul>
-        </article>
-
+      <div class="grid grid--halves">
         <article class="card">
           <span class="card__label">配置</span>
-          <h3>两套服务，各配各的</h3>
+          <h3>名称翻译与摘要服务</h3>
           <ul>
-            <li>名称翻译与摘要可以分别配置不同 API，也可以让其中一个直接复用另一个（「与摘要服务相同」/「与名称翻译服务相同」）。</li>
-            <li>预设模板内置腾讯混元 Hy MT（翻译）与 Hy4 flash（摘要）的请求与解析方式，另有 OpenAI 兼容与 Anthropic Messages。</li>
-            <li>自带腾讯免费体验包的示例密钥，到期时间 2027-12-13；关掉「使用内置示例密钥」即可填写自己的密钥。</li>
-            <li>密钥保存在 Windows 凭据管理器，不写入设置文件；便携版只在本次会话有效。</li>
-            <li>本地模型服务：接口地址填本地服务即可，密钥可留空。</li>
+            <li>名称翻译与摘要可分别使用不同的服务。模型同时支持两项任务时，可让一项复用另一项的配置。</li>
+            <li>默认使用腾讯混元 Hy MT 翻译名称、Hy4 flash 生成摘要。还可选择 OpenAI 兼容接口或 Anthropic Messages。</li>
+            <li>关闭「使用内置示例密钥」后即可填写自己的密钥。安装版使用 Windows 凭据管理器，便携版仅在当前会话中保留密钥。</li>
+            <li>接入本地模型时，填入本地服务地址。如果服务无需鉴权，密钥可留空。</li>
           </ul>
         </article>
 
@@ -1222,25 +1196,23 @@ F2      进入下一行的手动编辑
           <h3>目标语言、缓存与测试</h3>
           <ul>
             <li>目标语言默认跟随应用语言，也可以指定。</li>
-            <li>翻译与摘要按路径、名称和目标语言缓存，重复打开不再请求；可一键清除。</li>
+            <li>可复用缓存中的译文和摘要，也可在设置中清除缓存。</li>
             <li>「测试连接」显示测试中、成功、失败三种状态。</li>
           </ul>
         </article>
       </div>
 
-      <div class="callout callout--ok">
-        <strong>行为不变：</strong>
-        文件名、目录结构和磁盘内容都不改，翻译与摘要只写这两列。
-        在你开始翻译或生成摘要之前不会发送任何内容。
+      <div class="callout">
+        <strong>翻译范围是当前列表。</strong> 即使只选中一个文件，点击「开始翻译」也会将列表中需要翻译的条目名称发送给配置的服务。
       </div>
 
       <details>
-        <summary>会发送什么、不会发送什么</summary>
+        <summary>文件夹摘要和文件摘要会发送哪些内容？</summary>
         <div class="details__body">
           <ul>
-            <li>发送的是条目名称；文件夹会带上最多 50 个子项名称；你明确要求摘要的文本文件会发送开头一小段。</li>
-            <li>只发送到所配置的接口；内置示例密钥只会发往预设自己的接口与模型，不会发往你填写的地址。</li>
-            <li>每批最多 20 个条目；请求失败、限流、密钥被拒或内置额度到期时，单元格里显示对应的原因。</li>
+            <li>生成文件夹摘要时，会发送文件夹名和最多 50 个直接子项的名称。</li>
+            <li>手动请求文件摘要时，会发送文件名和大小。对于支持的文本文件，还会发送开头最多 8,192 字节的内容。</li>
+            <li>内置示例密钥只用于预设的接口与模型。使用自定义接口时，请确认服务提供方的数据处理方式。</li>
           </ul>
         </div>
       </details>
@@ -1289,10 +1261,9 @@ F2      进入下一行的手动编辑
           <h3>翻译与摘要</h3>
           <ul>
             <li>内置示例密钥用的是腾讯免费体验包，软件作者没有充值，不保证可用；到期（2027-12-13）后需要自备密钥。</li>
-            <li>翻译只处理当前文件夹里的条目名称；文件夹摘要只看子项名称，文件摘要只看文件开头一小段。</li>
-            <li>文件摘要只在你点「生成 AI 摘要」时生成，不会自动识别。</li>
-            <li>两列只在详细信息视图里提供。</li>
-            <li>没有内置的离线模型；本地模型服务需要自己部署。</li>
+            <li>文件夹摘要依据目录名称和子项名生成。文件摘要需要手动触发。<a href="#ai-settings">查看数据范围</a></li>
+            <li>详细信息视图用两列显示结果，思维导图、树状图和括号图在节点中显示译文与摘要。</li>
+            <li>如需离线使用，请自行部署本地模型服务。</li>
           </ul>
         </article>
 
@@ -1536,7 +1507,9 @@ F2      进入下一行的手动编辑
         <nav aria-label="目录导航">
           <p class="toc__group">总览</p>
           <ul>
-            <li><a href="#overview">概览</a></li>
+            <li><a href="#mindmap">思维导图</a></li>
+            <li><a href="#ai">翻译列</a></li>
+            <li><a href="#overview">更多功能</a></li>
             <li><a href="#matrix">差异速览</a></li>
           </ul>
           <p class="toc__group">功能详解</p>
@@ -1550,6 +1523,7 @@ F2      进入下一行的手动编辑
             <li><a href="#rename">批量重命名</a></li>
             <li><a href="#new-folder">新建文件夹命名</a></li>
             <li><a href="#links">链接可视化</a></li>
+            <li><a href="#ai-settings">翻译与摘要服务</a></li>
           </ul>
           <p class="toc__group">其他</p>
           <ul>

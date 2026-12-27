@@ -1,12 +1,34 @@
-<p align="center">
-  <img alt="Files 文件管理器" src="./assets/ReadmeHero.png" />
-</p>
-
 # Files Internal
 
-一个面向 Windows 的开源文件管理器。用思维导图浏览目录，用筛选和只读 SQL 查找文件，再把结果导出为清单或批量重命名。
+用[思维导图](https://wangjiati.github.io/Files/#mindmap)看清目录层级，用[翻译列](https://wangjiati.github.io/Files/#ai)对照外文文件名和中文译名。这个开源 Windows 文件管理器保留原有文件名和路径，让你在两种视图之间切换时也能看到已有译文。
 
 **[下载最新版本](https://github.com/wangjiati/Files/releases/latest)** · [安装指南](../docs/install-guide/install-guide.md) · [功能对照与截图](https://wangjiati.github.io/Files/) · [反馈问题](https://github.com/wangjiati/Files/issues)
+
+![Files 思维导图中展开的桜鉄道制作资料目录，日文、英文和西班牙文原名下方显示中文译名与摘要](../site/assets/fork/mind-map-translation.png)
+
+## 思维导图
+
+按 **Ctrl + Shift + 7** 展开当前文件夹。图中的 `Artwork` 分支下有 `estaciones`、`personajes` 和 `trenes`，看译文就知道它们分别存放车站、角色和列车素材。
+
+- **查看属性**　在「思维导图设置 → 显示 → 节点属性」中，按名称或系统属性名搜索，勾选 Windows 提供的系统属性和当前文件夹的补充属性。
+- **调整位置**　可调整显示顺序、统一设置默认位置，也可以把修改时间放在下方，大小放在右侧。无值的属性自动隐藏。
+- **选择结构**　思维导图、树状图和括号图支持节点属性、译文与摘要。另有组织架构图、鱼骨图和时间轴可选。
+
+[查看导图用法与导出方式](https://wangjiati.github.io/Files/#mindmap)
+
+## 翻译列
+
+按 **Ctrl + Shift + 1** 切到「详细信息」，点击工具栏的「开始翻译」。「翻译名」和「AI 识别摘要」两列会自动出现，结果逐行填入。
+
+| 名称 | 翻译名 | AI 识别摘要 |
+| --- | --- | --- |
+| Artwork | 美术设计 | 角色、列车与站点美术资源 |
+| SourceCode | 源代码 | 游戏源代码与构建文件 |
+| Notas_de_entrega.md | 交付笔记.md | Hanami Rail 项目交付说明与待办清单 |
+
+文件夹可以自动生成摘要。要了解某个文件的内容，选中文件，右键选择「生成 AI 摘要」。如使用在线服务，文件名、文件夹的子项名称及手动请求摘要时的文本片段会发送到所配置的服务。
+
+[查看翻译列实图](https://wangjiati.github.io/Files/#ai) · [服务设置与数据范围](https://wangjiati.github.io/Files/#ai-settings)
 
 ## 下载与安装
 
@@ -23,19 +45,8 @@
 
 默认每天最多检查一次本仓库的正式发布，下载和安装由你决定。可在「设置 → 关于」中管理更新检查。
 
-## 在思维导图上显示文件属性
-
-打开文件夹，按 **Ctrl + Shift + 7** 进入[思维导图视图](https://wangjiati.github.io/Files/#mindmap)。例如，你可以把修改时间放在文件名下方，把大小放在右侧。
-
-1. 选择「思维导图」「树状图」或「括号图」，打开「思维导图设置 → 显示 → 节点属性」。
-2. 按属性名称或系统属性名（如 `System.DateModified`）搜索，勾选需要显示的属性。可选范围涵盖 Windows 提供的系统属性和当前文件夹的补充属性。
-3. 调整已选属性的顺序和默认位置，或为每项单独指定上、下、左、右。没有值的属性会自动隐藏。
-
-导图还支持组织架构图、鱼骨图和时间轴。PNG 和 SVG 保留属性布局，Markdown 按选择顺序列出属性。
-
 ## 更多功能
 
-- **理解文件内容**　可分别配置 AI 名称翻译与识别摘要，在详细信息视图中查看结果。
 - **筛选和查询**　使用顶部筛选栏、列头筛选、正则表达式或可复制的视图地址，也可用只读 SQL 查询目录。
 - **整理文件**　预览批量重命名结果，指定子目录深度，支持整批撤销。可自定义新建文件夹的命名规则。
 - **查看与导出**　按全局、列或目录设置时间格式，识别文件系统链接，导出 CSV 或 Excel 清单。
