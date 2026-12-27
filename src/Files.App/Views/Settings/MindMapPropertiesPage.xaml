@@ -4,7 +4,15 @@
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:helpers="using:Files.App.Helpers"
-	xmlns:vm="using:Files.App.ViewModels.Settings">
+	xmlns:vm="using:Files.App.ViewModels.Settings"
+	xmlns:wctconverters="using:CommunityToolkit.WinUI.Converters">
+
+	<Page.Resources>
+		<wctconverters:BoolToVisibilityConverter
+			x:Key="InvertedBoolVisibilityConverter"
+			FalseValue="Visible"
+			TrueValue="Collapsed" />
+	</Page.Resources>
 
 	<Grid>
 		<Grid.RowDefinitions>
