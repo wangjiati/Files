@@ -21,7 +21,7 @@ namespace Files.App.Helpers
 
 				// Expanded folders can have the raw timestamps without the main list's date labels.
 				var label = ColumnValueHelper.GetText(item, id);
-				return string.IsNullOrWhiteSpace(label) ? time.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : label;
+				return string.IsNullOrWhiteSpace(label) ? time.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : label;
 			}
 
 			if (id == DetailsLayoutColumnIds.Size && item.IsCalculatingSize)

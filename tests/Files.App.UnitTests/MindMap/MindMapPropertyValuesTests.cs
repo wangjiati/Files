@@ -33,7 +33,7 @@ namespace Files.App.UnitTests.MindMap
 		{
 			var item = new ListedItem(null)
 			{
-				ItemDateModifiedReal = new DateTimeOffset(2026, 12, 26, 14, 30, 0, TimeSpan.Zero),
+				ItemDateModifiedReal = new DateTimeOffset(new DateTime(2026, 12, 26, 14, 30, 0, DateTimeKind.Local)).ToUniversalTime(),
 				ItemDateCreatedReal = new DateTimeOffset(1601, 1, 1, 0, 0, 0, TimeSpan.Zero),
 			};
 
