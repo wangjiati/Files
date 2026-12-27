@@ -69,20 +69,19 @@
             <span class="thin">和上游原版放在一起，逐项看清楚</span>
           </h1>
           <p class="hero__lead">
-            这个分支保留了 Files 原有的多标签、双栏、预览、标签与压缩包能力，重点补上重度文件管理用户长期缺少的几件事：
-            把陌生文件名翻译成能读的名字并用一句话说明它是什么的 AI 列、把整棵目录树画在一张图上的思维导图视图、可随身携带的分发形态、按目录生效的时间格式、顶部、列头与地址栏共用一套模型的组合筛选、只读 SQL 查询、可导出的目录清单，
-            以及一个能处理上千个对象的批量重命名器。
+            在多标签和双栏视图之外，你可以把目录画成思维导图，在文件名旁显示修改时间、大小或其他系统属性。
+            用 AI 翻译文件名、生成摘要，再用组合筛选或只读 SQL 找出目标文件，导出清单或批量重命名。
           </p>
 
           <ul class="badges">
             <li class="badge badge--accent">Windows 10 2004+ / x64</li>
-            <li class="badge">版本 <strong>4.4.0.2</strong></li>
+            <li class="badge">版本 <strong>4.4.2.1</strong></li>
             <li class="badge">便携版 + MSIX</li>
-            <li class="badge">上游基线 <strong>52948c4b</strong>（v4.4）</li>
+            <li class="badge">上游基线 <strong>d91275117</strong>（v4.4.2）</li>
           </ul>
 
           <div class="hero__actions">
-            <a class="button button--primary" href="https://github.com/wangjiati/Files/releases">
+            <a class="button button--primary" href="https://github.com/wangjiati/Files/releases/latest">
               下载最新版本
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                 <path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path>
@@ -92,17 +91,16 @@
           </div>
 
           <ul class="hero__meta">
-            <li>文档整理于 2026-12-13</li>
-            <li>依据仓库 README、设计文档与源码常量</li>
-            <li>数值以当前版本为准，升级后请以 <a href="https://github.com/wangjiati/Files/releases">Releases</a> 为准</li>
+            <li><a href="#download">便携版与安装版使用指南</a></li>
+            <li><a href="https://github.com/wangjiati/Files/releases/tag/v4.4.2.1">本版变化与 SHA-256 校验值</a></li>
           </ul>
         </div>
 
         <aside class="spotlight" id="mindmap" aria-labelledby="mindmap-title">
-          <p class="eyebrow">特色功能 · 4.3.5.2 起</p>
+          <p class="eyebrow">4.4.2.1 新增节点属性</p>
           <h2 id="mindmap-title">思维导图视图</h2>
           <p class="spotlight__lead">
-            把当前文件夹的目录树画成一张图，陌生目录的结构一屏看清。
+            想同时看文件的修改时间和大小？可以把时间放在文件名下方，把大小放在右侧。
           </p>
 
           <figure class="shot">
@@ -111,10 +109,12 @@
           </figure>
 
           <ul class="spotlight__points">
-            <li>五种结构：思维导图、组织架构图、树状图、鱼骨图、括号图</li>
-            <li>五套主题配色，圆角、连接线宽与节点宽度可调</li>
-            <li>导出 Markdown、PNG、SVG</li>
-            <li>显示层级 1–16，缩放 10%–1000%，搜索高亮</li>
+            <li>可选思维导图、树状图、括号图、组织架构图、鱼骨图和时间轴。</li>
+            <li>在前三种结构中，打开「思维导图设置 → 显示 → 节点属性」。按名称或 <code>System.DateModified</code> 这样的系统属性名搜索，勾选所需属性。</li>
+            <li>可选 Windows 系统属性和当前目录补充的属性。无值时自动隐藏。</li>
+            <li>调整顺序和默认位置，或将单项属性放到节点上、下、左、右。</li>
+            <li>PNG 和 SVG 保留属性布局，Markdown 按选择顺序列出属性。</li>
+            <li>五套主题可选，支持调整节点宽度、显示层级和缩放比例，支持搜索高亮。</li>
           </ul>
 
           <p class="spotlight__meta">
@@ -147,8 +147,8 @@
 
         <article class="card">
           <span class="card__label">分发</span>
-          <h3>解压即用的便携版</h3>
-          <p>完整目录 ZIP，自带 .NET 与 Windows App SDK，不需要管理员权限，也不写系统注册表。</p>
+          <h3>可随目录迁移的便携版</h3>
+          <p>自带 .NET 与 Windows App SDK。首次使用请按<a href="#download">安装指南</a>确认签名证书，之后直接运行 <code>Files.exe</code>。</p>
           <p>设置、标签、布局、日志和缓存都在程序目录的 <code>Data</code> 里，整个文件夹可以随 U 盘移动。</p>
         </article>
 
@@ -199,7 +199,7 @@
 
       <div class="table-wrap">
         <table>
-          <caption>对照基准：上游提交 <code>52948c4b</code>（v4.4）；本分支版本 4.4.0.2。</caption>
+          <caption>Files Internal 4.4.2.1 与上游 v4.4.2（<code>d91275117</code>）的功能对照</caption>
           <thead>
             <tr>
               <th scope="col">领域</th>
@@ -216,7 +216,7 @@
             <tr>
               <th scope="row">视图布局</th>
               <td>详细信息、列表、卡片、网格、列视图</td>
-              <td class="is-new">新增「思维导图」布局：五种结构、五套主题、样式可调，导出 Markdown / PNG / SVG<span class="tag">新增</span></td>
+              <td class="is-new">六种结构、五套主题，可在思维导图、树状图和括号图上显示系统属性。支持 Markdown、PNG 和 SVG 导出<span class="tag">新增</span></td>
             </tr>
             <tr>
               <th scope="row">分发方式</th>
@@ -231,17 +231,17 @@
             <tr>
               <th scope="row">运行依赖</th>
               <td>依赖系统已安装的运行时</td>
-              <td class="is-new">便携版自带 .NET 与 Windows App SDK，Native AOT，无需管理员权限</td>
+              <td class="is-new">便携版自带 .NET 与 Windows App SDK。首次导入签名证书需要管理员授权</td>
             </tr>
             <tr>
               <th scope="row">包身份与更新</th>
               <td>官方包身份，走官方更新源</td>
-              <td class="is-new">独立 <code>Files.Internal</code> 身份与内部证书；不访问官方更新源，手动升级</td>
+              <td class="is-new">安装版使用独立的 <code>Files.Internal</code> 包身份。两版均可检查本仓库的新版本，手动安装</td>
             </tr>
             <tr>
               <th scope="row">系统集成</th>
               <td>安装后提供文件关联、协议、Shell/COM 等集成</td>
-              <td class="is-new">便携版不注册任何集成；本分支 MSIX 默认不接管，显式开启后显示接管状态，可恢复原值</td>
+              <td class="is-new">便携版不接管文件关联。MSIX 默认不接管，显式开启后显示接管状态，可恢复原值</td>
             </tr>
             <tr>
               <th scope="row">时间格式</th>
@@ -312,10 +312,9 @@
     <section class="section" id="distribution">
       <div class="section-head">
         <p class="eyebrow">03 · 分发</p>
-        <h2>安装版之外，多了一个绿色便携版</h2>
+        <h2>便携版与 MSIX 安装版怎么选</h2>
         <p>
-          同一份源码通过 <code>Distribution</code> 构建属性产出两种形态：沿用包身份的 MSIX 安装版，
-          以及完整目录的便携版。两者核心文件管理能力一致，差异集中在系统集成和更新方式。
+          两版来自同一份源码。想随身携带设置和标签，可以选择便携版。需要文件关联或右键菜单时，建议使用 MSIX 安装版。
         </p>
       </div>
 
@@ -335,10 +334,10 @@
           <span class="card__label">形态二</span>
           <h3>便携版</h3>
           <ul>
-            <li>下载 <code>Files.Internal_&lt;version&gt;_x64-portable.zip</code>，解压整个目录后运行 <code>Files.exe</code>。</li>
-            <li>自带 .NET 与 Windows App SDK，不需要预装运行时，也不需要管理员权限。</li>
+            <li>完整解压到可写目录，首次运行 <code>Start-FilesInternal.bat</code>，以后可直接打开 <code>Files.exe</code>。</li>
+            <li>自带 .NET 与 Windows App SDK，无需另外安装运行时。</li>
+            <li>启动器可为当前用户注册签名的 <code>Files.Internal.Portable.Identity</code> 身份包，以支持输入法候选窗口。</li>
             <li>支持含空格或中文的路径，可以从 U 盘启动。</li>
-            <li>首版只提供 x64 完整目录包，不提供单文件版本。</li>
           </ul>
         </article>
 
@@ -356,10 +355,10 @@
 
         <article class="card">
           <span class="card__label">集成与更新</span>
-          <h3>不接管，也不自动更新</h3>
+          <h3>自行选择集成与更新</h3>
           <ul>
             <li>便携版不注册文件关联、协议、后台任务、COM/Shell 集成，也不提供托盘驻留、开机启动和后台更新服务。</li>
-            <li>两版都不会访问官方更新地址；升级方式是从 Releases 下载新包手动替换。</li>
+            <li>两版均可检查本仓库的 GitHub Releases，下载和安装由用户决定。</li>
             <li>便携版禁用自然语言搜索（NaturalLanguageSearch）的包解锁与集成入口，不伪造包身份来获得系统能力。</li>
           </ul>
         </article>
@@ -367,8 +366,7 @@
 
       <div class="callout">
         <strong>取舍说明：</strong>
-        便携版换来的「零安装」，代价是放弃系统集成与自动更新。如果你需要双击文件默认用 Files 打开、右键菜单或托盘常驻，
-        请使用本分支的 MSIX 版，并显式开启对应集成。
+        如果只需要浏览和整理文件，便携版可随目录迁移。文件关联、右键菜单等集成功能请在 MSIX 安装版中开启。
       </div>
 
       <details>
@@ -1269,7 +1267,7 @@ F2      进入下一行的手动编辑
             <li>保留干净的上游跟踪分支，产品主分支独立，功能走短生命周期分支。</li>
             <li>同步上游采用可审查的合并，不反复重写共享历史。</li>
             <li>每次发布记录对应的上游提交，便于回溯「这块行为是谁改的」。</li>
-            <li>当前页面对应的上游基线是 <code>52948c4b</code>（v4.4）。</li>
+            <li>本页对照的上游基线是 <a href="https://github.com/files-community/Files/commit/d91275117ec7dc28bae4a78a9bfd0efc2124a47c">v4.4.2（<code>d91275117</code>）</a>。</li>
           </ul>
         </article>
       </div>
@@ -1368,8 +1366,8 @@ F2      进入下一行的手动编辑
     <section class="section" id="download">
       <div class="section-head">
         <p class="eyebrow">15 · 下载与安装</p>
-        <h2>从一个 ZIP 开始</h2>
-        <p>本分支只通过 GitHub Releases 分发，不在商店或官方渠道提供。</p>
+        <h2>下载 Files Internal 4.4.2.1</h2>
+        <p>在<a href="https://github.com/wangjiati/Files/releases/tag/v4.4.2.1">发布页</a>核对 ZIP 的 SHA-256，完整解压。首次运行 <code>Start-FilesInternal.bat</code> 时，确认来源和证书可信后再同意管理员授权。脚本会将随包证书加入本机「受信任人」。</p>
       </div>
 
       <div class="grid grid--2">
@@ -1377,10 +1375,9 @@ F2      进入下一行的手动编辑
           <span class="card__label">推荐</span>
           <h3>便携版</h3>
           <ol>
-            <li>从 Releases 下载 <code>Files.Internal_&lt;version&gt;_x64-portable.zip</code>。</li>
-            <li>解压到一个可写目录，路径可以包含空格和中文。</li>
-            <li>运行 <code>Files.exe</code>。首次启动会在程序目录创建 <code>Data</code>。</li>
-            <li>升级时退出程序，用新包替换程序文件；需要保留配置时同时保留 <code>Data</code>。</li>
+            <li><a href="https://github.com/wangjiati/Files/releases/download/v4.4.2.1/Files.Internal_4.4.2.1_x64-portable.zip">下载便携版 ZIP（x64）</a>，解压到可写目录。</li>
+            <li>运行 <code>Start-FilesInternal.bat</code>，脚本将启动便携版。</li>
+            <li>以后直接运行 <code>Files.exe</code>。设置和标签保存在程序目录的 <code>Data</code> 中。</li>
           </ol>
           <p class="small muted" style="margin-top:10px">不要只复制 exe；便携版依赖同目录的运行时与资源文件。</p>
         </article>
@@ -1389,7 +1386,7 @@ F2      进入下一行的手动编辑
           <span class="card__label">可选</span>
           <h3>MSIX 安装版</h3>
           <ol>
-            <li>下载签名的 MSIX 包，并按发布说明信任对应的内部证书。</li>
+            <li><a href="https://github.com/wangjiati/Files/releases/download/v4.4.2.1/Files.Internal_4.4.2.1_x64-msix.zip">下载安装版 ZIP（x64）</a>，解压后运行 <code>Start-FilesInternal.bat</code>，按向导完成安装。</li>
             <li>安装后包身份为 <code>Files.Internal</code>，可与原版 Files 并存。</li>
             <li>需要文件关联或右键集成时，在设置里显式开启；界面会显示当前接管状态。</li>
             <li>升级时安装新包，设置与标签保留在包数据中。</li>
@@ -1398,19 +1395,16 @@ F2      进入下一行的手动编辑
       </div>
 
       <div class="callout">
-        <strong>升级前：</strong>
-        便携版没有自动更新。跨版本升级前建议备份 <code>Data</code> 目录；
-        如果新版本拒绝读取旧 schema，会明确报错而不是静默覆盖数据。
+        <strong>升级便携版前</strong>，请退出程序并备份 <code>Data</code>。解压新版本后，将原来的 <code>Data</code> 放在新版 <code>Files.exe</code> 旁。
       </div>
 
       <div class="grid grid--2" style="margin-top:16px">
         <article class="card card--flat">
           <h3>发布产物</h3>
           <ul>
-            <li>x64 内部签名 MSIX。</li>
-            <li>完整目录便携 ZIP。</li>
-            <li>SHA-256 校验清单。</li>
-            <li>版本号与对应的上游提交。</li>
+            <li>安装版 ZIP 含签名的 MSIX，便携版 ZIP 含完整程序目录和签名身份包。</li>
+            <li>两份 ZIP 均附公开证书、启动脚本、安装指南和 <code>RELEASE-INFO.txt</code>。</li>
+            <li>两份 ZIP 的 SHA-256 校验值见发布页。</li>
           </ul>
         </article>
 
@@ -1461,7 +1455,7 @@ F2      进入下一行的手动编辑
       <details>
         <summary>为什么便携版没有右键菜单和文件关联？</summary>
         <div class="details__body">
-          <p>这两项都需要写注册表或注册 COM/Shell 扩展，与「解压即用、不污染系统」的目标冲突。
+          <p>便携版将设置保留在程序目录，启动器使用的输入法身份包不提供文件关联或右键菜单。
           需要这些集成时，请使用本分支的 MSIX 版并显式开启。</p>
         </div>
       </details>
@@ -1469,7 +1463,7 @@ F2      进入下一行的手动编辑
       <details>
         <summary>会自动更新吗？</summary>
         <div class="details__body">
-          <p>不会。两种形态都不访问官方更新源，也不后台轮询。升级方式是到 Releases 下载新包并替换。</p>
+          <p>默认每天最多检查一次本仓库的最新正式版。可在「设置 → 关于」中关闭自动检查或手动检查。发现新版本后，由你决定何时下载和安装。</p>
         </div>
       </details>
 
