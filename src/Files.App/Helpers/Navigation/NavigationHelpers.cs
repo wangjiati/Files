@@ -98,7 +98,8 @@ namespace Files.App.Helpers
 				Header = GetInitialTabHeader(tabViewItemArgs),
 				IconSource = GetInitialTabIcon(tabViewItemArgs),
 				Description = GetInitialTabHeader(tabViewItemArgs),
-				ToolTipText = tabViewItemArgs as string
+				ToolTipText = tabViewItemArgs as string,
+				LoadContentOnDemand = !switchToNewTab
 			};
 
 			tabItem.NavigationParameter = new TabBarItemParameter()
@@ -241,6 +242,9 @@ namespace Files.App.Helpers
 					tabItem.IconSource = result.Item2;
 					tabItem.ToolTipText = result.Item3;
 					RefreshTabPathHints();
+
+					if (tabItem == MainPageViewModel.SelectedTabItem && !App.AppModel.IsMainWindowClosed)
+						MainWindow.Instance.AppWindow.Title = $"{tabItem.Description} - Files";
 				}
 			}
 		}
@@ -423,7 +427,8 @@ namespace Files.App.Helpers
 					PerformanceTrace.Mark("tab-info-root-lookup-done");
 					if (rootItem.Result is { } rootFolder)
 					{
-						var currentFolderResult = await FilesystemTasks.WrapNullable(() => StorageFileExtensions.DangerousGetFolderFromPathAsync(currentPath, rootFolder));
+						// Looked up off the UI thread, since returning to it waits while it's busy loading the folder
+						var currentFolderResult = await Task.Run(() => FilesystemTasks.WrapNullable(() => StorageFileExtensions.DangerousGetFolderFromPathAsync(currentPath, rootFolder)));
 						if (currentFolderResult.Result is { } currentFolder && !string.IsNullOrEmpty(currentFolder.DisplayName))
 							tabLocationHeader = currentFolder.DisplayName;
 					}

@@ -23,6 +23,8 @@ namespace Files.App
 		private static MainWindow? _Instance;
 		public static MainWindow Instance => _Instance ??= new();
 
+		private static (string Path, Task<FilesystemResult<StorageFolder>> Folder)? _preResolvedActivationFolder;
+
 		private bool CanWindowToFront { get; set; } = true;
 		private readonly Lock _canWindowToFrontLock = new();
 		private bool _isWindowIconInitialized;
@@ -124,9 +126,37 @@ namespace Files.App
 				new MainPageNavigationArguments { DeferInitialization = true }, new SuppressNavigationTransitionInfo());
 		}
 
+		/// <summary>
+		/// Starts resolving the folder that a protocol activation opens, so the lookup runs while the main page lays out.
+		/// </summary>
+		internal static void PreResolveActivationFolder(object? activatedEventArgs)
+		{
+			if (activatedEventArgs is not IProtocolActivatedEventArgs eventArgs || !eventArgs.Uri.Query.Contains('='))
+				return;
+
+			var parsedArgs = eventArgs.Uri.Query.TrimStart('?').Split('=');
+			if (parsedArgs[0] != "folder")
+				return;
+
+			var path = Uri.UnescapeDataString(parsedArgs[1].Split('&')[0]);
+			_preResolvedActivationFolder = (path, Task.Run(() => FilesystemTasks.Wrap(() => StorageFolder.GetFolderFromPathAsync(path).AsTask())));
+		}
+
+		private static Task<FilesystemResult<StorageFolder>> ResolveActivationFolderAsync(string path, (string Path, Task<FilesystemResult<StorageFolder>> Folder)? preResolved)
+		{
+			if (preResolved is { } folder && folder.Path == path)
+				return folder.Folder;
+
+			return FilesystemTasks.Wrap(() => StorageFolder.GetFolderFromPathAsync(path).AsTask());
+		}
+
 		[DynamicWindowsRuntimeCast(typeof(OverlappedPresenter))]
 		public async Task InitializeApplicationAsync(object? activatedEventArgs)
 		{
+			// The pre-resolved folder only applies to this activation
+			var preResolvedFolder = _preResolvedActivationFolder;
+			_preResolvedActivationFolder = null;
+
 			var rootFrame = EnsureWindowIsInitialized();
 
 			if (rootFrame is null)
@@ -187,7 +217,7 @@ namespace Files.App
 					break;
 
 				case IProtocolActivatedEventArgs eventArgs:
-					await InitializeFromProtocolAsync(rootFrame, eventArgs.Uri);
+					await InitializeFromProtocolAsync(rootFrame, eventArgs.Uri, preResolvedFolder);
 					break;
 
 				case ICommandLineActivatedEventArgs cmdLineArgs:
@@ -284,7 +314,10 @@ namespace Files.App
 			return true;
 		}
 
-		private async Task InitializeFromProtocolAsync(Frame rootFrame, Uri uri)
+		private async Task InitializeFromProtocolAsync(
+			Frame rootFrame,
+			Uri uri,
+			(string Path, Task<FilesystemResult<StorageFolder>> Folder)? preResolvedFolder = null)
 		{
 			if (uri.AbsoluteUri == $"{AppProcessLauncher.ProtocolScheme}:" || !uri.Query.Contains('='))
 			{
@@ -309,7 +342,7 @@ namespace Files.App
 						new SuppressNavigationTransitionInfo());
 					break;
 				case "folder":
-					unescapedValue = await NormalizeFolderPathAsync(unescapedValue);
+					unescapedValue = await NormalizeFolderPathAsync(unescapedValue, preResolvedFolder);
 					rootFrame.Navigate(typeof(MainPage),
 						new MainPageNavigationArguments() { Parameter = unescapedValue, IgnoreStartupSettings = true },
 						new SuppressNavigationTransitionInfo());
@@ -334,12 +367,14 @@ namespace Files.App
 		}
 
 		// Short (8.3) names need a shell lookup to normalize (#6190); regular full paths already are their long form.
-		private static async Task<string> NormalizeFolderPathAsync(string path)
+		private static async Task<string> NormalizeFolderPathAsync(
+			string path,
+			(string Path, Task<FilesystemResult<StorageFolder>> Folder)? preResolvedFolder = null)
 		{
-			if (string.IsNullOrWhiteSpace(path) || !path.Contains('~'))
+			if (string.IsNullOrWhiteSpace(path) || (preResolvedFolder is null && !path.Contains('~')))
 				return path;
 
-			var folderResult = await FilesystemTasks.Wrap(() => StorageFolder.GetFolderFromPathAsync(path).AsTask());
+			var folderResult = await ResolveActivationFolderAsync(path, preResolvedFolder);
 			if (folderResult.Result is { } folder && !string.IsNullOrEmpty(folder.Path))
 				return folder.Path;
 

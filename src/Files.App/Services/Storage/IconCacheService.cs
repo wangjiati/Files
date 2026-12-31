@@ -24,15 +24,18 @@ namespace Files.App.Services
 		private static string GetIconKey(string? extension, bool isFolder, uint size)
 			=> $"{(isFolder ? ":folder:" : (extension?.ToLowerInvariant() ?? ":noext:"))}:{size}:{App.AppModel.AppWindowDPI}";
 
-		public async Task<byte[]?> GetIconAsync(string? itemPath, string? extension, bool isFolder, uint size)
+		// Folders with many new types must not flood the server with requests
+		private readonly SemaphoreSlim _serverRequests = new(6);
+
+		public Task<byte[]?> GetIconAsync(string? itemPath, string? extension, bool isFolder, uint size)
 		{
 			var key = GetIconKey(extension, isFolder, size);
 
 			if (_cache.TryGetValue(key, out var cached))
-				return cached;
+				return Task.FromResult(cached);
 
 			var load = _pendingLoads.GetOrAdd(key, _ => new Lazy<Task<byte[]?>>(() => LoadIconAsync(key, extension, isFolder, size)));
-			return await load.Value;
+			return load.Value;
 		}
 
 		public byte[]? GetIconOrQueuePreload(string? itemPath, string? extension, bool isFolder, uint size)
@@ -53,6 +56,7 @@ namespace Files.App.Services
 
 		private async Task<byte[]?> LoadIconAsync(string key, string? extension, bool isFolder, uint size)
 		{
+			await _serverRequests.WaitAsync();
 			try
 			{
 				if (_cache.TryGetValue(key, out var cached))
@@ -82,6 +86,7 @@ namespace Files.App.Services
 			}
 			finally
 			{
+				_serverRequests.Release();
 				_pendingLoads.TryRemove(key, out _);
 			}
 		}

@@ -100,6 +100,7 @@ CoCreateInstance
 FileOpenDialog
 IFileOpenDialog
 SHCreateItemFromParsingName
+SHCreateItemFromRelativeName
 FileSaveDialog
 IFileSaveDialog
 D3D_DRIVER_TYPE
@@ -430,6 +431,7 @@ FOLDERID_ControlPanelFolder
 FOLDERID_NetHood
 FOLDERID_Libraries
 FOLDERID_ComputerFolder
+FOLDERID_Desktop
 COPYENGINE_E_RECYCLE_BIN_NOT_FOUND
 COPYENGINE_E_USER_CANCELLED
 COPYENGINE_S_DONT_PROCESS_CHILDREN
@@ -461,3 +463,7 @@ StrRetToBuf
 CoInternetCreateSecurityManager
 SetThreadPriority
 GetCurrentThread
+CreateBindCtx
+IFileSystemBindData
+WIN32_FILE_ATTRIBUTE_DATA
+STR_FILE_SYS_BIND_DATA

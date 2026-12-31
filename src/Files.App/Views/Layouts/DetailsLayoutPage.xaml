@@ -430,6 +430,7 @@
 								VerticalAlignment="Top"
 								AutomationProperties.Name="{helpers:ResourceString Name=SelectAll}"
 								Checked="SelectAllCheckbox_Checked"
+								RenderTransformOrigin="0.5,0.5"
 								ToolTipService.ToolTip="{helpers:ResourceString Name=SelectAll}"
 								Unchecked="SelectAllCheckbox_Unchecked" />
 
@@ -511,12 +512,15 @@
 											x:Name="SelectionCheckbox"
 											Width="20"
 											MinWidth="0"
+											MinHeight="0"
 											HorizontalAlignment="Center"
+											x:Load="False"
 											AutomationProperties.AccessibilityView="Raw"
 											Checked="ItemSelected_Checked"
 											DoubleTapped="SelectionCheckbox_DoubleTapped"
 											Opacity="0"
 											Style="{StaticResource DetailsSelectionCheckboxStyle}"
+											RenderTransformOrigin="0.5,0.5"
 											Unchecked="ItemSelected_Unchecked" />
 
 									</Grid>

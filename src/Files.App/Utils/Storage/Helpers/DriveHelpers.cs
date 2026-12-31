@@ -104,54 +104,37 @@ namespace Files.App.Utils.Storage
 		}
 
 		public static bool IsNetworkPath(string path)
-		{
-			if (IsMtpPath(path))
-				return false;
+			=> ShellImage.IsNetworkPath(path);
 
-			try
-			{
-				if (path.StartsWith(@"\\", StringComparison.Ordinal))
-					return true;
-
-				var root = SystemIO.Path.GetPathRoot(path);
-				return !string.IsNullOrEmpty(root) &&
-					new SystemIO.DriveInfo(root).DriveType is SystemIO.DriveType.Network;
-			}
-			catch
-			{
-				return false;
-			}
-		}
-
-		// Per-item network classification matching enumeration rules; the drive-type probe runs off the UI thread as it can block on an unreachable drive.
-		public static Task<bool> IsNetworkStorageItemAsync(string path)
+		// Per-item network classification matching enumeration rules
+		public static bool IsNetworkStorageItem(string path)
 		{
 			if (path.StartsWith(@"\\", StringComparison.Ordinal))
 			{
 				// MTP, WSL and shell-namespace paths aren't network shares
-				return Task.FromResult(!IsMtpPath(path)
+				return !IsMtpPath(path)
 					&& !path.StartsWith(@"\\SHELL\", StringComparison.Ordinal)
 					&& !path.StartsWith(@"\\wsl$\", StringComparison.OrdinalIgnoreCase)
-					&& !path.StartsWith(@"\\wsl.localhost\", StringComparison.OrdinalIgnoreCase));
+					&& !path.StartsWith(@"\\wsl.localhost\", StringComparison.OrdinalIgnoreCase);
 			}
 
 			var root = SystemIO.Path.GetPathRoot(path);
 			if (string.IsNullOrEmpty(root))
-				return Task.FromResult(false);
+				return false;
 
 			if (networkRootCache.TryGetValue(root, out var cached))
-				return Task.FromResult(cached);
+				return cached;
 
-			return Task.Run(() =>
-			{
-				bool isNetwork;
-				try { isNetwork = new SystemIO.DriveInfo(root).DriveType == SystemIO.DriveType.Network; }
-				catch { isNetwork = false; }
+			try { cached = new SystemIO.DriveInfo(root).DriveType == SystemIO.DriveType.Network; }
+			catch { cached = false; }
 
-				networkRootCache[root] = isNetwork;
-				return isNetwork;
-			});
+			networkRootCache[root] = cached;
+			return cached;
 		}
+
+		// The drive-type probe runs off the UI thread
+		public static Task<bool> IsNetworkStorageItemAsync(string path)
+			=> path.StartsWith(@"\\", StringComparison.Ordinal) ? Task.FromResult(IsNetworkStorageItem(path)) : Task.Run(() => IsNetworkStorageItem(path));
 
 		public static async Task<StorageItemThumbnail?> GetThumbnailAsync(StorageFolder folder)
 			=> await FilesystemTasks.Wrap(()

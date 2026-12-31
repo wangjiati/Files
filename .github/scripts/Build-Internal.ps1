@@ -747,9 +747,8 @@ try {
         Fail "dotnet is required to build and run the unit tests."
     }
 
-    # Files.App.Server is built by a custom target outside the app's project
-    # references, so a clean checkout needs an explicit restore before any
-    # project that references Files.App is built.
+    # Files.App.Server is a separate Native AOT project, so restore it explicitly
+    # before any project that references Files.App is built.
     #
     # Both distributions also share obj/bin, and the Msix build needs the
     # Files.App.Server CsWinRT projection that a Portable build drops. Start

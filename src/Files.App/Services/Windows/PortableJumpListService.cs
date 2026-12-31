@@ -9,6 +9,7 @@ namespace Files.App.Services
 		public Task AddFolderAsync(string path) => Task.CompletedTask;
 		public Task RefreshPinnedFoldersAsync() => Task.CompletedTask;
 		public Task RemoveFolderAsync(string path) => Task.CompletedTask;
+		public Task RemoveFoldersAsync(IEnumerable<string> paths) => Task.CompletedTask;
 		public Task<IEnumerable<string>> GetFoldersAsync() => Task.FromResult<IEnumerable<string>>([]);
 	}
 }

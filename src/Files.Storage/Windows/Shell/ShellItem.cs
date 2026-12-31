@@ -123,6 +123,13 @@ namespace Files.Storage
 			shellItem = item;
 		}
 
+		public ShellItem(ShellItem parent, string name, string? fileSystemPath = null)
+		{
+			HRESULT result = PInvoke.SHCreateItemFromRelativeName(parent.IShellItem, name, FileSystemBindData.CreateContext(fileSystemPath), out IShellItem item);
+			result.ThrowOnFailure();
+			shellItem = item;
+		}
+
 		public ShellItem(ShellPidl pidl)
 		{
 			byte[] bytes = pidl.GetBytes();
@@ -338,6 +345,50 @@ namespace Files.Storage
 			=> GetEnumerator();
 	}
 
+	// Supplies the shell with an item's file attributes when parsing its name
+	[GeneratedComClass]
+	internal sealed unsafe partial class FileSystemBindData(WIN32_FIND_DATAW data) : IFileSystemBindData
+	{
+		public HRESULT SetFindData(WIN32_FIND_DATAW* pfd)
+		{
+			data = *pfd;
+			return HRESULT.S_OK;
+		}
+
+		public HRESULT GetFindData(WIN32_FIND_DATAW* pfd)
+		{
+			*pfd = data;
+			return HRESULT.S_OK;
+		}
+
+		internal static IBindCtx? CreateContext(string? path)
+		{
+			WIN32_FILE_ATTRIBUTE_DATA info;
+			if (path is null || !PInvoke.GetFileAttributesExFromApp(path, GET_FILEEX_INFO_LEVELS.GetFileExInfoStandard, &info))
+				return null;
+
+			// Reparse points use the shell's own lookup
+			if ((info.dwFileAttributes & (uint)FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_REPARSE_POINT) is not 0)
+				return null;
+
+			if (PInvoke.CreateBindCtx(0, out var context).Failed)
+				return null;
+
+			WIN32_FIND_DATAW findData = new()
+			{
+				dwFileAttributes = info.dwFileAttributes,
+				ftCreationTime = info.ftCreationTime,
+				ftLastAccessTime = info.ftLastAccessTime,
+				ftLastWriteTime = info.ftLastWriteTime,
+				nFileSizeHigh = info.nFileSizeHigh,
+				nFileSizeLow = info.nFileSizeLow,
+			};
+
+			fixed (char* key = PInvoke.STR_FILE_SYS_BIND_DATA)
+				return context.RegisterObjectParam(key, new FileSystemBindData(findData)).Succeeded ? context : null;
+		}
+	}
+
 	public sealed partial class ShellLink : ShellItem
 	{
 		private IShellLinkW? link;
@@ -346,10 +397,7 @@ namespace Files.Storage
 
 		public ShellLink(string linkPath, SLR_FLAGS resolution = SLR_FLAGS.SLR_NO_UI, HWND window = default, TimeSpan timeout = default, bool resolve = true) : base(linkPath)
 		{
-			link = Win32ShellLink.CreateInstance<IShellLinkW>();
-			persistFile = (IPersistFile)link;
-			persistFile.Load(linkPath, STGM.STGM_READ).ThrowOnFailure();
-			persistedPath = linkPath;
+			Load(linkPath);
 
 			if (!resolve)
 				return;
@@ -371,6 +419,30 @@ namespace Files.Storage
 			link.SetPath(targetPath).ThrowOnFailure();
 			link.SetArguments(arguments ?? string.Empty).ThrowOnFailure();
 			link.SetWorkingDirectory(workingDirectory ?? string.Empty).ThrowOnFailure();
+		}
+
+		private ShellLink()
+		{
+		}
+
+		/// <summary>
+		/// Loads only the data stored in the link file, skipping the shell item for the link file itself,
+		/// so members inherited from <see cref="ShellItem"/> aren't available on the result.
+		/// </summary>
+		public static ShellLink LoadLinkData(string linkPath)
+		{
+			var shellLink = new ShellLink();
+			shellLink.Load(linkPath);
+			return shellLink;
+		}
+
+		[System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(link), nameof(persistFile))]
+		private void Load(string linkPath)
+		{
+			link = Win32ShellLink.CreateInstance<IShellLinkW>();
+			persistFile = (IPersistFile)link;
+			persistFile.Load(linkPath, STGM.STGM_READ).ThrowOnFailure();
+			persistedPath = linkPath;
 		}
 
 		private IShellLinkW Link

@@ -1,11 +1,13 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using CommunityToolkit.WinUI;
 using Files.App.UserControls.FilePreviews;
 using Files.App.ViewModels.Previews;
 using Files.App.ViewModels.Properties;
 using Files.Shared.Helpers;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Collections.Specialized;
@@ -20,8 +22,10 @@ namespace Files.App.ViewModels.UserControls
 		private IInfoPaneSettingsService infoPaneSettingsService { get; } = Ioc.Default.GetRequiredService<IInfoPaneSettingsService>();
 		private IContentPageContext contentPageContext { get; } = Ioc.Default.GetRequiredService<IContentPageContext>();
 		private DrivesViewModel drivesViewModel { get; } = Ioc.Default.GetRequiredService<DrivesViewModel>();
+		private IStorageTrashBinService storageTrashBinService { get; } = Ioc.Default.GetRequiredService<IStorageTrashBinService>();
 
 		private CancellationTokenSource? loadCancellationTokenSource;
+		private DispatcherQueueTimer? recycleBinRefreshTimer;
 		private Files.App.UserControls.Menus.FileTagsContextMenu? cachedTagsContextMenu;
 
 		/// <summary>
@@ -129,7 +133,11 @@ namespace Files.App.ViewModels.UserControls
 		public string? DirectoryItemCount
 		{
 			get => _DirectoryItemCount;
-			set => SetProperty(ref _DirectoryItemCount, value);
+			set
+			{
+				SetProperty(ref _DirectoryItemCount, value);
+				(PreviewPaneContent as FolderPreview)?.Model.UpdateItemCount();
+			}
 		}
 
 		/// <summary>
@@ -171,8 +179,27 @@ namespace Files.App.ViewModels.UserControls
 			infoPaneSettingsService.PropertyChanged += PreviewSettingsService_OnPropertyChangedEvent;
 			contentPageContext.PropertyChanged += ContentPageContext_PropertyChanged;
 			CloudDrivesManager.DataChanged += CloudDrivesManager_DataChanged;
+			storageTrashBinService.StateChanged += StorageTrashBinService_StateChanged;
 
 			IsEnabled = infoPaneSettingsService.IsInfoPaneEnabled;
+		}
+
+		private bool IsShowingRecycleBin
+			=> IsEnabled && string.Equals(SelectedItem?.ItemPath, Constants.UserEnvironmentPaths.RecycleBinPath, StringComparison.OrdinalIgnoreCase);
+
+		private void StorageTrashBinService_StateChanged(object? sender, EventArgs e)
+		{
+			// The Recycle Bin icon and item count change when items are added or removed
+			if (!IsShowingRecycleBin)
+				return;
+
+			// Changes are reported per item, so reload once they settle
+			recycleBinRefreshTimer ??= MainWindow.Instance.DispatcherQueue.CreateTimer();
+			recycleBinRefreshTimer.Debounce(() =>
+			{
+				if (IsShowingRecycleBin)
+					_ = UpdateSelectedItemPreviewAsync();
+			}, TimeSpan.FromMilliseconds(300));
 		}
 
 		private void CloudDrivesManager_DataChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -191,6 +218,12 @@ namespace Files.App.ViewModels.UserControls
 			});
 		}
 
+		// When the selection or folder last changed, to tell a single change from a rapid series
+		private long lastSelectionChangeTime;
+
+		// The item last shown without waiting, so a Folder change raised right after it doesn't load it again
+		private ListedItem? lastImmediateSelectedItem;
+
 		[DynamicWindowsRuntimeCast(typeof(Frame))]
 		private async void ContentPageContext_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
@@ -203,22 +236,39 @@ namespace Files.App.ViewModels.UserControls
 					// 200ms (raised from 100ms): cached tab switches absorb repeated reloads.
 					var tempSelectedItem = contentPageContext.SelectedItem;
 					const int delayBeforeUpdatingPreviewPane = 200;
-					await Task.Delay(delayBeforeUpdatingPreviewPane);
+
+					// A selection made after a pause is shown right away; only rapid changes, e.g. holding an arrow key, wait to settle
+					var now = Environment.TickCount64;
+					var isSelectionSettled = now - lastSelectionChangeTime >= delayBeforeUpdatingPreviewPane;
+					var isImmediate = isSelectionSettled && tempSelectedItem is not null && e.PropertyName is nameof(IContentPageContext.SelectedItem);
+
+					// Switching panes or tabs raises Folder right after SelectedItem
+					var followsImmediateUpdate = !isImmediate && !isSelectionSettled && tempSelectedItem is not null && ReferenceEquals(tempSelectedItem, lastImmediateSelectedItem);
+
+					lastSelectionChangeTime = now;
+					lastImmediateSelectedItem = isImmediate ? tempSelectedItem : null;
+
+					if (followsImmediateUpdate)
+						return;
+
+					if (!isImmediate)
+						await Task.Delay(delayBeforeUpdatingPreviewPane);
 
 					// Skip if the selection changed while waiting (e.g. right-click clears then adds the item)
 					if (tempSelectedItem != contentPageContext.SelectedItem)
+						return;
+
+					// The pane's bindings can't be updated once the window is closed
+					if (App.AppModel.IsMainWindowClosed)
 						return;
 
 					SelectedItem = tempSelectedItem;
 
 					try
 					{
-						if (!App.AppModel.IsMainWindowClosed)
-						{
-							var shouldUpdatePreview = ((MainWindow.Instance.Content as Frame)?.Content as MainPage)?.ViewModel.ShouldPreviewPaneBeActive;
-							if (shouldUpdatePreview == true)
-								_ = UpdateSelectedItemPreviewAsync();
-						}
+						var shouldUpdatePreview = ((MainWindow.Instance.Content as Frame)?.Content as MainPage)?.ViewModel.ShouldPreviewPaneBeActive;
+						if (shouldUpdatePreview == true)
+							_ = UpdateSelectedItemPreviewAsync();
 					}
 					catch (Exception ex)
 					{
@@ -640,6 +690,12 @@ namespace Files.App.ViewModels.UserControls
 			catch (Exception ex)
 			{
 				Debug.WriteLine(ex);
+
+				if (token.IsCancellationRequested)
+					return;
+
+				PreviewPaneContent = null;
+				PreviewPaneState = PreviewPaneStates.NoPreviewOrDetailsAvailable;
 			}
 		}
 
@@ -805,6 +861,8 @@ namespace Files.App.ViewModels.UserControls
 			infoPaneSettingsService.PropertyChanged -= PreviewSettingsService_OnPropertyChangedEvent;
 			contentPageContext.PropertyChanged -= ContentPageContext_PropertyChanged;
 			CloudDrivesManager.DataChanged -= CloudDrivesManager_DataChanged;
+			storageTrashBinService.StateChanged -= StorageTrashBinService_StateChanged;
+			recycleBinRefreshTimer?.Stop();
 			cachedTagsContextMenu = null;
 		}
 	}

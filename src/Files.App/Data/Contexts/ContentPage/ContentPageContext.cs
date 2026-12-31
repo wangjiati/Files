@@ -238,6 +238,7 @@ namespace Files.App.Data.Contexts
 				null => ContentPageTypes.None,
 				{ IsPageTypeNotHome: false } => ContentPageTypes.Home,
 				{ IsPageTypeReleaseNotes: true } => ContentPageTypes.ReleaseNotes,
+				{ IsPageTypeSettings: true } => ContentPageTypes.Settings,
 				{ IsPageTypeRecycleBin: true } => ContentPageTypes.RecycleBin,
 				{ IsPageTypeZipFolder: true } => ContentPageTypes.ZipFolder,
 				{ IsPageTypeFtp: true } => ContentPageTypes.Ftp,
@@ -245,7 +246,6 @@ namespace Files.App.Data.Contexts
 				{ IsPageTypeCloudDrive: true } => ContentPageTypes.CloudDrive,
 				{ IsPageTypeMtpDevice: true } => ContentPageTypes.MtpDevice,
 				{ IsPageTypeSearchResults: true } => ContentPageTypes.SearchResults,
-				{ IsPageTypeSettings: true } => ContentPageTypes.Settings,
 				_ => ContentPageTypes.Folder,
 			};
 			SetProperty(ref pageType, type, nameof(PageType));

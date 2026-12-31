@@ -173,6 +173,9 @@ namespace Files.App
 					?? Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
 				var isStartupTask = appActivationArguments.Data is Windows.ApplicationModel.Activation.IStartupTaskActivatedEventArgs;
 
+				// The folder a protocol launch opens is resolved while the window and main page initialize
+				MainWindow.PreResolveActivationFolder(appActivationArguments.Data);
+
 				// Build the DI container and initialize the Shell image list off-thread while the window initializes
 				var appModel = AppModel;
 				var servicesTask = Task.Run(() =>

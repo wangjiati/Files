@@ -289,15 +289,26 @@ namespace Files.App.UserControls
 						? x.Name
 						: args.Text;
 
-					if (shellPage?.ShellViewModel is { } shellViewModel && shellViewModel.TryApplyLinqFilter(searchQuery))
+					if (!string.IsNullOrWhiteSpace(searchQuery))
 					{
-						viewModel.SaveSearchQueryToList(searchQuery);
-						ContentPageContext.ShellPage?.PaneHolder?.FocusActivePane();
-						return;
-					}
+						if (shellPage?.ShellViewModel is { } shellViewModel && shellViewModel.TryApplyLinqFilter(searchQuery))
+						{
+							viewModel.SaveSearchQueryToList(searchQuery);
+							ContentPageContext.ShellPage?.PaneHolder?.FocusActivePane();
+							return;
+						}
 
-					shellPage?.SubmitSearch(searchQuery); // use the resolved shellPage for consistency
-					viewModel.SaveSearchQueryToList(searchQuery);
+						shellPage?.SubmitSearch(searchQuery); // use the resolved shellPage for consistency
+						viewModel.SaveSearchQueryToList(searchQuery);
+					}
+					// An empty search goes back from the results to the folder
+					else if (shellPage?.ShellViewModel is { IsSearchResults: true, WorkingDirectory: { Length: > 0 } folder })
+					{
+						if (folder is "Home")
+							shellPage.NavigateHome();
+						else
+							shellPage.NavigateToPath(folder);
+					}
 				}
 
 				// The shell page can be torn down during the awaited navigation above; skip focusing if its pane holder is gone
@@ -469,7 +480,12 @@ namespace Files.App.UserControls
 				if (pendingText is null)
 					SchedulePathSelection(viewModel);
 
-				await DispatcherQueue.EnqueueOrInvokeAsync(viewModel.PopulateOmnibarSuggestionsForPathMode);
+				// Path suggestions only show while the Omnibar is focused, and gaining focus populates them;
+				// until then the previous list is cleared so it can't show stale items
+				if (Omnibar.IsFocused)
+					await DispatcherQueue.EnqueueOrInvokeAsync(viewModel.PopulateOmnibarSuggestionsForPathMode);
+				else
+					viewModel.ClearPathModeSuggestions();
 			}
 			else if (e.NewMode == OmnibarCommandPaletteMode)
 			{
@@ -524,6 +540,9 @@ namespace Files.App.UserControls
 
 				// When Omnibar loses focus, revert to Path Mode to display BreadcrumbBar
 				Omnibar.CurrentSelectedMode = OmnibarPathMode;
+
+				// Gaining focus populates the path suggestions again, so the previous ones can't show meanwhile
+				ViewModel?.ClearPathModeSuggestions();
 			}
 		}
 

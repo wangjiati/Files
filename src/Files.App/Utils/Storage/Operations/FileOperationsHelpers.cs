@@ -241,11 +241,13 @@ namespace Files.App.Utils.Storage
 
 				var shellOperationResult = new ShellOperationResult();
 
+				using var folders = new OperationFolders();
+
 				for (var i = 0; i < fileToDeletePath.Length; i++)
 				{
 					if (!SafetyExtensions.IgnoreExceptions(() =>
 					{
-						using var shi = new ShellItem(fileToDeletePath[i]);
+						using var shi = folders.GetItem(fileToDeletePath[i]);
 
 						op.QueueDeleteOperation(shi);
 					}))
@@ -444,14 +446,16 @@ namespace Files.App.Utils.Storage
 
 				op.Options |= !overwriteOnMove ? FILEOPERATION_FLAGS.FOFX_PRESERVEFILEEXTENSIONS | FILEOPERATION_FLAGS.FOF_RENAMEONCOLLISION : FILEOPERATION_FLAGS.FOF_NOCONFIRMATION;
 
+				using var folders = new OperationFolders();
+
 				for (var i = 0; i < fileToMovePath.Length; i++)
 				{
 					if (!SafetyExtensions.IgnoreExceptions(() =>
 					{
-						using ShellItem shi = new(fileToMovePath[i]);
+						using ShellItem shi = folders.GetItem(fileToMovePath[i]);
 						var destinationFolderPath = Path.GetDirectoryName(moveDestination[i])
 							?? throw new ArgumentException("The move destination must include a parent folder.", nameof(moveDestination));
-						using ShellFolder shd = new(destinationFolderPath);
+						var shd = folders.GetFolder(destinationFolderPath);
 
 						op.QueueMoveOperation(shi, shd, Path.GetFileName(moveDestination[i]));
 					}))
@@ -583,14 +587,16 @@ namespace Files.App.Utils.Storage
 
 				op.Options |= !overwriteOnCopy ? FILEOPERATION_FLAGS.FOFX_PRESERVEFILEEXTENSIONS | FILEOPERATION_FLAGS.FOF_RENAMEONCOLLISION : FILEOPERATION_FLAGS.FOF_NOCONFIRMATION;
 
+				using var folders = new OperationFolders();
+
 				for (var i = 0; i < fileToCopyPath.Length; i++)
 				{
 					if (!SafetyExtensions.IgnoreExceptions(() =>
 					{
-						using ShellItem shi = new(fileToCopyPath[i]);
+						using ShellItem shi = folders.GetItem(fileToCopyPath[i]);
 						var destinationFolderPath = Path.GetDirectoryName(copyDestination[i])
 							?? throw new ArgumentException("The copy destination must include a parent folder.", nameof(copyDestination));
-						using ShellFolder shd = new(destinationFolderPath);
+						var shd = folders.GetFolder(destinationFolderPath);
 
 						var fileName = GetIncrementalName(overwriteOnCopy, copyDestination[i], fileToCopyPath[i]);
 						// Perform a copy operation
@@ -720,7 +726,7 @@ namespace Files.App.Utils.Storage
 				{
 					using var link = resolveTarget
 						? new ShellLink(linkPath, SLR_FLAGS.SLR_NO_UI_WITH_MSG_PUMP, timeout: TimeSpan.FromMilliseconds(100))
-						: new ShellLink(linkPath, resolve: false);
+						: ShellLink.LoadLinkData(linkPath);
 					targetPath = link.TargetPath;
 
 					// Broken shortcut (rooted target that's gone) keeps the delete prompt; app/shell targets aren't rooted
@@ -730,7 +736,8 @@ namespace Files.App.Utils.Storage
 						return new ShellLinkItem { TargetPath = targetPath, InvalidTarget = true };
 					}
 
-					return ShellFolderExtensions.GetShellLinkItem(link);
+					// Listing only shows what the link file stores, so the link file's own shell properties aren't read
+					return resolveTarget ? ShellFolderExtensions.GetShellLinkItem(link) : ShellFolderExtensions.GetShellLinkData(link);
 				}
 				else if (FileExtensionHelpers.IsWebLinkFile(linkPath))
 				{
@@ -1000,8 +1007,7 @@ namespace Files.App.Utils.Storage
 							var tag = dbInstance.GetTags(sourcePath, null);
 
 							dbInstance.SetTags(destination, FileTagsHelper.GetFileFRN(destination), tag); // copy tag to new files
-							using var si = new ShellItem(destination);
-							if (si.IsFolder) // File tag is not copied automatically for folders
+							if (IsFolder(e.DestItem, destination)) // File tag is not copied automatically for folders
 							{
 								_ = FileTagsHelper.WriteFileTagAsync(destination, tag);
 							}
@@ -1130,6 +1136,15 @@ namespace Files.App.Utils.Storage
 			}
 		}
 
+		private static bool IsFolder(ShellItem? item, string path)
+		{
+			if (item is not null && string.Equals(item.GetParsingPath(), path, StringComparison.OrdinalIgnoreCase))
+				return item.IsFolder;
+
+			using var shellItem = new ShellItem(path);
+			return shellItem.IsFolder;
+		}
+
 		private static string GetIncrementalName(bool overWriteOnCopy, string filePathToCheck, string filePathToCopy)
 		{
 			if ((!Path.Exists(filePathToCheck)) || overWriteOnCopy || filePathToCheck == filePathToCopy)
@@ -1146,6 +1161,47 @@ namespace Files.App.Utils.Storage
 				index++;
 
 			return Path.GetFileName(genFilePath(index));
+		}
+
+		// Folders opened while getting the shell items of one operation or drag
+		internal sealed partial class OperationFolders : IDisposable
+		{
+			private readonly Dictionary<string, ShellFolder> folders = new(StringComparer.Ordinal);
+
+			public ShellFolder GetFolder(string path)
+			{
+				// Reopened when the folder is gone, so a folder renamed or deleted during queueing fails as before
+				if (!folders.TryGetValue(path, out var folder) || !Directory.Exists(path))
+				{
+					folders.Remove(path);
+					folder?.Dispose();
+					folder = new ShellFolder(path);
+					folders[path] = folder;
+				}
+
+				return folder;
+			}
+
+			public ShellItem GetItem(string path)
+			{
+				if (Path.IsPathFullyQualified(path) &&
+					!path.StartsWith(@"\\?\", StringComparison.Ordinal) &&
+					Path.GetDirectoryName(path) is { } parentPath &&
+					Path.GetFileName(path) is { Length: > 0 } name &&
+					!name.Contains(':') &&
+					SafetyExtensions.IgnoreExceptions(() => new ShellItem(GetFolder(parentPath), name)) is { } item)
+					return item;
+
+				return new ShellItem(path);
+			}
+
+			public void Dispose()
+			{
+				foreach (var folder in folders.Values)
+					folder.Dispose();
+
+				folders.Clear();
+			}
 		}
 
 		private static bool MainStreamExists(string path)

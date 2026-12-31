@@ -187,6 +187,44 @@ namespace Files.App.Helpers
 			}
 		}
 
+		/// <summary>
+		/// Gets the content of a file's Zone.Identifier stream, or null when the file has none.
+		/// </summary>
+		public static byte[]? GetZoneIdentifier(string path)
+		{
+			try
+			{
+				return File.ReadAllBytes(path + ":Zone.Identifier");
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+			{
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// Writes the Zone.Identifier stream of an archive to a file taken out of it, as File Explorer does, so the file keeps the archive's origin.
+		/// </summary>
+		public static void SetZoneIdentifier(string path, byte[]? zoneIdentifier)
+		{
+			// Writing the stream of a missing file would create the file
+			if (zoneIdentifier is null || !File.Exists(path))
+				return;
+
+			try
+			{
+				// Writing the stream changes the modified date of the file
+				var isDateOk = GetFileDateModified(path, out var dateModified);
+				File.WriteAllBytes(path + ":Zone.Identifier", zoneIdentifier);
+				if (isDateOk)
+					SetFileDateModified(path, dateModified);
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+			{
+				// The destination doesn't support named streams, e.g. FAT32
+			}
+		}
+
 		public static bool RunPowershellCommand(string command, PowerShellExecutionOptions options, string? workingDirectory = null)
 		{
 			try
@@ -826,8 +864,12 @@ namespace Files.App.Helpers
 		public static string? ParseSymLink(string path)
 			=> GetReparsePointInfo(path)?.TargetPath;
 
+		public static IEnumerable<(string Name, long Size)> GetAlternateStreams(string path)
+			=> TryGetAlternateStreams(path) ?? [];
+
+		/// <summary>Returns the alternate data streams of an item, or null when they can't be listed.</summary>
 		// https://stackoverflow.com/a/7988352
-		public static unsafe IEnumerable<(string Name, long Size)> GetAlternateStreams(string path)
+		public static unsafe List<(string Name, long Size)>? TryGetAlternateStreams(string path)
 		{
 			var streams = new List<(string Name, long Size)>();
 			WIN32_FIND_STREAM_DATA findStreamData = default;
@@ -846,6 +888,9 @@ namespace Files.App.Helpers
 				}
 				while (PInvoke.FindNextStream(hFile, &findStreamData));
 			}
+			// End of file means the item has no streams, such as a folder without alternate streams
+			else if (Marshal.GetLastPInvokeError() != (int)WIN32_ERROR.ERROR_HANDLE_EOF)
+				return null;
 
 			return streams;
 		}
