@@ -5546,9 +5546,6 @@ namespace Files.App.ViewModels
 				await OrderFilesAndFoldersAsync();
 				await ApplyFilesAndFoldersChangesAsync();
 
-				var displayName = App.LibraryManager.TryGetLibrary(search.Folder, out var library) ? library.Text : search.Folder;
-				if (ContentPageContext.ShellPage is { } shellPage)
-					await shellPage.UpdatePathUIToWorkingDirectoryAsync(null, string.Format(Strings.SearchPagePathBoxOverrideText.GetLocalizedResource(), search.Query, displayName));
 			}
 
 			// A newer search owns the loading state
