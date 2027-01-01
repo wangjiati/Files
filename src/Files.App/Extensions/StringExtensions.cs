@@ -55,7 +55,7 @@ namespace Files.App.Extensions
 			return result;
 		}
 
-		private static readonly ResourceManager resourceManager = new();
+		private static readonly ResourceManager resourceManager = new("Files.pri");
 		private static readonly ResourceMap resourcesTree = resourceManager.MainResourceMap.TryGetSubtree("Resources");
 		private static readonly Lock resourceLookupLock = new();
 		private static ResourceContext? resourceContext;
