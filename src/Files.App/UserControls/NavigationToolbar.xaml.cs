@@ -318,8 +318,7 @@ namespace Files.App.UserControls
 					}
 				}
 
-				// Restore focus after the navigation and page realization have completed.
-				DispatcherQueue.TryEnqueue(() => ContentPageContext.ShellPage?.PaneHolder?.FocusActivePane());
+				// The destination page restores focus as part of its own navigation lifecycle.
 				return;
 			}
 		}
