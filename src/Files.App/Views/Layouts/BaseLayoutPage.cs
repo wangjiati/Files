@@ -691,7 +691,9 @@ namespace Files.App.Views.Layouts
 			else
 			{
 				var searchPath = args.SearchPathParam;
+				ShellViewModel.LogSearchStage("Search: set working directory started");
 				await shellViewModel.SetWorkingDirectoryAsync(searchPath);
+				ShellViewModel.LogSearchStage("Search: set working directory completed");
 				if (isDisposed || navigationArguments != args)
 					return;
 
@@ -713,7 +715,9 @@ namespace Files.App.Views.Layouts
 				parentShellPage.InstanceViewModel.IsPageTypeSettings = false;
 
 				var displayName = App.LibraryManager.TryGetLibrary(searchPath, out var lib) ? lib.Text : searchPath;
+				ShellViewModel.LogSearchStage("Search: update path UI started");
 				await parentShellPage.UpdatePathUIToWorkingDirectoryAsync(null, string.Format(Strings.SearchPagePathBoxOverrideText.GetLocalizedResource(), args.SearchQuery, displayName));
+				ShellViewModel.LogSearchStage("Search: update path UI completed");
 
 				if (!args.IsLayoutSwitch)
 				{
@@ -723,6 +727,7 @@ namespace Files.App.Views.Layouts
 						Folder = searchPath,
 					};
 
+					ShellViewModel.LogSearchStage("Search: async requested");
 					_ = shellViewModel.SearchAsync(searchInstance);
 				}
 			}

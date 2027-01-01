@@ -318,7 +318,9 @@ namespace Files.App.ViewModels
 			}
 
 			PerformanceTrace.Mark("setwd-before-path-ui");
+			LogSearchStage("Search: working directory modified started");
 			WorkingDirectoryModified?.Invoke(this, new WorkingDirectoryModifiedEventArgs { Path = value, IsLibrary = isLibrary, Name = name });
+			LogSearchStage("Search: working directory modified completed");
 			PerformanceTrace.Mark("setwd-after-path-ui");
 
 			if (isLibrary || !Path.IsPathRooted(value))
