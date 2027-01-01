@@ -4,6 +4,7 @@
 using CommunityToolkit.WinUI;
 using Files.App.Controls;
 using Files.App.Utils.Storage;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -291,15 +292,21 @@ namespace Files.App.UserControls
 
 					if (!string.IsNullOrWhiteSpace(searchQuery))
 					{
-						if (shellPage?.ShellViewModel is { } shellViewModel && shellViewModel.TryApplyLinqFilter(searchQuery))
+						App.Logger.LogInformation("Search: evaluating LINQ filter");
+						var linqApplied = shellPage?.ShellViewModel is { } shellViewModel && shellViewModel.TryApplyLinqFilter(searchQuery);
+						App.Logger.LogInformation("Search: LINQ evaluation completed");
+						if (linqApplied)
 						{
 							viewModel.SaveSearchQueryToList(searchQuery);
 							ContentPageContext.ShellPage?.PaneHolder?.FocusActivePane();
 							return;
 						}
 
+						App.Logger.LogInformation("Search: navigation requested");
 						shellPage?.SubmitSearch(searchQuery); // use the resolved shellPage for consistency
+						App.Logger.LogInformation("Search: navigation returned");
 						viewModel.SaveSearchQueryToList(searchQuery);
+						App.Logger.LogInformation("Search: history saved");
 					}
 					// An empty search goes back from the results to the folder
 					else if (shellPage?.ShellViewModel is { IsSearchResults: true, WorkingDirectory: { Length: > 0 } folder })
