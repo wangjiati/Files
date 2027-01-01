@@ -318,8 +318,8 @@ namespace Files.App.UserControls
 					}
 				}
 
-				// The shell page can be torn down during the awaited navigation above; skip focusing if its pane holder is gone
-				ContentPageContext.ShellPage?.PaneHolder?.FocusActivePane();
+				// Restore focus after the navigation and page realization have completed.
+				DispatcherQueue.TryEnqueue(() => ContentPageContext.ShellPage?.PaneHolder?.FocusActivePane());
 				return;
 			}
 		}
