@@ -193,9 +193,6 @@ namespace Files.App.Utils.Storage
 					item.Title = Strings.Settings.GetLocalizedResource();
 			}
 
-			UpdateChevronToolTips(pathBoxItems);
-			onImmediate?.Invoke(pathBoxItems);
-
 			var displayNames = new string?[pathBoxItems.Count];
 			SystemStorageFolder? parent = null;
 
@@ -219,22 +216,15 @@ namespace Files.App.Utils.Storage
 				displayNames[i] = folder?.DisplayName;
 			}
 
-			var titlesChanged = false;
 			for (var i = 0; i < pathBoxItems.Count; i++)
 			{
 				var item = pathBoxItems[i];
-				if (!IsPageItem(item) && !string.IsNullOrEmpty(displayNames[i]) && item.Title != displayNames[i])
-				{
+				if (!IsPageItem(item) && !string.IsNullOrEmpty(displayNames[i]))
 					item.Title = displayNames[i];
-					titlesChanged = true;
-				}
 			}
 
-			if (titlesChanged)
-			{
-				UpdateChevronToolTips(pathBoxItems);
-				onImmediate?.Invoke(pathBoxItems);
-			}
+			UpdateChevronToolTips(pathBoxItems);
+			onImmediate?.Invoke(pathBoxItems);
 
 			return pathBoxItems;
 
