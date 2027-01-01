@@ -714,10 +714,7 @@ namespace Files.App.Views.Layouts
 				parentShellPage.InstanceViewModel.IsPageTypeReleaseNotes = false;
 				parentShellPage.InstanceViewModel.IsPageTypeSettings = false;
 
-				var displayName = App.LibraryManager.TryGetLibrary(searchPath, out var lib) ? lib.Text : searchPath;
-				ShellViewModel.LogSearchStage("Search: update path UI started");
-				await parentShellPage.UpdatePathUIToWorkingDirectoryAsync(null, string.Format(Strings.SearchPagePathBoxOverrideText.GetLocalizedResource(), args.SearchQuery, displayName));
-				ShellViewModel.LogSearchStage("Search: update path UI completed");
+				ShellViewModel.LogSearchStage("Search: update path UI skipped");
 
 				if (!args.IsLayoutSwitch)
 				{
