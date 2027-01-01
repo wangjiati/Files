@@ -603,27 +603,33 @@ namespace Files.App.Views.Shells
 			}
 			else
 			{
-				Interlocked.Increment(ref pathUpdateGeneration);
+				var generation = Interlocked.Increment(ref pathUpdateGeneration);
+				DispatcherQueue.TryEnqueue(() =>
+				{
+					if (generation != Volatile.Read(ref pathUpdateGeneration))
+						return;
 
-				try
-				{
-					// Clear the path UI
-					ToolbarViewModel.PathComponents.Clear();
-					ToolbarViewModel.IsSingleItemOverride = true;
-					ToolbarViewModel.PathComponents.Add(
-						new()
-						{
-							Path = null,
-							Title = singleItemOverride,
-							ChevronToolTip = string.Format(Strings.BreadcrumbBarChevronButtonToolTip.GetLocalizedResource(), singleItemOverride),
-						});
-				}
-				catch (NullReferenceException)
-				{
-				}
+					try
+					{
+						ToolbarViewModel.PathComponents.Clear();
+						ToolbarViewModel.IsSingleItemOverride = true;
+						ToolbarViewModel.PathComponents.Add(
+							new()
+							{
+								Path = null,
+								Title = singleItemOverride,
+								ChevronToolTip = string.Format(Strings.BreadcrumbBarChevronButtonToolTip.GetLocalizedResource(), singleItemOverride),
+							});
+						ToolbarViewModel.RefreshAddressSuffix();
+					}
+					catch (NullReferenceException)
+					{
+					}
+				});
 			}
 
-			ToolbarViewModel?.RefreshAddressSuffix();
+			if (string.IsNullOrWhiteSpace(singleItemOverride))
+				ToolbarViewModel?.RefreshAddressSuffix();
 		}
 
 		public void SubmitSearch(string query)
