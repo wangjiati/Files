@@ -419,6 +419,8 @@ namespace Files.App.Views
 		{
 			// In Columns layout, focusing the pane would move the focus to the first column
 			var activePane = ActivePaneOrColumn as BaseShellPage;
+			if (activePane is not { IsLoaded: true })
+				return;
 
 			// Skip when the file list is empty and no text input currently has focus:
 			// focusing the pane in that state lands XAML focus on the outer ListView
