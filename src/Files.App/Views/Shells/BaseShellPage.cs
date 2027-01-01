@@ -611,15 +611,21 @@ namespace Files.App.Views.Shells
 
 					try
 					{
-						ToolbarViewModel.PathComponents.Clear();
+						var item = new PathBoxItem()
+						{
+							Path = null,
+							Title = singleItemOverride,
+							ChevronToolTip = string.Format(Strings.BreadcrumbBarChevronButtonToolTip.GetLocalizedResource(), singleItemOverride),
+						};
+						if (ToolbarViewModel.PathComponents.Count == 0)
+							ToolbarViewModel.PathComponents.Add(item);
+						else
+							ToolbarViewModel.PathComponents[0] = item;
+
+						for (var index = ToolbarViewModel.PathComponents.Count - 1; index > 0; index--)
+							ToolbarViewModel.PathComponents.RemoveAt(index);
+
 						ToolbarViewModel.IsSingleItemOverride = true;
-						ToolbarViewModel.PathComponents.Add(
-							new()
-							{
-								Path = null,
-								Title = singleItemOverride,
-								ChevronToolTip = string.Format(Strings.BreadcrumbBarChevronButtonToolTip.GetLocalizedResource(), singleItemOverride),
-							});
 						ToolbarViewModel.RefreshAddressSuffix();
 					}
 					catch (NullReferenceException)
