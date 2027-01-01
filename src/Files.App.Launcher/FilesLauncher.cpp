@@ -432,6 +432,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 				std::wstring activationArguments = forwardedArguments;
 				size_t firstArgument = activationArguments.find_first_not_of(L" \t");
 				activationArguments = firstArgument == std::wstring::npos ? std::wstring() : activationArguments.substr(firstArgument);
+				if (numArgs == 2)
+					// ActivateApplication passes the payload verbatim, so a single parsed argument must not retain command-line quotes.
+					activationArguments = openDirectory;
 
 				// Prefer package activation when the identity package is available: the child then
 				// starts with package identity, which the IME candidate UI needs on affected builds.
