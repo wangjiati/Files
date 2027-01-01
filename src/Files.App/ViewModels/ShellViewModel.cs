@@ -318,9 +318,7 @@ namespace Files.App.ViewModels
 			}
 
 			PerformanceTrace.Mark("setwd-before-path-ui");
-			LogSearchStage("Search: working directory modified started");
 			WorkingDirectoryModified?.Invoke(this, new WorkingDirectoryModifiedEventArgs { Path = value, IsLibrary = isLibrary, Name = name });
-			LogSearchStage("Search: working directory modified completed");
 			PerformanceTrace.Mark("setwd-after-path-ui");
 
 			if (isLibrary || !Path.IsPathRooted(value))
@@ -5493,27 +5491,8 @@ namespace Files.App.ViewModels
 			await ApplyFilesAndFoldersChangesAsync();
 		}
 
-		private static readonly object searchDiagnosticLogLock = new();
-
-		internal static void LogSearchStage(string stage)
-		{
-			try
-			{
-				lock (searchDiagnosticLogLock)
-				{
-					System.IO.File.AppendAllText(
-						System.IO.Path.Combine(AppRuntime.Current.LogDirectory, "search-diagnostic.log"),
-						$"{DateTimeOffset.Now:O} {stage}{Environment.NewLine}");
-				}
-			}
-			catch
-			{
-			}
-		}
-
 		public async Task SearchAsync(FolderSearch search)
 		{
-			LogSearchStage("Search: started");
 			var loadId = ++itemLoadId;
 			if (LoadState is ItemLoadState.Completed)
 				LoadState = ItemLoadState.None;
@@ -5530,7 +5509,6 @@ namespace Files.App.ViewModels
 			IsSearchResults = true;
 			HasNoWatcher = true;
 			await ApplyFilesAndFoldersChangesAsync();
-			LogSearchStage("Search: empty presentation applied");
 			EmptyTextType = EmptyTextType.None;
 
 			SearchHeaderTitle = !string.IsNullOrEmpty(search.Query)
@@ -5556,20 +5534,21 @@ namespace Files.App.ViewModels
 			search.DispatcherQueue = dispatcherQueue;
 			search.SearchTick += Search_SearchTick;
 			await search.SearchAsync(results, token);
-			LogSearchStage("Search: enumeration completed");
 			search.SearchTick -= Search_SearchTick;
 			tickCTS.Cancel();
 
 			if (!token.IsCancellationRequested)
 			{
 				await PreloadIconsAsync(results);
-				LogSearchStage("Search: icons preloaded");
 				RefreshDateLabels(results);
 				filesAndFolders = new ConcurrentCollection<ListedItem>(results);
 
 				await OrderFilesAndFoldersAsync();
 				await ApplyFilesAndFoldersChangesAsync();
-				LogSearchStage("Search: results applied");
+
+				var displayName = App.LibraryManager.TryGetLibrary(search.Folder, out var library) ? library.Text : search.Folder;
+				if (ContentPageContext.ShellPage is { } shellPage)
+					await shellPage.UpdatePathUIToWorkingDirectoryAsync(null, string.Format(Strings.SearchPagePathBoxOverrideText.GetLocalizedResource(), search.Query, displayName));
 			}
 
 			// A newer search owns the loading state
@@ -5654,7 +5633,6 @@ namespace Files.App.ViewModels
 
 		private async Task PreloadIconsAsync(IEnumerable<ListedItem> items)
 		{
-			LogSearchStage("Search: icon preload started");
 			var iconSize = GetPreloadIconSize();
 			foreach (var item in items)
 				item.PreloadedIconData ??= await iconCacheService.GetIconAsync(item.ItemPath, item.IsFolder ? null : item.FileExtension, item.IsFolder, iconSize);

@@ -691,9 +691,7 @@ namespace Files.App.Views.Layouts
 			else
 			{
 				var searchPath = args.SearchPathParam;
-				ShellViewModel.LogSearchStage("Search: set working directory started");
 				await shellViewModel.SetWorkingDirectoryAsync(searchPath);
-				ShellViewModel.LogSearchStage("Search: set working directory completed");
 				if (isDisposed || navigationArguments != args)
 					return;
 
@@ -714,8 +712,6 @@ namespace Files.App.Views.Layouts
 				parentShellPage.InstanceViewModel.IsPageTypeReleaseNotes = false;
 				parentShellPage.InstanceViewModel.IsPageTypeSettings = false;
 
-				ShellViewModel.LogSearchStage("Search: update path UI skipped");
-
 				if (!args.IsLayoutSwitch)
 				{
 					var searchInstance = new Utils.Storage.FolderSearch
@@ -724,7 +720,6 @@ namespace Files.App.Views.Layouts
 						Folder = searchPath,
 					};
 
-					ShellViewModel.LogSearchStage("Search: async requested");
 					_ = shellViewModel.SearchAsync(searchInstance);
 				}
 			}
