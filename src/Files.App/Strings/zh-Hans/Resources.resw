@@ -2451,6 +2451,9 @@
   <data name="AutoSizeColumnsInDetailsLayout" xml:space="preserve">
     <value>列宽自动适配内容</value>
   </data>
+  <data name="ShowRowNumbers" xml:space="preserve">
+    <value>显示行号</value>
+  </data>
   <data name="Adaptive" xml:space="preserve">
     <value>自适应布局</value>
   </data>

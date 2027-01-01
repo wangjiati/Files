@@ -2598,6 +2598,9 @@
   <data name="AutoSizeColumnsInDetailsLayout" xml:space="preserve">
     <value>Automatically fit columns to content</value>
   </data>
+  <data name="ShowRowNumbers" xml:space="preserve">
+    <value>Show row numbers</value>
+  </data>
   <data name="Adaptive" xml:space="preserve">
     <value>Adaptive layout</value>
   </data>

@@ -35,7 +35,7 @@ namespace Files.App.Views.Layouts
 	/// <summary>
 	/// Represents the browser page of Details View
 	/// </summary>
-	[WinRT.GeneratedBindableCustomProperty([nameof(RowHeight), nameof(ColumnsViewModel), nameof(MaxWidthForRenameTextbox)], [])]
+	[WinRT.GeneratedBindableCustomProperty([nameof(RowHeight), nameof(ColumnsViewModel), nameof(MaxWidthForRenameTextbox), nameof(ShowRowNumbers), nameof(RowNumberWidth), nameof(HeaderPadding)], [])]
 	public sealed partial class DetailsLayoutPage : BaseGroupableLayoutPage
 	{
 		// Dependency injections
@@ -44,6 +44,8 @@ namespace Files.App.Views.Layouts
 		// Constants
 
 		private const int TAG_TEXT_BLOCK = 1;
+		private const double BaseHeaderLeftPadding = 24;
+		private const double RowNumberColumnWidth = 48;
 
 		// Fields
 
@@ -57,6 +59,7 @@ namespace Files.App.Views.Layouts
 		private DetailsViewSizeKind? itemContainerSize;
 
 		private DispatcherQueueTimer? _autoFitColumnsTimer;
+		private bool _rowNumberUpdatePending;
 
 		// Properties
 
@@ -126,6 +129,15 @@ namespace Files.App.Views.Layouts
 		{
 			get => LayoutSizeKindHelper.GetDetailsViewRowHeight((DetailsViewSizeKind)UserSettingsService.LayoutSettingsService.DetailsViewSize);
 		}
+
+		public bool ShowRowNumbers
+			=> UserSettingsService.LayoutSettingsService.ShowRowNumbersInDetailsLayout;
+
+		public double RowNumberWidth
+			=> ShowRowNumbers ? RowNumberColumnWidth : 0;
+
+		public Thickness HeaderPadding
+			=> new(BaseHeaderLeftPadding + RowNumberWidth, 0, 0, 0);
 
 		/// <summary>
 		/// Whether the recursive filter currently projects subfolder items; it controls the location column.
@@ -403,7 +415,13 @@ namespace Files.App.Views.Layouts
 
 		private void LayoutSettingsService_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName == nameof(ILayoutSettingsService.DetailsViewSize))
+			if (e.PropertyName == nameof(ILayoutSettingsService.ShowRowNumbersInDetailsLayout))
+			{
+				NotifyPropertyChanged(nameof(ShowRowNumbers));
+				NotifyPropertyChanged(nameof(RowNumberWidth));
+				NotifyPropertyChanged(nameof(HeaderPadding));
+			}
+			else if (e.PropertyName == nameof(ILayoutSettingsService.DetailsViewSize))
 			{
 				// Get current scroll position
 				var previousOffset = ContentScroller?.VerticalOffset;
@@ -1285,6 +1303,37 @@ namespace Files.App.Views.Layouts
 
 			// The number of items can change while the selection stays the same
 			UpdateSelectAllCheckboxState();
+			QueueRowNumbersUpdate();
+		}
+
+		[DynamicWindowsRuntimeCast(typeof(SelectorItem))]
+		private void QueueRowNumbersUpdate()
+		{
+			if (_rowNumberUpdatePending)
+				return;
+
+			_rowNumberUpdatePending = true;
+			DispatcherQueue.TryEnqueue(() =>
+			{
+				_rowNumberUpdatePending = false;
+				if (FileList.ItemsPanelRoot is not { } panel)
+					return;
+
+				foreach (var container in panel.Children.OfType<SelectorItem>())
+					UpdateRowNumber(container, FileList.IndexFromContainer(container));
+			});
+		}
+
+		private static void UpdateRowNumber(SelectorItem container, int index)
+		{
+			if (index < 0 ||
+				container.ContentTemplateRoot is not DetailsLayoutRowPanel rowPanel ||
+				rowPanel.Children.FirstOrDefault(child => child is TextBlock { Name: "RowNumberTextBlock" }) is not TextBlock rowNumberTextBlock)
+			{
+				return;
+			}
+
+			rowNumberTextBlock.Text = (index + 1).ToString();
 		}
 
 		protected override async Task CommitRenameAsync(TextBox textBox)
@@ -2103,6 +2152,8 @@ namespace Files.App.Views.Layouts
 			base.FileList_ContainerContentChanging(sender, args);
 			if (args.InRecycleQueue)
 				return;
+
+			UpdateRowNumber(args.ItemContainer, args.ItemIndex);
 
 			// Unselected rows realize their checkbox when the pointer first enters them, so realizing rows does no checkbox work
 			if (ApplyCheckboxSelectionState(args.ItemContainer, selectionCheckbox, args.ItemContainer.IsSelected) is null)

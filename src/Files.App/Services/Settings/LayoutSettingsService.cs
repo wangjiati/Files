@@ -325,6 +325,12 @@ namespace Files.App.Services.Settings
 			set => Set(value);
 		}
 
+		public bool ShowRowNumbersInDetailsLayout
+		{
+			get => Get(true);
+			set => Set(value);
+		}
+
 		public DetailsViewSizeKind DetailsViewSize
 		{
 			get => Get(DetailsViewSizeKind.Small);

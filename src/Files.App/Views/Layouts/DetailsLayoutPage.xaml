@@ -331,7 +331,7 @@
 							x:Name="HeaderGrid"
 							Height="40"
 							Margin="-8,0,-8,0"
-							Padding="24,0,0,0"
+							Padding="{x:Bind HeaderPadding, Mode=OneWay}"
 							BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
 							BorderThickness="0,0,0,1"
 							DoubleTapped="FileListHeader_DoubleTapped"
@@ -450,6 +450,17 @@
 									LayoutVersion="{Binding Path=ColumnsViewModel.LayoutVersion, ElementName=PageRoot, Mode=OneWay}"
 									Loaded="RowPanel_Loaded"
 									PrimaryCellStyle="{StaticResource PrimaryColumnContentTextBlock}">
+									<!--  Row Number  -->
+									<TextBlock
+										x:Name="RowNumberTextBlock"
+										Width="{Binding Path=RowNumberWidth, ElementName=PageRoot, Mode=OneWay}"
+										Padding="0,0,8,0"
+										HorizontalAlignment="Left"
+										IsHitTestVisible="False"
+										Style="{StaticResource ColumnContentTextBlock}"
+										TextAlignment="Right"
+										Visibility="{Binding Path=ShowRowNumbers, ElementName=PageRoot, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
 									<!--  Item Thumbnail  -->
 									<Grid
 										HorizontalAlignment="Left"

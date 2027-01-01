@@ -222,6 +222,11 @@ namespace Files.App.Data.Contracts
 		bool AutoSizeColumnsInDetailsLayout { get; set; }
 
 		/// <summary>
+		/// Gets or sets a value indicating whether row numbers are shown in the Details layout.
+		/// </summary>
+		bool ShowRowNumbersInDetailsLayout { get; set; }
+
+		/// <summary>
 		/// Item size in the Details View
 		/// </summary>
 		DetailsViewSizeKind DetailsViewSize { get; set; }

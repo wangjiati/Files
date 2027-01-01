@@ -1238,6 +1238,7 @@
 									<RowDefinition Height="Auto" />
 									<RowDefinition Height="Auto" />
 									<RowDefinition Height="Auto" />
+									<RowDefinition Height="Auto" />
 								</Grid.RowDefinitions>
 
 								<!--  Show Hidden Files  -->
@@ -1313,6 +1314,23 @@
 									AutomationProperties.Name="{helpers:ResourceString Name=MindMapBranchColors}"
 									IsOn="{x:Bind UserSettingsService.LayoutSettingsService.MindMapBranchColors, Mode=TwoWay}"
 									Visibility="{x:Bind ViewModel.IsMindMapLayout, Mode=OneWay}" />
+
+								<!--  Show Row Numbers  -->
+								<TextBlock
+									Grid.Row="4"
+									Grid.Column="0"
+									VerticalAlignment="Center"
+									Text="{helpers:ResourceString Name=ShowRowNumbers}"
+									Visibility="{x:Bind ViewModel.IsDetailsLayout, Mode=OneWay}" />
+
+								<ToggleSwitch
+									Grid.Row="4"
+									Grid.Column="1"
+									MinWidth="68"
+									HorizontalAlignment="Right"
+									AutomationProperties.Name="{helpers:ResourceString Name=ShowRowNumbers}"
+									IsOn="{x:Bind UserSettingsService.LayoutSettingsService.ShowRowNumbersInDetailsLayout, Mode=TwoWay}"
+									Visibility="{x:Bind ViewModel.IsDetailsLayout, Mode=OneWay}" />
 							</Grid>
 
 						</StackPanel>

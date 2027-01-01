@@ -496,7 +496,7 @@ namespace Files.App.Views.Shells
 			_ = SortKeepingSelectionAsync(x => x.UpdateSortFilesFirstAsync());
 		}
 
-		// Reselects the selected items after sorting, since the list is rebuilt
+		// Reselects the selected items and scrolls to the first item after sorting
 		private async Task SortKeepingSelectionAsync(Func<ShellViewModel, Task> sort)
 		{
 			if (ShellViewModel is null)
@@ -507,7 +507,17 @@ namespace Files.App.Views.Shells
 
 			await sort(ShellViewModel);
 
-			if (selectedItems is not { Count: > 0 } || contentPage != ContentPage)
+			if (contentPage is null || contentPage != ContentPage)
+				return;
+
+			// Wait for the sorted list to finish layout before resetting its scroll position
+			contentPage.RunAfterNextRender(() =>
+			{
+				if (contentPage == ContentPage)
+					contentPage.ItemManipulationModel.ScrollToTop();
+			});
+
+			if (selectedItems is not { Count: > 0 })
 				return;
 
 			// Items that kept their position stay selected, so only the others are added back

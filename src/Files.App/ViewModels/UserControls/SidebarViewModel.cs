@@ -559,8 +559,8 @@ namespace Files.App.ViewModels.UserControls
 				}
 			}
 
-			// Items rooted at a real filesystem path become tree-view expandable. Pinned stays a flat favorites list.
-			_ = ApplyTreeViewExpandabilityAsync(elem, section.Section);
+			// Items rooted at a real filesystem path, including pinned folders, become tree-view expandable.
+			_ = ApplyTreeViewExpandabilityAsync(elem);
 
 			// Hook both for per-tab expansion capture and restore.
 			TrackSidebarItem(elem);
@@ -569,9 +569,9 @@ namespace Files.App.ViewModels.UserControls
 			ApplyTabStateToNewlyAddedItem(section);
 		}
 
-		private static async Task ApplyTreeViewExpandabilityAsync(INavigationControlItem child, SectionType parentSection)
+		private static async Task ApplyTreeViewExpandabilityAsync(INavigationControlItem child)
 		{
-			if (parentSection == SectionType.Pinned || child is not IExpandableSidebarFolder expandable)
+			if (child is not IExpandableSidebarFolder expandable)
 				return;
 			if (string.IsNullOrEmpty(child.Path) || !System.IO.Path.IsPathRooted(child.Path))
 				return;
