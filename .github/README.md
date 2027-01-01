@@ -32,14 +32,14 @@
 
 ## 下载与安装
 
-**4.4.2.1** 适用于 Windows 10 2004 及以上版本和 Windows 11，支持 x64。
+**4.4.3.1** 适用于 Windows 10 2004 及以上版本和 Windows 11，支持 x64。
 
 | 版本 | 适用场景 | 下载 |
 | --- | --- | --- |
-| 便携版 | 在可写目录或 U 盘中运行，设置和标签随 `Data` 目录一起迁移 | [便携版 ZIP](https://github.com/wangjiati/Files/releases/download/v4.4.2.1/Files.Internal_4.4.2.1_x64-portable.zip) |
-| MSIX 安装版 | 安装到当前用户，需要时可开启文件关联和右键菜单等系统集成 | [安装版 ZIP](https://github.com/wangjiati/Files/releases/download/v4.4.2.1/Files.Internal_4.4.2.1_x64-msix.zip) |
+| 便携版 | 在可写目录或 U 盘中运行，设置和标签随 `Data` 目录一起迁移 | [便携版 ZIP](https://github.com/wangjiati/Files/releases/download/v4.4.3.1/Files.Internal_4.4.3.1_x64-portable.zip) |
+| MSIX 安装版 | 安装到当前用户，需要时可开启文件关联和右键菜单等系统集成 | [安装版 ZIP](https://github.com/wangjiati/Files/releases/download/v4.4.3.1/Files.Internal_4.4.3.1_x64-msix.zip) |
 
-1. 在[发布页](https://github.com/wangjiati/Files/releases/tag/v4.4.2.1)核对所选 ZIP 的 SHA-256，完整解压。
+1. 在[发布页](https://github.com/wangjiati/Files/releases/tag/v4.4.3.1)核对所选 ZIP 的 SHA-256，完整解压。
 2. 首次使用时运行 `Start-FilesInternal.bat`。确认来源和证书可信后再同意管理员授权。脚本会把随包证书加入本机「受信任人」，然后启动便携版或打开 MSIX 安装向导。
 3. 以后可直接运行便携版的 `Files.exe`，或从开始菜单打开安装版。升级便携版前请退出程序并备份 `Data`，将其保留在新版程序目录中。
 
