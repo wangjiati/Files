@@ -292,9 +292,9 @@ namespace Files.App.UserControls
 
 					if (!string.IsNullOrWhiteSpace(searchQuery))
 					{
-						App.Logger.LogInformation("Search: evaluating LINQ filter");
+						ShellViewModel.LogSearchStage("Search: evaluating LINQ filter");
 						var linqApplied = shellPage?.ShellViewModel is { } shellViewModel && shellViewModel.TryApplyLinqFilter(searchQuery);
-						App.Logger.LogInformation("Search: LINQ evaluation completed");
+						ShellViewModel.LogSearchStage("Search: LINQ evaluation completed");
 						if (linqApplied)
 						{
 							viewModel.SaveSearchQueryToList(searchQuery);
@@ -302,11 +302,11 @@ namespace Files.App.UserControls
 							return;
 						}
 
-						App.Logger.LogInformation("Search: navigation requested");
+						ShellViewModel.LogSearchStage("Search: navigation requested");
 						shellPage?.SubmitSearch(searchQuery); // use the resolved shellPage for consistency
-						App.Logger.LogInformation("Search: navigation returned");
+						ShellViewModel.LogSearchStage("Search: navigation returned");
 						viewModel.SaveSearchQueryToList(searchQuery);
-						App.Logger.LogInformation("Search: history saved");
+						ShellViewModel.LogSearchStage("Search: history saved");
 					}
 					// An empty search goes back from the results to the folder
 					else if (shellPage?.ShellViewModel is { IsSearchResults: true, WorkingDirectory: { Length: > 0 } folder })
