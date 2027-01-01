@@ -5493,6 +5493,7 @@ namespace Files.App.ViewModels
 
 		public async Task SearchAsync(FolderSearch search)
 		{
+			App.Logger.LogInformation("Search: started");
 			var loadId = ++itemLoadId;
 			if (LoadState is ItemLoadState.Completed)
 				LoadState = ItemLoadState.None;
@@ -5509,6 +5510,7 @@ namespace Files.App.ViewModels
 			IsSearchResults = true;
 			HasNoWatcher = true;
 			await ApplyFilesAndFoldersChangesAsync();
+			App.Logger.LogInformation("Search: empty presentation applied");
 			EmptyTextType = EmptyTextType.None;
 
 			SearchHeaderTitle = !string.IsNullOrEmpty(search.Query)
@@ -5534,17 +5536,20 @@ namespace Files.App.ViewModels
 			search.DispatcherQueue = dispatcherQueue;
 			search.SearchTick += Search_SearchTick;
 			await search.SearchAsync(results, token);
+			App.Logger.LogInformation("Search: enumeration completed");
 			search.SearchTick -= Search_SearchTick;
 			tickCTS.Cancel();
 
 			if (!token.IsCancellationRequested)
 			{
 				await PreloadIconsAsync(results);
+				App.Logger.LogInformation("Search: icons preloaded");
 				RefreshDateLabels(results);
 				filesAndFolders = new ConcurrentCollection<ListedItem>(results);
 
 				await OrderFilesAndFoldersAsync();
 				await ApplyFilesAndFoldersChangesAsync();
+				App.Logger.LogInformation("Search: results applied");
 			}
 
 			// A newer search owns the loading state
@@ -5629,6 +5634,7 @@ namespace Files.App.ViewModels
 
 		private async Task PreloadIconsAsync(IEnumerable<ListedItem> items)
 		{
+			App.Logger.LogInformation("Search: icon preload started");
 			var iconSize = GetPreloadIconSize();
 			foreach (var item in items)
 				item.PreloadedIconData ??= await iconCacheService.GetIconAsync(item.ItemPath, item.IsFolder ? null : item.FileExtension, item.IsFolder, iconSize);
